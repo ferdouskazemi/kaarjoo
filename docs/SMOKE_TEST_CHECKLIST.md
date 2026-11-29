@@ -4,14 +4,14 @@
 
 ## 1. Automated End-to-End Smoke Test (`pnpm smoke:test`)
 
-Implemented in [`eval/scripts/smoke-test.ts`](../eval/scripts/smoke-test.ts). Uses the staged standalone engine bundle (`apps/desktop/src-tauri/resources/engine/bundle.mjs`) and bundled sidecar executable (`node-<target-triple>`), isolated inside a freshly created temporary directory containing **spaces and non-Latin Persian characters** (`Kaarjoo Smoke Test فردوس کاظمی ...`).
+Implemented in [`eval/scripts/smoke-test.ts`](../eval/scripts/smoke-test.ts). Uses the staged standalone engine bundle (`apps/desktop/src-tauri/resources/engine/bundle.mjs`) and bundled sidecar executable (`node-<target-triple>`), isolated inside a freshly created temporary directory containing **spaces and non-Latin Persian characters** (`Kaarjoo Smoke Test لیلا حیدری ...`).
 
 | Check | Windows (`win32 / x64`) Status | macOS CI (`macos-14`) Status |
 | --- | --- | --- |
 | Sidecar spawn & JSON-RPC `system.ping` | **PASSED** (`ok`, `uptimeSeconds`) | Configured in `.github/workflows/ci.yml` (runs on PR/push) |
 | Offline directory load (`5,650+` companies) | **PASSED** (`5,650` loaded) | Configured in CI |
 | SQLite DB create & reopen persistence across quit | **PASSED** (job/profile/app persisted across restart) | Configured in CI |
-| Paths with spaces + non-Latin Persian characters (`فردوس کاظمی`) | **PASSED** (SQLite + DOCX + Playwright artifacts) | Configured in CI |
+| Paths with spaces + non-Latin Persian characters (`لیلا حیدری`) | **PASSED** (SQLite + DOCX + Playwright artifacts) | Configured in CI |
 | Résumé ingestion & contact/skill/experience extraction | **PASSED** | Configured in CI |
 | Local SQLite FTS5 job search | **PASSED** (`< 15 ms`) | Configured in CI |
 | Tailored résumé generation & `.docx` binary export | **PASSED** (`Truthy Score: 100`) | Configured in CI |

@@ -121,6 +121,8 @@
     "title": "Profile & Résumé",
     "subtitle": "Inspect your verified background facts and resume provenance",
     "extractedFrom": "Extracted from:",
+    "resumeFileFallback": "your résumé",
+    "nameMissing": "Name missing",
     "clear": "Clear Profile",
     "uploadAnother": "Upload Another File",
     "confirm": "Confirm Only",

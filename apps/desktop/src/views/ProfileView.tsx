@@ -340,7 +340,7 @@ export const ProfileView: React.FC = () => {
               <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#1d2720] border border-emerald-500/30 text-emerald-400 font-mono flex items-center gap-1.5">
                 <ShieldCheck className="w-3 h-3 text-emerald-400" />
                 <span className="truncate max-w-[260px]">
-                  {t('profile.extractedFrom')} {uploadedFileName || 'Ferdous Kazemi Resume.pdf'}
+                  {t('profile.extractedFrom')} {uploadedFileName || t('profile.resumeFileFallback')}
                 </span>
               </span>
             </div>
@@ -612,7 +612,7 @@ export const ProfileView: React.FC = () => {
                       <span>{t('profile.insightsTitle')}</span>
                     </h3>
                     <p className="text-[11px] text-[#a1a1aa] mt-0.5">
-                      {t('profile.insightsDesc')} «{uploadedFileName || 'Ferdous Kazemi Resume.pdf'}»
+                      {t('profile.insightsDesc')} «{uploadedFileName || t('profile.resumeFileFallback')}»
                     </p>
                   </div>
                 </div>
@@ -628,7 +628,7 @@ export const ProfileView: React.FC = () => {
                   <span className="text-[10px] text-[#71717a]">{t('profile.identity')}</span>
                   <span className="text-[11px] font-semibold text-[#e4e4e7] flex items-center gap-1 truncate">
                     <CheckCheck className="w-3 h-3 text-emerald-400" />
-                    <span className="truncate">{profile.contact?.fullName || 'Ferdous Kazemi'}</span>
+                    <span className="truncate">{profile.contact?.fullName || t('profile.nameMissing')}</span>
                   </span>
                   <span className="text-[10px] text-[#a1a1aa] truncate font-mono">
                     {profile.contact?.email}

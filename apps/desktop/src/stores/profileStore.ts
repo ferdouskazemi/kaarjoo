@@ -23,7 +23,7 @@ export interface ProfileStoreState {
 
 // Fixture used ONLY when Demo Mode is explicitly toggled ON by the user
 export const DEMO_CANDIDATE_PROFILE: UserProfile = {
-  id: 'prof_ferdous_kazemi',
+  id: 'prof_demo_candidate',
   version: 1,
   createdAt: '2026-04-01',
   updatedAt: '2026-04-01',
@@ -32,12 +32,12 @@ export const DEMO_CANDIDATE_PROFILE: UserProfile = {
     email: 'jane.doe@example.com',
     phone: '+1 555 0100',
     location: 'Kabul, Afghanistan',
-    linkedinUrl: 'https://linkedin.com/in/ferdous-kazemi',
-    githubUrl: 'https://github.com/skazemi1000',
+    linkedinUrl: 'https://linkedin.com/in/jane-doe-example',
+    githubUrl: 'https://github.com/jane-doe-example',
     provenance: {
-      sourceFileId: 'Ferdous Kazemi Resume (april 2025).pdf',
+      sourceFileId: 'Jane Doe Resume (demo).pdf',
       page: 1,
-      textSpan: 'FERDOUS KAZEMI',
+      textSpan: 'JANE DOE',
       confidence: 0.99,
       status: 'accepted',
     },

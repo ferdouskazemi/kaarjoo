@@ -186,19 +186,19 @@ async function runSmokeTest() {
   fs.mkdirSync(ARTIFACTS_DIR, { recursive: true });
 
   // 1. User path containing spaces AND non-Latin (Persian) characters
-  const unicodeUserDir = path.join(os.tmpdir(), `Kaarjoo Smoke Test فردوس کاظمی ${Date.now()}`);
+  const unicodeUserDir = path.join(os.tmpdir(), `Kaarjoo Smoke Test لیلا حیدری ${Date.now()}`);
   const appDataDir = path.join(unicodeUserDir, 'App Data');
   const dbPath = path.join(appDataDir, 'kaarjoo.db');
   const sourcesDir = path.join(appDataDir, 'sources');
   const exportsDir = path.join(appDataDir, 'exports');
-  const resumePath = path.join(sourcesDir, 'رزومه فردوس کاظمی Resume.txt');
-  const exportedDocxPath = path.join(exportsDir, 'Tailored Output فردوس.docx');
+  const resumePath = path.join(sourcesDir, 'رزومه لیلا حیدری Resume.txt');
+  const exportedDocxPath = path.join(exportsDir, 'Tailored Output لیلا.docx');
 
   fs.mkdirSync(sourcesDir, { recursive: true });
   fs.mkdirSync(exportsDir, { recursive: true });
   fs.writeFileSync(
     resumePath,
-    `Ferdous Kazemi
+    `Layla Haidari
 Email: jane.doe@example.com
 Phone: +1 555 010 0199
 Location: Kabul / Remote
