@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SalaryRange, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SalaryRange, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -47,8 +47,6 @@ export class RemoteOKAdapter implements SourceAdapter {
       // First item is legal / metadata notice
       const jobs = Array.isArray(data) ? data.filter(d => d.id && d.position) : [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-
       let count = 0;
       for (const item of jobs) {
         if (count >= limit) break;
@@ -57,11 +55,8 @@ export class RemoteOKAdapter implements SourceAdapter {
         const company = item.company || 'Unknown';
         const locName = item.location || 'Worldwide Remote';
 
-        if (keywords.length > 0) {
-          const match = keywords.some(
-            k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k) || item.tags?.some(t => t.toLowerCase().includes(k))
-          );
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, 'remote')) {
+          continue;
         }
 
         const applyUrl = item.apply_url || item.url || `https://remoteok.com/remote-jobs/${item.id}`;

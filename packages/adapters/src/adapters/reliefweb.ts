@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -38,8 +38,9 @@ export class ReliefWebAdapter implements SourceAdapter {
     const limit = query.limit ?? 50;
     let url = `https://api.reliefweb.int/v1/jobs?appname=kaarjoo&limit=${limit}&profile=full`;
 
-    if (query.keywords && query.keywords.length > 0) {
-      url += `&query[value]=${encodeURIComponent(query.keywords.join(' '))}`;
+    const queryTerms = query.titles && query.titles.length > 0 ? query.titles : query.keywords;
+    if (queryTerms && queryTerms.length > 0) {
+      url += `&query[value]=${encodeURIComponent(queryTerms.join(' '))}`;
     }
 
     try {
@@ -62,6 +63,9 @@ export class ReliefWebAdapter implements SourceAdapter {
         const locName = f.country?.map(c => c.name).join(', ') || 'Global';
 
         const isRemote = locName.toLowerCase().includes('remote') || title.toLowerCase().includes('remote') || locName.toLowerCase().includes('home-based');
+        if (!matchesSearchTitleAndLocation(query, title, locName, isRemote ? 'remote' : 'on-site')) {
+          continue;
+        }
 
         const stub: JobStub = {
           id: `rw_${item.id}`,

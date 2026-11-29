@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -59,8 +59,6 @@ export class BreezyAdapter implements SourceAdapter {
 
       const data = await res.json<BreezyJobRaw[]>();
       const jobs = Array.isArray(data) ? data : [];
-
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
       const remoteOnly = query.remoteOnly ?? false;
 
       let count = 0;
@@ -75,16 +73,13 @@ export class BreezyAdapter implements SourceAdapter {
 
         if (remoteOnly && !isRemote) continue;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const remoteType: RemoteType = isRemote
           ? 'remote'
           : locName.toLowerCase().includes('hybrid')
             ? 'hybrid'
             : 'on-site';
+
+        if (!matchesSearchTitleAndLocation(query, title, locName, remoteType)) continue;
 
         const applyUrl = item.url || `https://${encodeURIComponent(companySlug)}.breezy.hr/p/${item.friendly_id || item.id}`;
 

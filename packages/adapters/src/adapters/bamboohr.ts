@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -51,8 +51,6 @@ export class BambooHRAdapter implements SourceAdapter {
 
       const data = await res.json<{ result?: BambooJobRaw[] }>();
       const jobs = data.result || [];
-
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
       const remoteOnly = query.remoteOnly ?? false;
 
       let count = 0;
@@ -73,16 +71,13 @@ export class BambooHRAdapter implements SourceAdapter {
 
         if (remoteOnly && !isRemote) continue;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const remoteType: RemoteType = isRemote
           ? 'remote'
           : locName.toLowerCase().includes('hybrid')
             ? 'hybrid'
             : 'on-site';
+
+        if (!matchesSearchTitleAndLocation(query, title, locName, remoteType)) continue;
 
         const applyUrl = `https://${encodeURIComponent(companySlug)}.bamboohr.com/careers/${item.id}`;
 

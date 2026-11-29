@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -75,7 +75,7 @@ export class WorkdayAdapter implements SourceAdapter {
         appliedFacets: {},
         limit,
         offset: 0,
-        searchText: query.keywords?.[0] || '',
+        searchText: query.titles?.[0] || '',
       };
 
       const res = await ctx.httpClient.fetch(url, {
@@ -90,9 +90,6 @@ export class WorkdayAdapter implements SourceAdapter {
       const data = await res.json<WorkdayResponseRaw>();
       const postings = data.jobPostings || [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-      const remoteOnly = query.remoteOnly ?? false;
-
       let count = 0;
       for (const item of postings) {
         if (count >= limit) break;
@@ -104,11 +101,8 @@ export class WorkdayAdapter implements SourceAdapter {
           title.toLowerCase().includes('(remote)') ||
           title.toLowerCase().includes('[remote]');
 
-        if (remoteOnly && !isRemote) continue;
-
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, isRemote ? 'remote' : 'onsite')) {
+          continue;
         }
 
         const remoteType: RemoteType = isRemote

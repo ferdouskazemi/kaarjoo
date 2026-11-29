@@ -81,6 +81,8 @@ export const JobStubSchema = z.object({
 export type JobStub = z.infer<typeof JobStubSchema>;
 
 export const SearchQuerySchema = z.object({
+  titles: z.array(z.string()).optional(),
+  skills: z.array(z.string()).optional(),
   keywords: z.array(z.string()).optional(),
   locations: z.array(z.string()).optional(),
   remoteOnly: z.boolean().optional(),

@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SalaryRange, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SalaryRange, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -87,9 +87,6 @@ export class SmartRecruitersAdapter implements SourceAdapter {
       const data = await res.json<{ content?: SmartRecruitersPostingRaw[] }>();
       const postings = data.content || [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-      const remoteOnly = query.remoteOnly ?? false;
-
       let count = 0;
       for (const item of postings) {
         if (count >= limit) break;
@@ -99,11 +96,8 @@ export class SmartRecruitersAdapter implements SourceAdapter {
         const locName = locParts.join(', ');
         const isRemote = Boolean(item.location?.remote || locName.toLowerCase().includes('remote') || title.toLowerCase().includes('remote'));
 
-        if (remoteOnly && !isRemote) continue;
-
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, isRemote ? 'remote' : 'onsite')) {
+          continue;
         }
 
         const remoteType: RemoteType = isRemote

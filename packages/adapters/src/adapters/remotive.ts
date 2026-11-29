@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SalaryRange, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SalaryRange, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -36,8 +36,9 @@ export class RemotiveAdapter implements SourceAdapter {
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
     const limit = query.limit ?? 50;
     let url = 'https://remotive.com/api/remote-jobs?limit=50';
-    if (query.keywords && query.keywords.length > 0) {
-      url += `&search=${encodeURIComponent(query.keywords.join(' '))}`;
+    const queryTerms = query.titles && query.titles.length > 0 ? query.titles : query.keywords;
+    if (queryTerms && queryTerms.length > 0) {
+      url += `&search=${encodeURIComponent(queryTerms.join(' '))}`;
     }
 
     try {
@@ -50,8 +51,6 @@ export class RemotiveAdapter implements SourceAdapter {
       const data = await res.json<{ jobs?: RemotiveJobRaw[] }>();
       const jobs = data.jobs || [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-
       let count = 0;
       for (const item of jobs) {
         if (count >= limit) break;
@@ -60,9 +59,8 @@ export class RemotiveAdapter implements SourceAdapter {
         const company = item.company_name || 'Unknown';
         const locName = item.candidate_required_location || 'Worldwide Remote';
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k));
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, 'remote')) {
+          continue;
         }
 
         const stub: JobStub = {

@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { extractJobPostingJsonLd } from '../extractors/jsonld.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
@@ -55,7 +55,6 @@ export class AshbyAdapter implements SourceAdapter {
       const data = await res.json<{ jobs?: AshbyJobRaw[] }>();
       const jobs = data.jobs || [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
       const remoteOnly = query.remoteOnly ?? false;
 
       let count = 0;
@@ -70,16 +69,13 @@ export class AshbyAdapter implements SourceAdapter {
 
         if (remoteOnly && !isRemote) continue;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const remoteType: RemoteType = isRemote
           ? 'remote'
           : locName.toLowerCase().includes('hybrid')
             ? 'hybrid'
             : 'on-site';
+
+        if (!matchesSearchTitleAndLocation(query, title, locName, remoteType)) continue;
 
         const jobUrl = job.jobUrl || `https://jobs.ashbyhq.com/${companySlug}/${job.id}`;
 

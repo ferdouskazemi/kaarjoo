@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -60,9 +60,6 @@ export class PinpointAdapter implements SourceAdapter {
           ? json.data
           : [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-      const remoteOnly = query.remoteOnly ?? false;
-
       let count = 0;
       const limit = query.limit ?? 50;
 
@@ -74,11 +71,8 @@ export class PinpointAdapter implements SourceAdapter {
         const locName = locParts.join(', ');
         const isRemote = Boolean(item.is_remote || locName.toLowerCase().includes('remote') || title.toLowerCase().includes('(remote)'));
 
-        if (remoteOnly && !isRemote) continue;
-
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, isRemote ? 'remote' : 'onsite')) {
+          continue;
         }
 
         const remoteType: RemoteType = isRemote

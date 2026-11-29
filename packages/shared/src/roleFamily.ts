@@ -1,0 +1,225 @@
+export type RoleFamily =
+  | 'frontend'
+  | 'backend'
+  | 'fullstack'
+  | 'devops'
+  | 'mobile'
+  | 'qa'
+  | 'engineering'
+  | 'design'
+  | 'data'
+  | 'product'
+  | 'finance'
+  | 'health'
+  | 'sales'
+  | 'operations'
+  | 'education'
+  | 'ngo_programme'
+  | 'hr'
+  | 'legal'
+  | 'marketing'
+  | 'other';
+
+const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
+  {
+    family: 'health',
+    pattern:
+      /\b(registered nurse|nurse|nursing|physician|doctor|medical|clinical|pharmacist|therapist|surgeon|healthcare|dentist|midwife)\b/i,
+  },
+  {
+    family: 'finance',
+    pattern:
+      /\b(accountant|accounting|bookkeeper|auditor|financial analyst|finance|controller|treasurer|payroll|tax specialist|cpa|cfo|grants? accountant|finance officer)\b/i,
+  },
+  {
+    family: 'sales',
+    pattern:
+      /\b(sales development|sdr|bdr|account executive|sales manager|sales representative|business development|inside sales|revenue)\b/i,
+  },
+  {
+    family: 'education',
+    pattern:
+      /\b(teacher|lecturer|professor|instructor|tutor|curriculum|academic|school principal|vice principal|headmaster|dean|educator|trainer)\b/i,
+  },
+  {
+    family: 'ngo_programme',
+    pattern:
+      /\b(programme officer|program officer|program coordinator|programme coordinator|program manager|programme manager|ngo|humanitarian|grant manager|m&e|monitoring and evaluation|field coordinator|protection officer|livelihood)\b/i,
+  },
+  {
+    family: 'legal',
+    pattern: /\b(lawyer|attorney|legal counsel|paralegal|compliance officer|solicitor)\b/i,
+  },
+  {
+    family: 'hr',
+    pattern: /\b(recruiter|talent acquisition|human resources|hr manager|people partner|people ops)\b/i,
+  },
+  {
+    family: 'marketing',
+    pattern: /\b(marketing|seo|sem|growth marketer|content strategist|brand manager|copywriter|social media)\b/i,
+  },
+  {
+    family: 'design',
+    pattern: /\b(designer|ui\/ux|ux|ui designer|product design|graphic design|visual design|figma)\b/i,
+  },
+  {
+    family: 'data',
+    pattern: /\b(data scientist|data analyst|data engineer|machine learning|ml engineer|ai engineer|analytics|bi analyst)\b/i,
+  },
+  {
+    family: 'product',
+    pattern: /\b(product manager|product owner|technical product|scrum master|agile coach)\b/i,
+  },
+  {
+    family: 'operations',
+    pattern: /\b(operations manager|supply chain|logistics|procurement|warehouse|fleet|facilities)\b/i,
+  },
+  {
+    family: 'devops',
+    pattern: /\b(devops|sre|site reliability|platform engineer|infrastructure engineer|cloud engineer|kubernetes|devsecops)\b/i,
+  },
+  {
+    family: 'frontend',
+    pattern: /\b(frontend|front[- ]?end|ui engineer|react developer|angular developer|vue developer)\b/i,
+  },
+  {
+    family: 'backend',
+    pattern: /\b(backend|back[- ]?end|api engineer|server engineer|distributed systems|systems engineer)\b/i,
+  },
+  {
+    family: 'fullstack',
+    pattern: /\b(full[- ]?stack)\b/i,
+  },
+  {
+    family: 'mobile',
+    pattern: /\b(mobile engineer|ios developer|android developer|flutter developer|react native)\b/i,
+  },
+  {
+    family: 'qa',
+    pattern: /\b(qa|quality assurance|test automation|sdet)\b/i,
+  },
+  {
+    family: 'engineering',
+    pattern:
+      /\b(software|developer|engineer|architect|programmer|web)\b/i,
+  },
+];
+
+export function classifyRoleFamily(title: string): RoleFamily {
+  if (!title) return 'other';
+  for (const rule of FAMILY_RULES) {
+    if (rule.pattern.test(title)) {
+      return rule.family;
+    }
+  }
+  return 'other';
+}
+
+const ENGINEERING_SUBFAMILIES = new Set<RoleFamily>(['frontend', 'backend', 'fullstack', 'devops', 'mobile', 'qa', 'engineering']);
+
+export function isRoleFamilyCompatible(
+  targetTitles: string[] | undefined,
+  jobTitle: string,
+  strictSubfamily = false
+): { compatible: boolean; profileFamilies: RoleFamily[]; jobFamily: RoleFamily } {
+  const jobFamily = classifyRoleFamily(jobTitle);
+  const profileFamilies = Array.from(
+    new Set(
+      (targetTitles || [])
+        .map((t) => classifyRoleFamily(t))
+        .filter((f) => f !== 'other')
+    )
+  );
+
+  if (profileFamilies.length === 0 || jobFamily === 'other') {
+    return { compatible: true, profileFamilies, jobFamily };
+  }
+
+  if (profileFamilies.includes(jobFamily)) {
+    return { compatible: true, profileFamilies, jobFamily };
+  }
+
+  const compatible = profileFamilies.some((pf) => {
+    if (!strictSubfamily && ENGINEERING_SUBFAMILIES.has(pf) && ENGINEERING_SUBFAMILIES.has(jobFamily)) {
+      return true;
+    }
+    if (pf === 'engineering' && ENGINEERING_SUBFAMILIES.has(jobFamily)) return true;
+    if (pf === 'fullstack' && (jobFamily === 'frontend' || jobFamily === 'backend' || jobFamily === 'engineering')) return true;
+    if ((pf === 'frontend' || pf === 'backend') && (jobFamily === 'fullstack' || jobFamily === 'engineering')) return true;
+    return false;
+  });
+
+  return {
+    compatible,
+    profileFamilies,
+    jobFamily,
+  };
+}
+
+export function hasWholeWordTerm(text: string, term: string): boolean {
+  if (!text || !term) return false;
+  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!escaped) return false;
+  const rx = new RegExp(`(?:^|[^a-zA-Z0-9_\\u0600-\\u06FF])${escaped}(?:$|[^a-zA-Z0-9_\\u0600-\\u06FF])`, 'i');
+  return rx.test(text);
+}
+
+/**
+ * Shared adapter filter: filters strictly by title/role-family and location (with whole-word boundaries).
+ * Does NOT filter by skills so candidates aren't dropped before ranking.
+ */
+export function matchesSearchTitleAndLocation(
+  query: {
+    titles?: string[];
+    keywords?: string[];
+    locations?: string[];
+    remoteOnly?: boolean;
+  },
+  jobTitle: string,
+  jobLocation?: string,
+  remoteType?: string
+): boolean {
+  if (query.remoteOnly && remoteType && remoteType !== 'remote') {
+    return false;
+  }
+
+  const titleTerms = (query.titles && query.titles.length > 0 ? query.titles : query.keywords) || [];
+  if (titleTerms.length > 0) {
+    const familyCheck = isRoleFamilyCompatible(titleTerms, jobTitle, true);
+    const hasWordMatch = titleTerms.some((term) => {
+      if (hasWholeWordTerm(jobTitle, term)) return true;
+      const significantWords = term
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !/^(and|the|for|with|senior|junior|lead|staff)$/i.test(w));
+      return significantWords.some((w) => hasWholeWordTerm(jobTitle, w));
+    });
+
+    if (familyCheck.profileFamilies.length > 0) {
+      if (!familyCheck.compatible && !hasWordMatch) return false;
+      if (familyCheck.jobFamily !== 'other' && !familyCheck.compatible) return false;
+    } else if (!hasWordMatch) {
+      return false;
+    }
+  }
+
+  const locs = (query.locations || []).map((l) => l.trim()).filter(Boolean);
+  if (locs.length > 0 && jobLocation) {
+    const locLower = jobLocation.toLowerCase();
+    const isRemoteLoc =
+      remoteType === 'remote' ||
+      /\b(remote|anywhere|worldwide|global)\b/i.test(locLower);
+    const wantsRemote = locs.some((l) => /\bremote\b/i.test(l));
+    const matchesLoc = locs.some((l) => {
+      if (hasWholeWordTerm(jobLocation, l)) return true;
+      return l
+        .split(/[\s,/]+/)
+        .filter((part) => part.length >= 3)
+        .some((part) => hasWholeWordTerm(jobLocation, part));
+    });
+    if (!matchesLoc && !(isRemoteLoc && (wantsRemote || !query.remoteOnly))) {
+      return false;
+    }
+  }
+
+  return true;
+}
