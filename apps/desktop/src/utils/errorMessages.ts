@@ -73,7 +73,9 @@ export function formatStopReason(
   t: TFunction
 ): string {
   if (stopReason === 'review_window_closed') {
-    return stopMessage || 'You closed the browser window. Click Reopen to continue.';
+    return t('queue.stopReasons.review_window_closed', {
+      defaultValue: stopMessage || 'You closed the browser window. Click Reopen to continue.',
+    });
   }
   if (stopReason === 'browser_launch_failed') {
     return t('errors.browserLaunchFailed');

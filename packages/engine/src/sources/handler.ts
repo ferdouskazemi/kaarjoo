@@ -165,8 +165,9 @@ export class JobSourcesManager {
           return parsed[cursorKey];
         }
       }
-    } catch {
-      // ignore cursor read failure
+    } catch (err) {
+      // Non-fatal: reset to 0 if the cursor file is unreadable or corrupt, while logging to sidecar stderr
+      console.warn('[JobSourcesManager] Failed to read board cursor:', err instanceof Error ? err.message : String(err));
     }
     return 0;
   }
@@ -182,8 +183,9 @@ export class JobSourcesManager {
       existing[cursorKey] = nextValue;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, JSON.stringify(existing, null, 2), 'utf-8');
-    } catch {
-      // non-fatal if cursor file cannot be persisted
+    } catch (err) {
+      // Non-fatal: in-memory cursor still advances even if disk persistence fails
+      console.warn('[JobSourcesManager] Failed to persist board cursor:', err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -418,8 +420,9 @@ export class JobSourcesManager {
             stub.simHash = detail.simHash ?? stub.simHash;
             stub.contentHash = detail.contentHash ?? stub.contentHash;
           }
-        } catch {
-          // keep stub intact if detail fetch fails
+        } catch (err) {
+          // Non-fatal: retain stub metadata if individual job detail hydration fails
+          console.warn(`[JobSourcesManager] fetchDetail failed for ${stub.id}:`, err instanceof Error ? err.message : String(err));
         }
       }),
       2

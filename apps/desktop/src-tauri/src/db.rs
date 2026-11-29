@@ -9,7 +9,9 @@ use tracing::info;
 
 pub type DbPool = Pool<Sqlite>;
 
-pub async fn init_db(app_data_dir: &Path) -> Result<DbPool, Box<dyn std::error::Error + Send + Sync>> {
+pub async fn init_db(
+    app_data_dir: &Path,
+) -> Result<DbPool, Box<dyn std::error::Error + Send + Sync>> {
     std::fs::create_dir_all(app_data_dir)?;
     let db_path = app_data_dir.join("kaarjoo.db");
 
@@ -34,7 +36,10 @@ pub async fn init_db(app_data_dir: &Path) -> Result<DbPool, Box<dyn std::error::
     .execute(&pool)
     .await?;
 
-    info!("SQLite database initialized and migrations applied successfully at {:?}", db_path);
+    info!(
+        "SQLite database initialized and migrations applied successfully at {:?}",
+        db_path
+    );
     Ok(pool)
 }
 
@@ -115,12 +120,18 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
         })
         .collect();
 
-    let field_prov_json: String = row.try_get("field_provenance_json").unwrap_or_else(|_| "{}".to_string());
+    let field_prov_json: String = row
+        .try_get("field_provenance_json")
+        .unwrap_or_else(|_| "{}".to_string());
     let field_provenance: std::collections::HashMap<String, ExtractedFactProvenanceDto> =
         serde_json::from_str(&field_prov_json).unwrap_or_default();
-    let issues_json: String = row.try_get("issues_json").unwrap_or_else(|_| "[]".to_string());
+    let issues_json: String = row
+        .try_get("issues_json")
+        .unwrap_or_else(|_| "[]".to_string());
     let issues: Vec<ProfileIssueDto> = serde_json::from_str(&issues_json).unwrap_or_default();
-    let target_titles_json: String = row.try_get("target_titles_json").unwrap_or_else(|_| "[]".to_string());
+    let target_titles_json: String = row
+        .try_get("target_titles_json")
+        .unwrap_or_else(|_| "[]".to_string());
     let target_titles: Vec<String> = serde_json::from_str(&target_titles_json).unwrap_or_default();
 
     Ok(Some(UserProfileDto {
@@ -150,9 +161,11 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
 
 pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let field_prov_json = serde_json::to_string(&p.field_provenance).unwrap_or_else(|_| "{}".to_string());
+    let field_prov_json =
+        serde_json::to_string(&p.field_provenance).unwrap_or_else(|_| "{}".to_string());
     let issues_json = serde_json::to_string(&p.issues).unwrap_or_else(|_| "[]".to_string());
-    let target_titles_json = serde_json::to_string(&p.target_titles).unwrap_or_else(|_| "[]".to_string());
+    let target_titles_json =
+        serde_json::to_string(&p.target_titles).unwrap_or_else(|_| "[]".to_string());
 
     sqlx::query(
         r#"
@@ -204,7 +217,8 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
         .await?;
 
     for exp in &p.experiences {
-        let ach_json = serde_json::to_string(&exp.achievements).unwrap_or_else(|_| "[]".to_string());
+        let ach_json =
+            serde_json::to_string(&exp.achievements).unwrap_or_else(|_| "[]".to_string());
         sqlx::query(
             r#"
             INSERT INTO experiences (id, profile_id, title, company, location, start_date, end_date, is_current, description, achievements_json, created_at)
@@ -325,12 +339,16 @@ pub async fn mark_stale_jobs(pool: &DbPool, max_age_days: i64) -> Result<u64, sq
     Ok(res.rows_affected())
 }
 
-pub async fn save_jobs_batch(pool: &DbPool, jobs: &mut [JobPostingDto]) -> Result<usize, sqlx::Error> {
+pub async fn save_jobs_batch(
+    pool: &DbPool,
+    jobs: &mut [JobPostingDto],
+) -> Result<usize, sqlx::Error> {
     let mut count = 0;
     let mut tx = pool.begin().await?;
 
     for job in jobs.iter_mut() {
-        let req_json = serde_json::to_string(&job.requirements).unwrap_or_else(|_| "[]".to_string());
+        let req_json =
+            serde_json::to_string(&job.requirements).unwrap_or_else(|_| "[]".to_string());
         let salary_json = job
             .salary
             .as_ref()
@@ -438,7 +456,7 @@ pub async fn get_jobs(
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
         WHERE j.status = 'active'
           AND j.last_seen >= datetime('now', '-14 days')
-        "#
+        "#,
     );
 
     if let Some(ats) = ats_type {
@@ -636,10 +654,7 @@ pub async fn toggle_company_follow(
     Ok(())
 }
 
-pub async fn upsert_company_board(
-    pool: &DbPool,
-    c: &CompanyBoardDto,
-) -> Result<(), sqlx::Error> {
+pub async fn upsert_company_board(pool: &DbPool, c: &CompanyBoardDto) -> Result<(), sqlx::Error> {
     let tags_json = serde_json::to_string(&c.tags).unwrap_or_else(|_| "[]".to_string());
     sqlx::query(
         r#"
@@ -663,7 +678,7 @@ pub async fn upsert_company_board(
             size_bucket = excluded.size_bucket,
             tags_json = excluded.tags_json,
             remote_policy = excluded.remote_policy
-        "#
+        "#,
     )
     .bind(&c.id)
     .bind(&c.name)
@@ -695,8 +710,10 @@ pub async fn upsert_company_board(
 pub async fn save_match(pool: &DbPool, m: &MatchResultDto) -> Result<(), sqlx::Error> {
     let breakdown_json = serde_json::to_string(&m.breakdown).unwrap_or_else(|_| "{}".to_string());
     let top_reasons = serde_json::to_string(&m.top_reasons).unwrap_or_else(|_| "[]".to_string());
-    let matched_skills = serde_json::to_string(&m.matched_skills).unwrap_or_else(|_| "[]".to_string());
-    let missing_skills = serde_json::to_string(&m.missing_skills).unwrap_or_else(|_| "[]".to_string());
+    let matched_skills =
+        serde_json::to_string(&m.matched_skills).unwrap_or_else(|_| "[]".to_string());
+    let missing_skills =
+        serde_json::to_string(&m.missing_skills).unwrap_or_else(|_| "[]".to_string());
 
     let match_id = format!("match_{}_{}", m.job_id, m.profile_id);
 
@@ -714,7 +731,7 @@ pub async fn save_match(pool: &DbPool, m: &MatchResultDto) -> Result<(), sqlx::E
             matched_skills_json = excluded.matched_skills_json,
             missing_skills_json = excluded.missing_skills_json,
             user_feedback = excluded.user_feedback
-        "#
+        "#,
     )
     .bind(match_id)
     .bind(&m.job_id)
@@ -731,7 +748,11 @@ pub async fn save_match(pool: &DbPool, m: &MatchResultDto) -> Result<(), sqlx::E
     Ok(())
 }
 
-pub async fn get_match(pool: &DbPool, job_id: &str, profile_id: &str) -> Result<Option<MatchResultDto>, sqlx::Error> {
+pub async fn get_match(
+    pool: &DbPool,
+    job_id: &str,
+    profile_id: &str,
+) -> Result<Option<MatchResultDto>, sqlx::Error> {
     let row_opt = sqlx::query(
         r#"
         SELECT overall_score, breakdown_json, top_reasons_json, matched_skills_json, missing_skills_json, user_feedback
@@ -751,12 +772,13 @@ pub async fn get_match(pool: &DbPool, job_id: &str, profile_id: &str) -> Result<
 
     let score: f64 = r.get("overall_score");
     let bd_json: String = r.get("breakdown_json");
-    let breakdown: MatchBreakdownDto = serde_json::from_str(&bd_json).unwrap_or(MatchBreakdownDto {
-        hard_filter: 100.0,
-        semantic: score,
-        skill_coverage: score,
-        rerank: score,
-    });
+    let breakdown: MatchBreakdownDto =
+        serde_json::from_str(&bd_json).unwrap_or(MatchBreakdownDto {
+            hard_filter: 100.0,
+            semantic: score,
+            skill_coverage: score,
+            rerank: score,
+        });
     let tr_json: String = r.get("top_reasons_json");
     let top_reasons: Vec<String> = serde_json::from_str(&tr_json).unwrap_or_default();
     let ms_json: String = r.get("matched_skills_json");
@@ -803,7 +825,7 @@ pub async fn get_all_applications(pool: &DbPool) -> Result<Vec<ApplicationRecord
         JOIN jobs j ON a.job_id = j.id
         LEFT JOIN matches m ON a.job_id = m.job_id AND m.profile_id = a.profile_id
         ORDER BY a.created_at DESC
-        "#
+        "#,
     )
     .fetch_all(pool)
     .await?;
@@ -855,8 +877,11 @@ pub async fn get_all_applications(pool: &DbPool) -> Result<Vec<ApplicationRecord
             });
         }
 
-        let missing_json: String = r.try_get("missing_required_fields_json").unwrap_or_else(|_| "[]".to_string());
-        let missing_required_fields: Vec<String> = serde_json::from_str(&missing_json).unwrap_or_default();
+        let missing_json: String = r
+            .try_get("missing_required_fields_json")
+            .unwrap_or_else(|_| "[]".to_string());
+        let missing_required_fields: Vec<String> =
+            serde_json::from_str(&missing_json).unwrap_or_default();
 
         result.push(ApplicationRecordDto {
             id: app_id,
@@ -892,7 +917,10 @@ pub async fn get_all_applications(pool: &DbPool) -> Result<Vec<ApplicationRecord
     Ok(result)
 }
 
-pub async fn get_application_by_id(pool: &DbPool, id: &str) -> Result<Option<ApplicationRecordDto>, sqlx::Error> {
+pub async fn get_application_by_id(
+    pool: &DbPool,
+    id: &str,
+) -> Result<Option<ApplicationRecordDto>, sqlx::Error> {
     let apps = get_all_applications(pool).await?;
     Ok(apps.into_iter().find(|a| a.id == id))
 }
@@ -908,8 +936,12 @@ pub async fn get_application_by_job_and_profile(
         .find(|a| a.job_id == job_id && a.profile_id == profile_id))
 }
 
-pub async fn create_or_update_application(pool: &DbPool, app: &ApplicationRecordDto) -> Result<(), sqlx::Error> {
-    let missing_json = serde_json::to_string(&app.missing_required_fields).unwrap_or_else(|_| "[]".to_string());
+pub async fn create_or_update_application(
+    pool: &DbPool,
+    app: &ApplicationRecordDto,
+) -> Result<(), sqlx::Error> {
+    let missing_json =
+        serde_json::to_string(&app.missing_required_fields).unwrap_or_else(|_| "[]".to_string());
     sqlx::query(
         r#"
         INSERT INTO applications (id, job_id, profile_id, status, mode, submitted_at, confirmation_text, screenshot_path, stop_reason, stop_message, missing_required_fields_json, submit_attempt_id, created_at, updated_at)
@@ -968,7 +1000,11 @@ pub async fn update_application_review_outcome(
     Ok(())
 }
 
-pub async fn set_submit_attempt_id(pool: &DbPool, id: &str, attempt_id: &str) -> Result<(), sqlx::Error> {
+pub async fn set_submit_attempt_id(
+    pool: &DbPool,
+    id: &str,
+    attempt_id: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE applications SET submit_attempt_id = ? WHERE id = ?")
         .bind(attempt_id)
         .bind(id)
@@ -977,10 +1013,21 @@ pub async fn set_submit_attempt_id(pool: &DbPool, id: &str, attempt_id: &str) ->
     Ok(())
 }
 
-pub async fn update_application_status(pool: &DbPool, id: &str, status: &str) -> Result<(), sqlx::Error> {
+pub async fn update_application_status(
+    pool: &DbPool,
+    id: &str,
+    status: &str,
+) -> Result<(), sqlx::Error> {
     if matches!(
         status,
-        "withdrawn" | "cancelled" | "ready_to_fill" | "filling" | "needs_review" | "submitted_verified" | "submitted_unverified" | "applied"
+        "withdrawn"
+            | "cancelled"
+            | "ready_to_fill"
+            | "filling"
+            | "needs_review"
+            | "submitted_verified"
+            | "submitted_unverified"
+            | "applied"
     ) {
         sqlx::query(
             "UPDATE applications SET status = ?, stop_reason = NULL, stop_message = NULL, updated_at = datetime('now') WHERE id = ?"
@@ -991,7 +1038,7 @@ pub async fn update_application_status(pool: &DbPool, id: &str, status: &str) ->
         .await?;
     } else {
         sqlx::query(
-            "UPDATE applications SET status = ?, updated_at = datetime('now') WHERE id = ?"
+            "UPDATE applications SET status = ?, updated_at = datetime('now') WHERE id = ?",
         )
         .bind(status)
         .bind(id)
@@ -1001,7 +1048,10 @@ pub async fn update_application_status(pool: &DbPool, id: &str, status: &str) ->
     Ok(())
 }
 
-pub async fn mark_applications_ready_to_fill(pool: &DbPool, ids: &[String]) -> Result<usize, sqlx::Error> {
+pub async fn mark_applications_ready_to_fill(
+    pool: &DbPool,
+    ids: &[String],
+) -> Result<usize, sqlx::Error> {
     let mut updated = 0usize;
     for id in ids {
         let res = sqlx::query(
@@ -1015,7 +1065,9 @@ pub async fn mark_applications_ready_to_fill(pool: &DbPool, ids: &[String]) -> R
     Ok(updated)
 }
 
-pub async fn claim_next_ready_to_fill_application(pool: &DbPool) -> Result<Option<String>, sqlx::Error> {
+pub async fn claim_next_ready_to_fill_application(
+    pool: &DbPool,
+) -> Result<Option<String>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let row_opt = sqlx::query(
         "SELECT id FROM applications WHERE status = 'ready_to_fill' ORDER BY updated_at ASC, created_at ASC LIMIT 1",
@@ -1039,9 +1091,13 @@ pub async fn claim_next_ready_to_fill_application(pool: &DbPool) -> Result<Optio
     Ok(Some(next_id))
 }
 
-pub async fn update_application_notes(pool: &DbPool, id: &str, notes: &str) -> Result<(), sqlx::Error> {
+pub async fn update_application_notes(
+    pool: &DbPool,
+    id: &str,
+    notes: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE applications SET confirmation_text = ?, updated_at = datetime('now') WHERE id = ?"
+        "UPDATE applications SET confirmation_text = ?, updated_at = datetime('now') WHERE id = ?",
     )
     .bind(notes)
     .bind(id)
@@ -1081,12 +1137,17 @@ pub async fn record_application_step(
 // Tasks (Persistent Job Queue)
 // -----------------------------------------------------------------------------
 
-pub async fn create_task(pool: &DbPool, id: &str, task_type: &str, payload_json: &str) -> Result<(), sqlx::Error> {
+pub async fn create_task(
+    pool: &DbPool,
+    id: &str,
+    task_type: &str,
+    payload_json: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"
         INSERT INTO tasks (id, task_type, status, payload_json, created_at, updated_at)
         VALUES (?, ?, 'queued', ?, datetime('now'), datetime('now'))
-        "#
+        "#,
     )
     .bind(id)
     .bind(task_type)
@@ -1108,7 +1169,7 @@ pub async fn update_task_status(
         UPDATE tasks
         SET status = ?, result_json = ?, error_text = ?, updated_at = datetime('now')
         WHERE id = ?
-        "#
+        "#,
     )
     .bind(status)
     .bind(result_json)
@@ -1144,7 +1205,9 @@ pub async fn get_task(pool: &DbPool, id: &str) -> Result<Option<TaskDto>, sqlx::
 // -----------------------------------------------------------------------------
 
 pub async fn get_all_settings(pool: &DbPool) -> Result<HashMap<String, String>, sqlx::Error> {
-    let rows = sqlx::query("SELECT key, value_json FROM settings").fetch_all(pool).await?;
+    let rows = sqlx::query("SELECT key, value_json FROM settings")
+        .fetch_all(pool)
+        .await?;
     let mut map = HashMap::new();
     for r in rows {
         let k: String = r.get("key");

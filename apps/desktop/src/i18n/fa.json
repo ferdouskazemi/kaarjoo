@@ -375,7 +375,18 @@
       "login_wall": "این سایت ابتدا نیاز به ورود به حساب کاربری دارد. در پنجره مرورگر وارد شوید و سپس «ادامه در مرورگر» را بزنید.",
       "unknown_required_field": "برخی فیلدهای الزامی فرم قبل از ارسال نیاز به تکمیل توسط شما دارند.",
       "unrecognized_page": "فرم استاندارد ارسال درخواست در این صفحه شناسایی نشد. لینک آگهی را بررسی کنید یا فرم را در مرورگر پر کنید.",
+      "review_window_closed": "پنجره مرورگر را بستید. برای ادامه روی بازگشایی مجدد کلیک کنید.",
       "default": "فرایند متوقف شد و نیاز به توجه شما دارد."
+    },
+    "closeAllWindows": "بستن همه پنجره‌های مرورگر",
+    "reopenWindow": "بازگشایی مجدد",
+    "retryShort": "تلاش مجدد",
+    "removeShort": "حذف",
+    "needsAttention": "نیاز به توجه",
+    "lanes": {
+      "needsYou": "نیاز به شما",
+      "ready": "آماده بازبینی",
+      "submitted": "ارسال‌شده"
     }
   },
   "applyErrors": {
@@ -558,6 +569,31 @@
     "cancelledTitle": "اجرای خودکار توسط کاربر متوقف شد",
     "stop": "توقف",
     "dismiss": "بستن",
-    "openQueue": "مشاهده در صف ارسال"
+    "openQueue": "مشاهده در صف ارسال",
+    "activity": {
+      "drawerLabel": "فعالیت‌های پس‌زمینه",
+      "drawerTitle": "در حال آماده‌سازی درخواست‌های شما",
+      "closeDrawer": "بستن پنل فعالیت",
+      "stepDiscover": "یافتن شغل‌های منطبق",
+      "stepTailor": "شخصی‌سازی رزومه و کاورلتر",
+      "stepPrefill": "پر کردن فرم‌ها برای بازبینی شما",
+      "attentionTitle": "موردی نیاز به توجه شما دارد",
+      "acrossOrgs_one": "در {{n}} سازمان:",
+      "acrossOrgs_other": "در {{n}} سازمان:",
+      "selectJob": "انتخاب {{title}}",
+      "statusReady": "آماده",
+      "statusNeedsYou": "نیاز به شما",
+      "statusWaiting": "در انتظار",
+      "statusPreparing": "در حال آماده‌سازی",
+      "pause": "توقف موقت",
+      "dismiss": "بستن",
+      "prepareAndFill": "آماده‌سازی و پر کردن ({{n}})",
+      "openApplications": "مشاهده درخواست‌ها",
+      "pillActionNeeded": "نیاز به اقدام",
+      "pillReady": "{{n}} مورد آماده بازبینی · باز کردن",
+      "pillDiscovered": "{{n}} شغل منطبق · آماده‌سازی و پر کردن",
+      "pillDiscovering": "در حال یافتن شغل‌های منطبق…",
+      "pillPreparing": "در حال آماده‌سازی {{current}} از {{total}}"
+    }
   }
 }

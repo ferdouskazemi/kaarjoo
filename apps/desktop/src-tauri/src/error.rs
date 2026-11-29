@@ -6,13 +6,8 @@ use std::fmt;
 #[serde(tag = "kind", content = "data")]
 pub enum AppError {
     EngineUnavailable(String),
-    EngineTimeout {
-        method: String,
-    },
-    Rpc {
-        code: i32,
-        message: String,
-    },
+    EngineTimeout { method: String },
+    Rpc { code: i32, message: String },
     Db(String),
     Validation(String),
     NotFound(String),

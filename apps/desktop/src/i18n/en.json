@@ -375,7 +375,18 @@
       "login_wall": "This site requires signing in first. Sign in inside the opened Chrome window, then click Resume in Chrome.",
       "unknown_required_field": "Some required fields need your input before the application can be sent.",
       "unrecognized_page": "Could not detect a standard application form on this page. Check the link or fill it manually in Chrome.",
+      "review_window_closed": "You closed the browser window. Click Reopen to continue.",
       "default": "Action paused and needs your attention."
+    },
+    "closeAllWindows": "Close all browser windows",
+    "reopenWindow": "Reopen",
+    "retryShort": "Retry",
+    "removeShort": "Remove",
+    "needsAttention": "Needs attention",
+    "lanes": {
+      "needsYou": "Needs you",
+      "ready": "Ready to review",
+      "submitted": "Submitted"
     }
   },
   "applyErrors": {
@@ -558,6 +569,31 @@
     "cancelledTitle": "Pipeline paused by user",
     "stop": "Stop",
     "dismiss": "Dismiss",
-    "openQueue": "Review in Apply Queue"
+    "openQueue": "Review in Apply Queue",
+    "activity": {
+      "drawerLabel": "Background activity",
+      "drawerTitle": "Preparing your applications",
+      "closeDrawer": "Close activity drawer",
+      "stepDiscover": "Find matching jobs",
+      "stepTailor": "Tailor résumé & cover letter",
+      "stepPrefill": "Fill forms for your review",
+      "attentionTitle": "Something needs your attention",
+      "acrossOrgs_one": "Across {{n}} organisation:",
+      "acrossOrgs_other": "Across {{n}} organisations:",
+      "selectJob": "Select {{title}}",
+      "statusReady": "Ready",
+      "statusNeedsYou": "Needs you",
+      "statusWaiting": "Waiting",
+      "statusPreparing": "Preparing",
+      "pause": "Pause",
+      "dismiss": "Dismiss",
+      "prepareAndFill": "Prepare & fill ({{n}})",
+      "openApplications": "Open Applications",
+      "pillActionNeeded": "Action needed",
+      "pillReady": "{{n}} ready to review · Open",
+      "pillDiscovered": "{{n}} matching jobs · Prepare & fill",
+      "pillDiscovering": "Finding matching jobs…",
+      "pillPreparing": "Preparing {{current}} of {{total}}"
+    }
   }
 }

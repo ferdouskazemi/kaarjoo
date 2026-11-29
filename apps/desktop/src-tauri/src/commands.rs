@@ -46,7 +46,10 @@ pub async fn profile_get(state: State<'_, AppState>) -> Result<Option<UserProfil
 
 #[tauri::command]
 #[specta::specta]
-pub async fn profile_save(state: State<'_, AppState>, profile: UserProfileDto) -> Result<(), String> {
+pub async fn profile_save(
+    state: State<'_, AppState>,
+    profile: UserProfileDto,
+) -> Result<(), String> {
     db::save_profile(&state.pool, &profile)
         .await
         .map_err(|e| format!("Database error saving profile: {}", e))
@@ -61,19 +64,26 @@ fn verify_magic_bytes(ext: &str, bytes: &[u8]) -> Result<(), String> {
         }
         "docx" | "odt" => {
             if !bytes.starts_with(&[0x50, 0x4B, 0x03, 0x04]) {
-                return Err(format!("File extension is .{} but magic bytes do not match ZIP (PK)", ext));
+                return Err(format!(
+                    "File extension is .{} but magic bytes do not match ZIP (PK)",
+                    ext
+                ));
             }
         }
         "doc" => {
             let is_ole = bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
             let is_text = std::str::from_utf8(bytes).is_ok();
             if !is_ole && !is_text {
-                return Err("File extension is .doc but content is neither OLE2 nor valid text".to_string());
+                return Err(
+                    "File extension is .doc but content is neither OLE2 nor valid text".to_string(),
+                );
             }
         }
         "rtf" => {
             if !bytes.starts_with(b"{\\rtf") {
-                return Err("File extension is .rtf but magic bytes do not match {\\rtf".to_string());
+                return Err(
+                    "File extension is .rtf but magic bytes do not match {\\rtf".to_string()
+                );
             }
         }
         "png" => {
@@ -83,17 +93,24 @@ fn verify_magic_bytes(ext: &str, bytes: &[u8]) -> Result<(), String> {
         }
         "jpg" | "jpeg" => {
             if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-                return Err("File extension is .jpg/.jpeg but magic bytes do not match JPEG".to_string());
+                return Err(
+                    "File extension is .jpg/.jpeg but magic bytes do not match JPEG".to_string(),
+                );
             }
         }
         "webp" => {
             if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
-                return Err("File extension is .webp but magic bytes do not match RIFF/WEBP".to_string());
+                return Err(
+                    "File extension is .webp but magic bytes do not match RIFF/WEBP".to_string(),
+                );
             }
         }
         "txt" | "md" => {
             if bytes.contains(&0) || std::str::from_utf8(bytes).is_err() {
-                return Err(format!("File extension is .{} but content is not valid UTF-8 text", ext));
+                return Err(format!(
+                    "File extension is .{} but content is not valid UTF-8 text",
+                    ext
+                ));
             }
         }
         _ => {
@@ -128,8 +145,8 @@ pub fn stage_resume_source_file(
         ));
     }
 
-    let bytes = std::fs::read(source_path)
-        .map_err(|e| format!("Failed to read selected file: {}", e))?;
+    let bytes =
+        std::fs::read(source_path).map_err(|e| format!("Failed to read selected file: {}", e))?;
     verify_magic_bytes(&ext, &bytes)?;
 
     let sha_hex = hex::encode(Sha256::digest(&bytes));
@@ -158,7 +175,9 @@ pub async fn profile_import_resume(
             .file()
             .add_filter(
                 "Resume & Scanned Documents",
-                &["pdf", "docx", "doc", "odt", "rtf", "txt", "md", "png", "jpg", "jpeg", "webp"],
+                &[
+                    "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "png", "jpg", "jpeg", "webp",
+                ],
             )
             .blocking_pick_file()
     })
@@ -236,7 +255,12 @@ pub async fn profile_import_resume(
 }
 
 fn detect_mime_from_ext(path: &std::path::Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
         Some("pdf") => "application/pdf",
         Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         Some("doc") => "application/msword",
@@ -398,7 +422,10 @@ pub(crate) async fn enrich_search_query(
     }
 
     if query.remote_only.is_none() {
-        let pref_remote = settings.get("pref.remote").map(|s| s.as_str()).unwrap_or("");
+        let pref_remote = settings
+            .get("pref.remote")
+            .map(|s| s.as_str())
+            .unwrap_or("");
         let has_physical_loc = locs.iter().any(|l| !l.eq_ignore_ascii_case("remote"));
         if pref_remote.eq_ignore_ascii_case("remote") && !has_physical_loc {
             query.remote_only = Some(true);
@@ -491,7 +518,9 @@ pub async fn jobs_search(
                 )
                 .await
             {
-                Ok(rank_res) => serde_json::from_value::<Vec<MatchResultDto>>(rank_res).unwrap_or_default(),
+                Ok(rank_res) => {
+                    serde_json::from_value::<Vec<MatchResultDto>>(rank_res).unwrap_or_default()
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, "matching.rankAllJobs failed; returning unranked search results");
                     Vec::new()
@@ -504,7 +533,8 @@ pub async fn jobs_search(
         Vec::new()
     };
 
-    let ranked_this_search = persist_search_results_and_matches(&state.pool, jobs, &matches).await?;
+    let ranked_this_search =
+        persist_search_results_and_matches(&state.pool, jobs, &matches).await?;
 
     Ok(JobsSearchResponseDto {
         jobs: ranked_this_search,
@@ -534,7 +564,10 @@ pub async fn jobs_get_all(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn jobs_get(state: State<'_, AppState>, id: String) -> Result<Option<JobPostingDto>, String> {
+pub async fn jobs_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<JobPostingDto>, String> {
     db::get_job_by_id(&state.pool, &id)
         .await
         .map_err(|e| format!("Database error fetching job: {}", e))
@@ -631,8 +664,8 @@ pub async fn matching_score_job(
 
     let res = state.engine.request("matching.scoreJob", params).await?;
 
-    let match_result: MatchResultDto = serde_json::from_value(res)
-        .map_err(|e| format!("Failed to parse match result: {}", e))?;
+    let match_result: MatchResultDto =
+        serde_json::from_value(res).map_err(|e| format!("Failed to parse match result: {}", e))?;
 
     // Persist match in database
     db::save_match(&state.pool, &match_result)
@@ -679,7 +712,10 @@ pub async fn matching_record_feedback(
     feedback: String,
 ) -> Result<(), String> {
     if feedback != "relevant" && feedback != "irrelevant" {
-        return Err(format!("Invalid feedback '{}': must be 'relevant' or 'irrelevant'", feedback));
+        return Err(format!(
+            "Invalid feedback '{}': must be 'relevant' or 'irrelevant'",
+            feedback
+        ));
     }
 
     db::save_feedback(&state.pool, &job_id, &feedback)
@@ -748,7 +784,10 @@ pub async fn documents_export_pdf(
 ) -> Result<String, String> {
     let res = state
         .engine
-        .request("documents.exportPdf", json!({ "html": html, "filename": filename }))
+        .request(
+            "documents.exportPdf",
+            json!({ "html": html, "filename": filename }),
+        )
         .await?;
 
     let path = res
@@ -788,7 +827,9 @@ pub async fn documents_export_docx(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn applications_get_all(state: State<'_, AppState>) -> Result<Vec<ApplicationRecordDto>, String> {
+pub async fn applications_get_all(
+    state: State<'_, AppState>,
+) -> Result<Vec<ApplicationRecordDto>, String> {
     db::get_all_applications(&state.pool)
         .await
         .map_err(|e| format!("Database error fetching applications: {}", e))
@@ -825,7 +866,9 @@ pub async fn applications_create(
         .ok_or_else(|| format!("Job '{}' not found", job_id))?;
 
     // P1-4: Return existing application row for (job_id, profile_id) instead of duplicating
-    if let Ok(Some(mut existing)) = db::get_application_by_job_and_profile(&state.pool, &job.id, &profile.id).await {
+    if let Ok(Some(mut existing)) =
+        db::get_application_by_job_and_profile(&state.pool, &job.id, &profile.id).await
+    {
         let mut changed = false;
         if existing.tailored_resume_path.is_none() && resume_path.is_some() {
             existing.tailored_resume_path = resume_path;
@@ -899,7 +942,10 @@ pub async fn applications_update_status(
     let event = application_fsm::user_event_from_status(&status)?;
     application_fsm::transition_application(&state.pool, &id, event, Some(&app_handle)).await?;
     if matches!(status.as_str(), "withdrawn" | "cancelled") {
-        let _ = state.engine.request("application.cancel", json!({ "id": id })).await;
+        let _ = state
+            .engine
+            .request("application.cancel", json!({ "id": id }))
+            .await;
         let handle = app_handle.clone();
         let pool = state.pool.clone();
         let engine = state.engine.clone();
@@ -966,8 +1012,16 @@ pub async fn pipeline_start_discovery(
         state.clone(),
         JobsSearchQueryDto {
             keywords: None,
-            titles: if titles.is_empty() { None } else { Some(titles) },
-            skills: if skills.is_empty() { None } else { Some(skills) },
+            titles: if titles.is_empty() {
+                None
+            } else {
+                Some(titles)
+            },
+            skills: if skills.is_empty() {
+                None
+            } else {
+                Some(skills)
+            },
             locations: None,
             remote_only: None,
             company: None,
@@ -981,7 +1035,8 @@ pub async fn pipeline_start_discovery(
         && search_res.sources.iter().all(|s| s.status == "failed")
         && search_res.jobs.is_empty()
     {
-        let err_msg = "All job sources failed to respond. Check your internet connection and try again.";
+        let err_msg =
+            "All job sources failed to respond. Check your internet connection and try again.";
         let _ = db::update_task_status(&state.pool, &task_id, "failed", None, Some(err_msg)).await;
         return Err(err_msg.to_string());
     }
@@ -1032,11 +1087,21 @@ pub async fn applications_prepare(
     let total = job_ids.len().max(1);
 
     for (idx, job_id) in job_ids.iter().enumerate() {
-        if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+        if state
+            .pipeline_cancelled
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             break;
         }
         let task_id = format!("task_prep_{}", uuid::Uuid::new_v4().simple());
-        if let Err(e) = db::create_task(&state.pool, &task_id, "tailor", &json!({ "jobId": job_id }).to_string()).await {
+        if let Err(e) = db::create_task(
+            &state.pool,
+            &task_id,
+            "tailor",
+            &json!({ "jobId": job_id }).to_string(),
+        )
+        .await
+        {
             tracing::warn!(job_id = %job_id, error = %e, "Failed to persist tailor task row");
         }
         let pct = ((idx + 1) * 100) / total;
@@ -1051,7 +1116,11 @@ pub async fn applications_prepare(
 
         match db::get_job_by_id(&state.pool, job_id).await {
             Ok(Some(job)) => {
-                let doc_lang = if job.description_markdown.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+                let doc_lang = if job
+                    .description_markdown
+                    .chars()
+                    .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+                {
                     "fa"
                 } else {
                     "en"
@@ -1129,7 +1198,8 @@ pub async fn applications_prepare(
                 "[]",
             )
             .await;
-            let _ = db::update_task_status(&state.pool, &task_id, "failed", None, Some(err_msg)).await;
+            let _ =
+                db::update_task_status(&state.pool, &task_id, "failed", None, Some(err_msg)).await;
             let updated = db::get_application_by_id(&state.pool, &created.id)
                 .await
                 .map_err(|e| format!("DB error: {}", e))?
@@ -1161,10 +1231,7 @@ pub async fn applications_close_all(
         .engine
         .request("application.closeAll", json!({}))
         .await?;
-    let closed_count = res
-        .get("closedCount")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0);
+    let closed_count = res.get("closedCount").and_then(|v| v.as_i64()).unwrap_or(0);
     let _ = app_handle.emit("app:application-updated", json!({ "closedAll": true }));
     Ok(closed_count)
 }
@@ -1179,7 +1246,10 @@ pub(crate) fn promote_next_ready_to_fill<'a>(
             if let Ok(Some(row)) = db::get_application_by_id(&pool, &next_id).await {
                 let _ = app_handle.emit("app:application-updated", &row);
             }
-            if let Err(e) = execute_review_internal(app_handle.clone(), pool.clone(), engine, next_id.clone()).await {
+            if let Err(e) =
+                execute_review_internal(app_handle.clone(), pool.clone(), engine, next_id.clone())
+                    .await
+            {
                 tracing::warn!(app_id = %next_id, error = %e, "Failed to auto-promote next ready_to_fill application");
             }
         }
@@ -1196,7 +1266,10 @@ pub async fn applications_fill(
     if app_ids.is_empty() {
         return Ok(Vec::new());
     }
-    if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+    if state
+        .pipeline_cancelled
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
         return Ok(Vec::new());
     }
 
@@ -1361,7 +1434,10 @@ pub(crate) async fn execute_review_internal(
         .and_then(|v| v.as_str())
         .filter(|s| *s != "none");
     let stop_message = res.get("stopMessage").and_then(|v| v.as_str());
-    let missing_fields_val = res.get("missingRequiredFields").cloned().unwrap_or(json!([]));
+    let missing_fields_val = res
+        .get("missingRequiredFields")
+        .cloned()
+        .unwrap_or(json!([]));
     let missing_fields_json =
         serde_json::to_string(&missing_fields_val).unwrap_or_else(|_| "[]".to_string());
 
@@ -1412,7 +1488,9 @@ pub(crate) fn map_execute_status(res: &serde_json::Value) -> &'static str {
     map_execute_status_with_queue(res)
 }
 
-pub(crate) fn map_submit_outcome(res: &serde_json::Value) -> Result<(&'static str, Option<String>), String> {
+pub(crate) fn map_submit_outcome(
+    res: &serde_json::Value,
+) -> Result<(&'static str, Option<String>), String> {
     if res.get("refilled").and_then(|v| v.as_bool()) == Some(true)
         || res.get("status").and_then(|v| v.as_str()) == Some("needs_review")
     {
@@ -1441,7 +1519,11 @@ pub(crate) fn map_submit_outcome(res: &serde_json::Value) -> Result<(&'static st
                 .get("stopMessage")
                 .and_then(|v| v.as_str())
                 .unwrap_or("Submission did not succeed");
-            Err(format!("Submission failed (engine status: {}): {}", other.unwrap_or("unknown"), msg))
+            Err(format!(
+                "Submission failed (engine status: {}): {}",
+                other.unwrap_or("unknown"),
+                msg
+            ))
         }
     }
 }
@@ -1476,7 +1558,10 @@ pub async fn applications_resume(
     let stop_message = res.get("stopMessage").and_then(|v| v.as_str());
     let checklist_val = res.get("reviewChecklist").cloned().unwrap_or(json!([]));
     let checklist_json = serde_json::to_string(&checklist_val).unwrap_or_else(|_| "[]".to_string());
-    let missing_fields_val = res.get("missingRequiredFields").cloned().unwrap_or(json!([]));
+    let missing_fields_val = res
+        .get("missingRequiredFields")
+        .cloned()
+        .unwrap_or(json!([]));
     let missing_fields_json =
         serde_json::to_string(&missing_fields_val).unwrap_or_else(|_| "[]".to_string());
 
@@ -1505,7 +1590,11 @@ pub async fn applications_resume(
         &state.pool,
         &id,
         status,
-        if stop_reason == "none" { None } else { Some(stop_reason) },
+        if stop_reason == "none" {
+            None
+        } else {
+            Some(stop_reason)
+        },
         stop_message,
         &missing_fields_json,
     )
@@ -1532,11 +1621,20 @@ pub async fn applications_submit_reviewed(
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Application not found".to_string())?;
 
-    if app.status == "submitted_verified" || app.status == "submitted_unverified" || app.status == "applied" {
-        return Err(format!("Application '{}' was already submitted ({}).", id, app.status));
+    if app.status == "submitted_verified"
+        || app.status == "submitted_unverified"
+        || app.status == "applied"
+    {
+        return Err(format!(
+            "Application '{}' was already submitted ({}).",
+            id, app.status
+        ));
     }
     if app.status != "needs_review" {
-        return Err(format!("Cannot submit application '{}': status is '{}', expected 'needs_review'.", id, app.status));
+        return Err(format!(
+            "Cannot submit application '{}': status is '{}', expected 'needs_review'.",
+            id, app.status
+        ));
     }
     if !app.missing_required_fields.is_empty() {
         return Err(format!(
@@ -1553,7 +1651,10 @@ pub async fn applications_submit_reviewed(
     app.submit_attempt_id = Some(attempt_id.clone());
 
     let profile = db::get_profile(&state.pool).await.ok().flatten();
-    let job = db::get_job_by_id(&state.pool, &app.job_id).await.ok().flatten();
+    let job = db::get_job_by_id(&state.pool, &app.job_id)
+        .await
+        .ok()
+        .flatten();
 
     let res = state
         .engine
@@ -1601,7 +1702,9 @@ pub async fn applications_submit_reviewed(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_get_all(state: State<'_, AppState>) -> Result<HashMap<String, String>, String> {
+pub async fn settings_get_all(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, String>, String> {
     db::get_all_settings(&state.pool)
         .await
         .map_err(|e| format!("Database error fetching settings: {}", e))
@@ -1639,7 +1742,11 @@ pub async fn settings_wipe_all_data(
         .pipeline_cancelled
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
-    let browsers_closed = match state.engine.request("application.closeAll", json!({})).await {
+    let browsers_closed = match state
+        .engine
+        .request("application.closeAll", json!({}))
+        .await
+    {
         Ok(val) => val.get("closedCount").and_then(|v| v.as_i64()).unwrap_or(0),
         Err(_) => 0,
     };
@@ -1699,10 +1806,16 @@ pub async fn directory_check_update(
 ) -> Result<DirectoryUpdateCheckDto, String> {
     let res = state
         .engine
-        .request("directory.checkUpdate", json!({ "currentVersion": current_version }))
+        .request(
+            "directory.checkUpdate",
+            json!({ "currentVersion": current_version }),
+        )
         .await?;
 
-    let has_update = res.get("hasUpdate").and_then(|v| v.as_bool()).unwrap_or(false);
+    let has_update = res
+        .get("hasUpdate")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let new_manifest = res.get("newManifest");
     let latest_version = new_manifest
         .and_then(|m| m.get("version"))
@@ -1724,17 +1837,16 @@ pub async fn directory_check_update(
 #[tauri::command]
 #[specta::specta]
 pub async fn models_get_status(state: State<'_, AppState>) -> Result<Vec<ModelStatusDto>, String> {
-    let res = state
-        .engine
-        .request("models.getStatus", json!({}))
-        .await?;
+    let res = state.engine.request("models.getStatus", json!({})).await?;
 
     serde_json::from_value(res).map_err(|e| format!("Failed to parse model status: {}", e))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn models_detect_hardware(state: State<'_, AppState>) -> Result<AiHardwareReportDto, String> {
+pub async fn models_detect_hardware(
+    state: State<'_, AppState>,
+) -> Result<AiHardwareReportDto, String> {
     let res = state
         .engine
         .request("models.detectHardware", json!({}))
@@ -1754,7 +1866,8 @@ pub async fn models_download(
         .request("models.download", json!({ "modelId": model_id }))
         .await?;
 
-    serde_json::from_value(res).map_err(|e| format!("Failed to parse model download response: {}", e))
+    serde_json::from_value(res)
+        .map_err(|e| format!("Failed to parse model download response: {}", e))
 }
 
 fn chrono_lite_iso() -> String {
@@ -1769,8 +1882,14 @@ mod tests {
 
     #[test]
     fn test_map_execute_status_never_fabricates_needs_review() {
-        assert_eq!(map_execute_status(&json!({ "status": "needs_review" })), "needs_review");
-        assert_eq!(map_execute_status(&json!({ "status": "needs_user" })), "needs_user");
+        assert_eq!(
+            map_execute_status(&json!({ "status": "needs_review" })),
+            "needs_review"
+        );
+        assert_eq!(
+            map_execute_status(&json!({ "status": "needs_user" })),
+            "needs_user"
+        );
         assert_eq!(map_execute_status(&json!({ "status": "failed" })), "failed");
         assert_eq!(map_execute_status(&json!({})), "failed");
     }
@@ -1839,7 +1958,9 @@ mod tests {
         });
         assert_eq!(
             extract_export_pdf_path(&engine_obj),
-            Some("C:\\Users\\Test\\AppData\\Local\\Kaarjoo\\exports\\tailored_job1.pdf".to_string())
+            Some(
+                "C:\\Users\\Test\\AppData\\Local\\Kaarjoo\\exports\\tailored_job1.pdf".to_string()
+            )
         );
 
         let missing_obj = json!({ "success": false });
@@ -1923,7 +2044,9 @@ mod tests {
             make_job("x2", "ML Engineer", "https://example.com/x2"),
         ];
         let matches_x = vec![make_match("x1", 95.0), make_match("x2", 91.0)];
-        let res_1 = persist_search_results_and_matches(&pool, set_x, &matches_x).await.unwrap();
+        let res_1 = persist_search_results_and_matches(&pool, set_x, &matches_x)
+            .await
+            .unwrap();
         assert_eq!(res_1.len(), 2);
         assert_eq!(res_1[0].id, "x1");
 
@@ -1933,7 +2056,9 @@ mod tests {
             make_job("y1", "Senior Accountant", "https://example.com/y1"),
         ];
         let matches_y = vec![make_match("y2", 68.0), make_match("y1", 79.0)];
-        let res_2 = persist_search_results_and_matches(&pool, set_y, &matches_y).await.unwrap();
+        let res_2 = persist_search_results_and_matches(&pool, set_y, &matches_y)
+            .await
+            .unwrap();
         let ids_2: Vec<String> = res_2.iter().map(|j| j.id.clone()).collect();
         assert_eq!(ids_2, vec!["y1".to_string(), "y2".to_string()]);
         assert_eq!(res_2[0].match_score, Some(79.0));
@@ -1999,8 +2124,12 @@ mod tests {
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
         db::save_profile(&pool, &prof).await.unwrap();
-        db::set_setting(&pool, "pref.locations", "Kabul, Afghanistan").await.unwrap();
-        db::set_setting(&pool, "pref.remote", "on-site").await.unwrap();
+        db::set_setting(&pool, "pref.locations", "Kabul, Afghanistan")
+            .await
+            .unwrap();
+        db::set_setting(&pool, "pref.remote", "on-site")
+            .await
+            .unwrap();
 
         let (_, enriched) = enrich_search_query(
             &pool,
@@ -2067,26 +2196,49 @@ mod tests {
         }
 
         // Queue rest [a2, a3] while a1 fills; old stop_message clears cleanly
-        let count = db::mark_applications_ready_to_fill(&pool, &["a2".to_string(), "a3".to_string()])
-            .await
-            .unwrap();
+        let count =
+            db::mark_applications_ready_to_fill(&pool, &["a2".to_string(), "a3".to_string()])
+                .await
+                .unwrap();
         assert_eq!(count, 2);
-        let a2 = db::get_application_by_id(&pool, "a2").await.unwrap().unwrap();
+        let a2 = db::get_application_by_id(&pool, "a2")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(a2.status, "ready_to_fill");
         assert_eq!(a2.stop_message, None);
 
         // First claim opens a2 (oldest queued), then second claim opens a3
-        let next_1 = db::claim_next_ready_to_fill_application(&pool).await.unwrap();
+        let next_1 = db::claim_next_ready_to_fill_application(&pool)
+            .await
+            .unwrap();
         assert_eq!(next_1.as_deref(), Some("a2"));
-        assert_eq!(db::get_application_by_id(&pool, "a2").await.unwrap().unwrap().status, "filling");
+        assert_eq!(
+            db::get_application_by_id(&pool, "a2")
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            "filling"
+        );
 
-        let next_2 = db::claim_next_ready_to_fill_application(&pool).await.unwrap();
+        let next_2 = db::claim_next_ready_to_fill_application(&pool)
+            .await
+            .unwrap();
         assert_eq!(next_2.as_deref(), Some("a3"));
-        assert!(db::claim_next_ready_to_fill_application(&pool).await.unwrap().is_none());
+        assert!(db::claim_next_ready_to_fill_application(&pool)
+            .await
+            .unwrap()
+            .is_none());
 
         // Withdrawing clears any old stopMessage on a1
-        db::update_application_status(&pool, "a1", "withdrawn").await.unwrap();
-        let a1 = db::get_application_by_id(&pool, "a1").await.unwrap().unwrap();
+        db::update_application_status(&pool, "a1", "withdrawn")
+            .await
+            .unwrap();
+        let a1 = db::get_application_by_id(&pool, "a1")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(a1.status, "withdrawn");
         assert_eq!(a1.stop_message, None);
     }

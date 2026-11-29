@@ -11,5 +11,8 @@ fn main() {
         )
         .expect("Failed to export typescript bindings");
 
-    println!("Successfully exported TypeScript bindings to {}", bindings_path.display());
+    println!(
+        "Successfully exported TypeScript bindings to {}",
+        bindings_path.display()
+    );
 }

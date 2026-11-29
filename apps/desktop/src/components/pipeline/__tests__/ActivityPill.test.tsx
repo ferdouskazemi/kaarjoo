@@ -17,13 +17,24 @@ vi.mock('../../../bindings.js', () => ({
   },
 }));
 
-vi.mock('react-i18next', () => ({
-  initReactI18next: { type: '3rdParty', init: () => {} },
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'en' },
-  }),
-}));
+vi.mock('react-i18next', async () => {
+  const en = (await import('../../../i18n/en.json')).default as Record<string, unknown>;
+  const lookup = (key: string): unknown =>
+    key.split('.').reduce<unknown>(
+      (node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
+      en
+    );
+  const t = (key: string, opts: Record<string, unknown> = {}) => {
+    const pluralKey =
+      typeof opts.count === 'number' ? `${key}_${opts.count === 1 ? 'one' : 'other'}` : undefined;
+    const raw = (pluralKey && lookup(pluralKey)) ?? lookup(key) ?? opts.defaultValue ?? key;
+    return String(raw).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(opts[name] ?? ''));
+  };
+  return {
+    initReactI18next: { type: '3rdParty', init: () => {} },
+    useTranslation: () => ({ t, i18n: { language: 'en' } }),
+  };
+});
 
 import { ActivityPill } from '../ActivityPill.js';
 import { usePipelineStore } from '../../../stores/pipelineStore.js';

@@ -313,7 +313,7 @@ export const QueueView: React.FC = () => {
             }}
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Close all browser windows</span>
+            <span>{t('queue.closeAllWindows', { defaultValue: 'Close all browser windows' })}</span>
           </Button>
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1a1a] border border-[#2b2b2b] text-[11px] font-medium text-emerald-400 font-mono">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
@@ -355,7 +355,7 @@ export const QueueView: React.FC = () => {
               [
                 {
                   key: 'needs_you',
-                  title: 'Needs you',
+                  title: t('queue.lanes.needsYou'),
                   items: applications.filter(
                     (a) =>
                       a.status === 'needs_user' ||
@@ -367,7 +367,7 @@ export const QueueView: React.FC = () => {
                 },
                 {
                   key: 'ready',
-                  title: 'Ready to review',
+                  title: t('queue.lanes.ready'),
                   items: applications.filter(
                     (a) =>
                       a.status !== 'needs_user' &&
@@ -383,7 +383,7 @@ export const QueueView: React.FC = () => {
                 },
                 {
                   key: 'submitted',
-                  title: 'Submitted',
+                  title: t('queue.lanes.submitted'),
                   items: applications.filter(
                     (a) =>
                       a.status === 'submitted' ||
@@ -709,7 +709,7 @@ export const QueueView: React.FC = () => {
                       onClick={() => void handleRemove(activeApp.id)}
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>Remove</span>
+                      <span>{t('queue.removeShort', { defaultValue: 'Remove' })}</span>
                     </Button>
                     <Button
                       variant="primary"
@@ -720,9 +720,9 @@ export const QueueView: React.FC = () => {
                       <Play className="w-4 h-4" aria-hidden="true" />
                       <span>
                         {activeApp.stopReason === 'review_window_closed'
-                          ? 'Reopen'
+                          ? t('queue.reopenWindow', { defaultValue: 'Reopen' })
                           : activeApp.status === 'failed'
-                          ? 'Retry'
+                          ? t('queue.retryShort', { defaultValue: 'Retry' })
                           : t('queue.startFilling')}
                       </span>
                     </Button>

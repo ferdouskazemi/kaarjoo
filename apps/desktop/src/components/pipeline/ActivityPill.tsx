@@ -12,7 +12,7 @@ import { Badge } from '../ui/Badge.js';
 import { AlertTriangle, Check, Pause, X } from 'lucide-react';
 
 export const ActivityPill: React.FC = () => {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { setCurrentView, demoMode } = useAppStore();
   const {
@@ -73,15 +73,22 @@ export const ActivityPill: React.FC = () => {
       ? 100
       : Math.min(95, Math.round(((doneCount || currentItemIndex) / total) * 100));
 
+  const fmt = (n: number) => formatNumber(n, i18n.language);
+  const formatList = (items: string[]) =>
+    new Intl.ListFormat(i18n.language, { style: 'short', type: 'unit' }).format(items);
+
   const pillLabel = hasError
-    ? 'Action needed'
+    ? t('pipeline.activity.pillActionNeeded')
     : status === 'completed'
-    ? `${formatNumber(doneCount || discoveredJobs.length, i18n.language)} ready to review · Open`
+    ? t('pipeline.activity.pillReady', { n: fmt(doneCount || discoveredJobs.length) })
     : status === 'discovered'
-    ? `${formatNumber(discoveredJobs.length, i18n.language)} matching jobs · Prepare & fill`
+    ? t('pipeline.activity.pillDiscovered', { n: fmt(discoveredJobs.length) })
     : status === 'discovering'
-    ? 'Finding matching jobs…'
-    : `Preparing ${formatNumber(Math.min(currentItemIndex + 1, total), i18n.language)} of ${formatNumber(total, i18n.language)}`;
+    ? t('pipeline.activity.pillDiscovering')
+    : t('pipeline.activity.pillPreparing', {
+        current: fmt(Math.min(currentItemIndex + 1, total)),
+        total: fmt(total),
+      });
 
   return (
     <>
@@ -102,15 +109,15 @@ export const ActivityPill: React.FC = () => {
               animate="animate"
               exit="exit"
               role="dialog"
-              aria-label="Background activity"
+              aria-label={t('pipeline.activity.drawerLabel')}
               className="absolute bottom-6 end-6 w-[580px] max-w-[calc(100vw-3rem)] bg-surface border border-border-strong rounded-[20px] shadow-2xl p-6 flex flex-col gap-5 z-50"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-text">Preparing your applications</h2>
+                <h2 className="text-lg font-semibold text-text">{t('pipeline.activity.drawerTitle')}</h2>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  aria-label="Close activity drawer"
+                  aria-label={t('pipeline.activity.closeDrawer')}
                   className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[var(--radius-sm)] text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
@@ -120,9 +127,9 @@ export const ActivityPill: React.FC = () => {
               {/* 3 plain steps */}
               <div className="flex flex-col gap-1.5 text-sm">
                 {[
-                  { key: 'discover', label: 'Find matching jobs', state: steps.discover },
-                  { key: 'tailor', label: 'Tailor résumé & cover letter', state: steps.tailor },
-                  { key: 'prefill', label: 'Fill forms for your review', state: steps.prefill },
+                  { key: 'discover', label: t('pipeline.activity.stepDiscover'), state: steps.discover },
+                  { key: 'tailor', label: t('pipeline.activity.stepTailor'), state: steps.tailor },
+                  { key: 'prefill', label: t('pipeline.activity.stepPrefill'), state: steps.prefill },
                 ].map((s, idx) => (
                   <div key={s.key} className="flex items-center gap-3">
                     <span
@@ -147,7 +154,7 @@ export const ActivityPill: React.FC = () => {
                 <div className="p-3 rounded-[var(--radius-md)] bg-warning-weak border border-warning/30 flex items-start gap-2.5 text-sm text-text">
                   <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium">Something needs your attention</div>
+                    <div className="font-medium">{t('pipeline.activity.attentionTitle')}</div>
                     <p className="text-xs text-text-2 mt-0.5 line-clamp-3">{errorMessage}</p>
                   </div>
                 </div>
@@ -164,11 +171,13 @@ export const ActivityPill: React.FC = () => {
                     return (
                       <div className="text-xs text-muted flex items-center justify-between gap-2 px-1">
                         <span>
-                          Across {formatNumber(uniqueCompanies.length, i18n.language)} organisation
-                          {uniqueCompanies.length === 1 ? '' : 's'}:{' '}
+                          {t('pipeline.activity.acrossOrgs', {
+                            count: uniqueCompanies.length,
+                            n: fmt(uniqueCompanies.length),
+                          })}{' '}
                           <span className="text-text-2">
-                            {uniqueCompanies.slice(0, 4).join(', ')}
-                            {uniqueCompanies.length > 4 ? ` +${uniqueCompanies.length - 4}` : ''}
+                            {formatList(uniqueCompanies.slice(0, 4))}
+                            {uniqueCompanies.length > 4 ? ` +${fmt(uniqueCompanies.length - 4)}` : ''}
                           </span>
                         </span>
                       </div>
@@ -192,7 +201,7 @@ export const ActivityPill: React.FC = () => {
                               type="checkbox"
                               checked={selectedIds.includes(job.id)}
                               onChange={() => toggleJobSelection(job.id)}
-                              aria-label={`Select ${job.title}`}
+                              aria-label={t('pipeline.activity.selectJob', { title: job.title })}
                               className="h-4 w-4 accent-[var(--accent)] shrink-0 cursor-pointer"
                             />
                           )}
@@ -213,12 +222,12 @@ export const ActivityPill: React.FC = () => {
                           }
                         >
                           {job.itemStatus === 'done'
-                            ? 'Ready'
+                            ? t('pipeline.activity.statusReady')
                             : job.itemStatus === 'error'
-                            ? 'Needs you'
+                            ? t('pipeline.activity.statusNeedsYou')
                             : job.itemStatus === 'pending'
-                            ? 'Waiting'
-                            : 'Preparing'}
+                            ? t('pipeline.activity.statusWaiting')
+                            : t('pipeline.activity.statusPreparing')}
                         </Badge>
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-surface-3 overflow-hidden">
@@ -236,7 +245,9 @@ export const ActivityPill: React.FC = () => {
                       </div>
                       {job.itemStatus === 'error' && (
                         <div className="flex items-center justify-between gap-2 text-xs text-danger pt-1">
-                          <span className="truncate">{job.errorText || 'Needs attention'}</span>
+                          <span className="truncate">
+                            {job.errorText || t('queue.needsAttention', { defaultValue: 'Needs attention' })}
+                          </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <Button
                               variant="secondary"
@@ -256,14 +267,14 @@ export const ActivityPill: React.FC = () => {
                                 });
                               }}
                             >
-                              <span>Retry</span>
+                              <span>{t('queue.retryShort', { defaultValue: 'Retry' })}</span>
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => removeJob(job.id)}
                             >
-                              <span>Remove</span>
+                              <span>{t('queue.removeShort', { defaultValue: 'Remove' })}</span>
                             </Button>
                           </div>
                         </div>
@@ -278,7 +289,7 @@ export const ActivityPill: React.FC = () => {
                 {isRunning ? (
                   <Button variant="secondary" size="sm" onClick={cancelPipeline}>
                     <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Pause</span>
+                    <span>{t('pipeline.activity.pause')}</span>
                   </Button>
                 ) : (
                   <div className="flex items-center gap-2">
@@ -290,7 +301,7 @@ export const ActivityPill: React.FC = () => {
                         setDrawerOpen(false);
                       }}
                     >
-                      <span>Dismiss</span>
+                      <span>{t('pipeline.activity.dismiss')}</span>
                     </Button>
                     <Button
                       variant="secondary"
@@ -299,7 +310,7 @@ export const ActivityPill: React.FC = () => {
                         void commands.applicationsCloseAll?.().then(() => queryClient.invalidateQueries());
                       }}
                     >
-                      <span>Close all browser windows</span>
+                      <span>{t('queue.closeAllWindows', { defaultValue: 'Close all browser windows' })}</span>
                     </Button>
                   </div>
                 )}
@@ -324,9 +335,7 @@ export const ActivityPill: React.FC = () => {
                       });
                     }}
                   >
-                    <span>
-                      Prepare &amp; fill ({formatNumber(selectedIds.length, i18n.language)})
-                    </span>
+                    <span>{t('pipeline.activity.prepareAndFill', { n: fmt(selectedIds.length) })}</span>
                   </Button>
                 ) : (
                   <Button
@@ -337,7 +346,7 @@ export const ActivityPill: React.FC = () => {
                       setCurrentView('queue');
                     }}
                   >
-                    <span>Open Applications</span>
+                    <span>{t('pipeline.activity.openApplications')}</span>
                   </Button>
                 )}
               </div>

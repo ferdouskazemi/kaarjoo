@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri_specta::{collect_commands, Builder};
 use tauri::Manager;
+use tauri_specta::{collect_commands, Builder};
 
 pub mod application_fsm;
 pub mod commands;
@@ -74,12 +74,21 @@ pub fn run() {
             .or_else(|| info.payload().downcast_ref::<String>().map(|s| s.as_str()))
             .unwrap_or("Unknown panic payload");
         let bt = std::backtrace::Backtrace::force_capture();
-        let log_msg = format!("PANIC: {}\nLocation: {:?}\nBacktrace:\n{}\n---\n", payload, info.location(), bt);
+        let log_msg = format!(
+            "PANIC: {}\nLocation: {:?}\nBacktrace:\n{}\n---\n",
+            payload,
+            info.location(),
+            bt
+        );
         let panic_path = dirs_or_temp_panic_path();
         if let Some(parent) = panic_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&panic_path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&panic_path)
+        {
             use std::io::Write;
             let _ = f.write_all(log_msg.as_bytes());
         }
@@ -89,7 +98,8 @@ pub fn run() {
 
     #[cfg(debug_assertions)]
     {
-        let bindings_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
+        let bindings_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
         if let Err(err) = specta_builder.export(
             specta_typescript::Typescript::default()
                 .bigint(specta_typescript::BigIntExportBehavior::Number),
@@ -108,7 +118,8 @@ pub fn run() {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(|app| {
             #[cfg(desktop)]
-            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
 
             let app_data_dir = app
                 .path()
@@ -136,7 +147,9 @@ pub fn run() {
 
             // Initialize SQLite DB with WAL mode & embedded migrations
             let pool = tauri::async_runtime::block_on(async {
-                db::init_db(&app_data_dir).await.expect("Failed to initialize SQLite database")
+                db::init_db(&app_data_dir)
+                    .await
+                    .expect("Failed to initialize SQLite database")
             });
 
             // Initialize Node Engine sidecar client
@@ -164,11 +177,19 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building kaarjoo desktop application")
         .run(|app_handle, event| {
-            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
                 if let Some(state) = app_handle.try_state::<AppState>() {
                     let engine = state.engine.clone();
                     tauri::async_runtime::block_on(async move {
-                        let _ = engine.request("application.closeAll", serde_json::json!({})).await;
+                        if let Err(e) = engine
+                            .request("application.closeAll", serde_json::json!({}))
+                            .await
+                        {
+                            tracing::warn!("application.closeAll on exit failed: {}", e);
+                        }
                         engine.shutdown().await;
                     });
                 }
@@ -184,7 +205,8 @@ fn dirs_or_temp_panic_path() -> std::path::PathBuf {
             .join("logs")
             .join("kaarjoo-panic.log");
     }
-    std::env::temp_dir().join("com.kaarjoo.desktop").join("logs").join("kaarjoo-panic.log")
+    std::env::temp_dir()
+        .join("com.kaarjoo.desktop")
+        .join("logs")
+        .join("kaarjoo-panic.log")
 }
-
-
