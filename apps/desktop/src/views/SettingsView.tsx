@@ -172,6 +172,8 @@ export const SettingsView: React.FC = () => {
         const summary = await wipeMutation.mutateAsync(includeModels);
         setWipeSummary(summary);
         setWipeSuccess(true);
+        const mRes = await commands.modelsGetStatus();
+        if (mRes.status === 'ok') setModels(mRes.data);
         setTimeout(() => setWipeSuccess(false), 5000);
       } catch (err) {
         console.error('Wipe error:', err);

@@ -1401,10 +1401,19 @@ pub async fn settings_wipe_all_data(
     state: State<'_, AppState>,
     include_models: Option<bool>,
 ) -> Result<WipeSummaryDto, String> {
+    state
+        .pipeline_cancelled
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
     let browsers_closed = match state.engine.request("application.closeAll", json!({})).await {
         Ok(val) => val.get("closedCount").and_then(|v| v.as_i64()).unwrap_or(0),
         Err(_) => 0,
     };
+
+    let remove_models = include_models.unwrap_or(false);
+    if remove_models {
+        let _ = state.engine.request("models.unloadAll", json!({})).await;
+    }
 
     let db_rows_deleted = db::wipe_all_data(&state.pool)
         .await
@@ -1416,14 +1425,21 @@ pub async fn settings_wipe_all_data(
         .map_err(|e| format!("Failed to resolve appDataDir: {}", e))?;
 
     let mut folders_removed = Vec::new();
-    for folder in ["sources", "exports", "screenshots", "browser-sessions", "logs"] {
+    for folder in [
+        "sources",
+        "exports",
+        "screenshots",
+        "browser-sessions",
+        "browser_sessions",
+        "embeddings",
+        "logs",
+    ] {
         let dir = app_data_dir.join(folder);
         if dir.exists() && std::fs::remove_dir_all(&dir).is_ok() {
             folders_removed.push(folder.to_string());
         }
     }
 
-    let remove_models = include_models.unwrap_or(false);
     let mut models_removed = false;
     if remove_models {
         let models_dir = app_data_dir.join("models");

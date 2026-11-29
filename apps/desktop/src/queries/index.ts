@@ -269,8 +269,26 @@ export function useWipeAllData() {
       if (res.status === 'error') throw new Error(res.error);
       return res.data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries();
+    onSuccess: async () => {
+      const [{ useProfileStore }, { useApplicationStore }, { usePipelineStore }] = await Promise.all([
+        import('../stores/profileStore.js'),
+        import('../stores/applicationStore.js'),
+        import('../stores/pipelineStore.js'),
+      ]);
+      useProfileStore.getState().clearProfile();
+      useApplicationStore.getState().clearApplications();
+      usePipelineStore.getState().dismissPipeline();
+      try {
+        for (const k of Object.keys(localStorage)) {
+          if (k !== 'kaarjoo_lang' && k !== 'kaarjoo_theme') {
+            localStorage.removeItem(k);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      qc.clear();
+      await qc.invalidateQueries();
     },
   });
 }
