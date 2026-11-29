@@ -15,7 +15,10 @@ export type FixtureAts =
   | 'reliefweb'
   | 'unjobs'
   | 'acbar'
-  | 'jobsaf';
+  | 'jobsaf'
+  | 'himalayas'
+  | 'remoteok'
+  | 'workingnomads';
 
 export type FixtureFamily =
   | 'frontend'
@@ -58,6 +61,8 @@ export interface FixturePosting {
   country: string;
   remote: boolean;
   wwrCategory?: WwrCategory;
+  /** Himalayas only: countries the remote role is restricted to (empty = worldwide). */
+  locationRestrictions?: string[];
   descriptionHtml: string;
   /** Marks deliberately misleading postings that specific profiles must never receive. */
   trap?: 'go-chicago-google' | 'ngo-data-scientist' | 'off-family-noise';
@@ -281,6 +286,19 @@ const AF_CITIES: Array<[string, string, boolean]> = [
 const WWR_COMPANIES = ['Remote Ventures', 'Hatchery Labs', 'Brightwave', 'Cobalt Systems', 'Lumen Health', 'Openfield', 'Paperplane', 'Quietly'];
 const WWR_FAMILIES: FixtureFamily[] = ['frontend', 'backend', 'devops', 'design', 'product', 'ml', 'finance', 'sales', 'admin', 'data'];
 
+/**
+ * Remote job boards. Mixes reflect what the live feeds looked like on 2026-11-29: Himalayas is
+ * developer-heavy and searchable, while the Remote OK and Working Nomads feeds list the latest
+ * postings across all roles (Remote OK mostly sales and "non tech").
+ */
+const HIMALAYAS_COMPANIES = ['Northstar Apps', 'Kitebird', 'Orbital Health', 'Tidewave', 'Fernhill Labs', 'Mosaic Pay', 'Quillstack', 'Bluepine', 'Arcadia Learning', 'Sundial Data', 'Lattice Works', 'Copperleaf'];
+const HIMALAYAS_FAMILIES: FixtureFamily[] = ['frontend', 'backend', 'frontend', 'design', 'frontend', 'backend', 'devops', 'frontend', 'product', 'design', 'frontend', 'backend', 'ml', 'frontend', 'data', 'design', 'backend', 'product', 'devops', 'sales'];
+const HIMALAYAS_RESTRICTIONS: string[][] = [[], [], ['United States'], [], ['Europe'], [], ['United States', 'Canada']];
+const REMOTEOK_COMPANIES = ['Convertly', 'Bright Harbor', 'Salesloop', 'Northwind Media', 'Pixelcraft', 'Remote Ventures', 'Atlas Care', 'Greenline'];
+const REMOTEOK_FAMILIES: FixtureFamily[] = ['sales', 'admin', 'sales', 'backend', 'finance', 'sales', 'frontend', 'admin', 'devops', 'sales', 'design', 'backend', 'sales', 'admin', 'product', 'frontend', 'finance', 'sales', 'data', 'ml', 'backend', 'devops', 'admin', 'sales', 'product'];
+const WN_COMPANIES = ['Lemonade Talent', 'Nomad Systems', 'Driftwood', 'Harbor Analytics', 'Skyline Remote', 'Opencircuit'];
+const WN_FAMILIES: FixtureFamily[] = ['backend', 'frontend', 'data', 'admin', 'backend', 'devops', 'frontend', 'design', 'admin', 'backend', 'data', 'sales'];
+
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -386,6 +404,35 @@ function buildWeb(): FixturePosting[] {
         i
       )
     );
+  }
+
+  // Remote job boards
+  const remoteBoards: Array<{ ats: FixtureAts; count: number; companies: string[]; families: FixtureFamily[] }> = [
+    { ats: 'himalayas', count: 120, companies: HIMALAYAS_COMPANIES, families: HIMALAYAS_FAMILIES },
+    { ats: 'remoteok', count: 100, companies: REMOTEOK_COMPANIES, families: REMOTEOK_FAMILIES },
+    { ats: 'workingnomads', count: 36, companies: WN_COMPANIES, families: WN_FAMILIES },
+  ];
+  for (const board of remoteBoards) {
+    for (let i = 0; i < board.count; i++) {
+      const family = pick(board.families, i);
+      const tpl = FAMILIES[family];
+      out.push(
+        makePosting(
+          {
+            ats: board.ats,
+            boardSlug: board.ats,
+            company: pick(board.companies, i * 7 + Math.floor(i / board.companies.length)),
+            title: pick(tpl.titles, Math.floor(i / board.families.length) + i),
+            family,
+            city: '',
+            country: '',
+            remote: true,
+            locationRestrictions: board.ats === 'himalayas' ? pick(HIMALAYAS_RESTRICTIONS, i) : undefined,
+          },
+          i
+        )
+      );
+    }
   }
 
   // Trap 1: "Go" must not match "Google"/"Go-to-market"/"Chicago" for a Go backend profile.
