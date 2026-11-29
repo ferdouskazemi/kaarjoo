@@ -69,8 +69,18 @@ async fn run_silent_install(
 
     let mut cmd = Command::new(&temp_setup);
     cmd.arg("/S");
-    // NSIS requires /D=PATH as the final unquoted argument
-    cmd.arg(format!("/D={}", target_dir));
+    if !desktop_shortcut {
+        // NSIS template flag: skip the desktop shortcut. Deleting the .lnk ourselves breaks
+        // on machines whose Desktop is redirected (e.g. into OneDrive).
+        cmd.arg("/NS");
+    }
+    // NSIS only honours /D= when it is the LAST argument and NOT quoted. `Command::arg`
+    // quotes values containing spaces (e.g. a "First Last" user folder), which makes NSIS
+    // ignore the path and fall back to a previous install location from the registry.
+    #[cfg(windows)]
+    cmd.raw_arg(nsis_install_dir_arg(&target_dir));
+    #[cfg(not(windows))]
+    cmd.arg(nsis_install_dir_arg(&target_dir));
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -107,17 +117,21 @@ async fn run_silent_install(
     }
 
     emit_progress(&app, 92, "shortcuts");
+    emit_progress(&app, 97, "verify");
 
-    if !desktop_shortcut {
-        if let Ok(user_profile) = std::env::var("USERPROFILE") {
-            let desktop_lnk = PathBuf::from(user_profile)
-                .join("Desktop")
-                .join("Kaarjoo.lnk");
-            let _ = std::fs::remove_file(desktop_lnk);
+    // An exe left over from an older install would make an existence check pass even when
+    // NSIS wrote somewhere else, so confirm the location NSIS itself recorded.
+    #[cfg(windows)]
+    {
+        let registered = registered_install_dir().ok_or_else(|| {
+            "Verification failed: installer did not record an install location".to_string()
+        })?;
+        if !same_dir(&registered, &target_dir) {
+            return Err(format!(
+                "Verification failed: Kaarjoo was installed to {registered} instead of {target_dir}"
+            ));
         }
     }
-
-    emit_progress(&app, 97, "verify");
 
     let installed_exe = PathBuf::from(&target_dir).join("kaarjoo-desktop.exe");
     if !installed_exe.exists() {
@@ -129,6 +143,48 @@ async fn run_silent_install(
 
     emit_progress(&app, 100, "verify");
     Ok(target_dir)
+}
+
+/// `/D=` argument for NSIS. Must be passed unquoted (see `run_silent_install`).
+fn nsis_install_dir_arg(target_dir: &str) -> String {
+    format!("/D={}", target_dir.trim().trim_end_matches(['\\', '/']))
+}
+
+/// Registry key the Tauri NSIS template writes `$INSTDIR` to (`MANUPRODUCTKEY`).
+#[cfg(windows)]
+const INSTALL_DIR_REG_KEY: &str = r"HKCU\Software\kaarjoo\Kaarjoo";
+
+#[cfg(windows)]
+fn registered_install_dir() -> Option<String> {
+    let output = Command::new("reg")
+        .args(["query", INSTALL_DIR_REG_KEY, "/ve"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_reg_default_value(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Extracts the data of the default value from `reg query <key> /ve` output.
+fn parse_reg_default_value(stdout: &str) -> Option<String> {
+    stdout.lines().find_map(|line| {
+        let idx = line.find("REG_SZ")?;
+        let value = line[idx + "REG_SZ".len()..].trim();
+        (!value.is_empty()).then(|| value.to_string())
+    })
+}
+
+fn same_dir(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        s.trim()
+            .trim_matches('"')
+            .trim_end_matches(['\\', '/'])
+            .replace('/', "\\")
+            .to_lowercase()
+    };
+    norm(a) == norm(b)
 }
 
 #[tauri::command]
@@ -155,4 +211,43 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kaarjoo installer");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_dir_arg_is_unquoted_and_keeps_spaces() {
+        assert_eq!(
+            nsis_install_dir_arg(r"C:\Users\First Last\AppData\Local\Kaarjoo\"),
+            r"/D=C:\Users\First Last\AppData\Local\Kaarjoo"
+        );
+    }
+
+    #[test]
+    fn parses_reg_query_default_value() {
+        let out = concat!(
+            "\r\n",
+            r"HKEY_CURRENT_USER\Software\kaarjoo\Kaarjoo",
+            "\r\n",
+            r"    (Default)    REG_SZ    C:\Users\First Last\AppData\Local\Kaarjoo",
+            "\r\n\r\n"
+        );
+        assert_eq!(
+            parse_reg_default_value(out).as_deref(),
+            Some(r"C:\Users\First Last\AppData\Local\Kaarjoo")
+        );
+        assert_eq!(parse_reg_default_value("ERROR: not found"), None);
+    }
+
+    #[test]
+    fn compares_install_dirs_loosely() {
+        assert!(same_dir(r"C:\Users\A B\Kaarjoo\", r"c:\users\a b\kaarjoo"));
+        assert!(same_dir(r#""C:\X\Kaarjoo""#, r"C:\X\Kaarjoo"));
+        assert!(!same_dir(
+            r"C:\Temp\kaarjoo_install_test",
+            r"C:\Users\A B\AppData\Local\Kaarjoo"
+        ));
+    }
 }
