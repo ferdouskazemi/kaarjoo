@@ -203,69 +203,113 @@ export async function downloadModelWithResume(
     fs.unlinkSync(finalPath);
   }
 
-  let existingBytes = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
-  if (existingBytes > entry.sizeBytes) {
-    fs.unlinkSync(partPath);
-    existingBytes = 0;
-  }
+  const maxAttempts = 5;
+  let lastError: unknown = null;
 
-  const headers: Record<string, string> = {};
-  if (existingBytes > 0) {
-    headers.Range = `bytes=${existingBytes}-`;
-  }
-
-  const response = await fetch(entry.downloadUrl, { headers, signal });
-  if (!response.ok && response.status !== 206) {
-    throw new Error(`Failed to download ${entry.fileName}: HTTP ${response.status}`);
-  }
-
-  const isResumed = response.status === 206 && existingBytes > 0;
-  if (!isResumed && existingBytes > 0) {
-    // Server did not honor Range; restart cleanly
-    fs.unlinkSync(partPath);
-    existingBytes = 0;
-  }
-
-  const body = response.body;
-  if (!body) {
-    throw new Error('Response body is empty');
-  }
-
-  const writeStream = fs.createWriteStream(partPath, { flags: isResumed ? 'a' : 'w' });
-  let downloadedBytes = existingBytes;
-  const startedAt = Date.now();
-  let lastEmit = 0;
-
-  try {
-    const reader = body.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        await new Promise<void>((resolve, reject) => {
-          writeStream.write(value, (err) => (err ? reject(err) : resolve()));
-        });
-        downloadedBytes += value.byteLength;
-
-        const now = Date.now();
-        if (now - lastEmit >= 250 || downloadedBytes === entry.sizeBytes) {
-          lastEmit = now;
-          const elapsedSec = Math.max(0.001, (now - startedAt) / 1000);
-          const bytesPerSec = Math.round((downloadedBytes - existingBytes) / elapsedSec);
-          const percent = Math.min(100, Math.round((downloadedBytes / entry.sizeBytes) * 1000) / 10);
-          onProgress?.({
-            modelId,
-            downloadedBytes,
-            totalBytes: entry.sizeBytes,
-            percent,
-            bytesPerSec,
-            status: 'downloading',
-          });
-        }
-      }
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let existingBytes = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+    if (existingBytes > entry.sizeBytes) {
+      fs.unlinkSync(partPath);
+      existingBytes = 0;
     }
-  } finally {
-    await new Promise<void>((resolve) => writeStream.end(resolve));
+
+    if (existingBytes === entry.sizeBytes) {
+      break;
+    }
+
+    const headers: Record<string, string> = {};
+    if (existingBytes > 0) {
+      headers.Range = `bytes=${existingBytes}-`;
+    }
+
+    try {
+      const response = await fetch(entry.downloadUrl, { headers, signal });
+      if (!response.ok && response.status !== 206) {
+        throw new Error(`Failed to download ${entry.fileName}: HTTP ${response.status}`);
+      }
+
+      const isResumed = response.status === 206 && existingBytes > 0;
+      if (!isResumed && existingBytes > 0) {
+        // Server did not honor Range; restart cleanly
+        fs.unlinkSync(partPath);
+        existingBytes = 0;
+      }
+
+      const body = response.body;
+      if (!body) {
+        throw new Error('Response body is empty');
+      }
+
+      const writeStream = fs.createWriteStream(partPath, { flags: isResumed ? 'a' : 'w' });
+      let downloadedBytes = existingBytes;
+      const startedAt = Date.now();
+      let lastEmit = 0;
+
+      try {
+        const reader = body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            await new Promise<void>((resolve, reject) => {
+              writeStream.write(value, (err) => (err ? reject(err) : resolve()));
+            });
+            downloadedBytes += value.byteLength;
+
+            const now = Date.now();
+            if (now - lastEmit >= 250 || downloadedBytes === entry.sizeBytes) {
+              lastEmit = now;
+              const elapsedSec = Math.max(0.001, (now - startedAt) / 1000);
+              const bytesPerSec = Math.round((downloadedBytes - existingBytes) / elapsedSec);
+              const percent = Math.min(100, Math.round((downloadedBytes / entry.sizeBytes) * 1000) / 10);
+              onProgress?.({
+                modelId,
+                downloadedBytes,
+                totalBytes: entry.sizeBytes,
+                percent,
+                bytesPerSec,
+                status: 'downloading',
+              });
+            }
+          }
+        }
+      } finally {
+        await new Promise<void>((resolve) => writeStream.end(resolve));
+      }
+
+      if (downloadedBytes >= entry.sizeBytes) {
+        lastError = null;
+        break;
+      }
+      lastError = new Error(
+        `Download stream ended early (${downloadedBytes} / ${entry.sizeBytes} bytes)`
+      );
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      lastError = err;
+    }
+
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, attempt * 1500));
+    }
+  }
+
+  const finalPartSize = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+  if (finalPartSize < entry.sizeBytes) {
+    const errMsg =
+      lastError instanceof Error
+        ? lastError.message
+        : `Incomplete download (${finalPartSize} / ${entry.sizeBytes} bytes)`;
+    onProgress?.({
+      modelId,
+      downloadedBytes: finalPartSize,
+      totalBytes: entry.sizeBytes,
+      percent: Math.round((finalPartSize / entry.sizeBytes) * 1000) / 10,
+      bytesPerSec: 0,
+      status: 'error',
+      error: errMsg,
+    });
+    throw new Error(errMsg);
   }
 
   onProgress?.({
@@ -283,7 +327,7 @@ export async function downloadModelWithResume(
     const errMsg = `SHA-256 mismatch for ${entry.fileName}: expected ${entry.sha256}, got ${actualSha}`;
     onProgress?.({
       modelId,
-      downloadedBytes,
+      downloadedBytes: finalPartSize,
       totalBytes: entry.sizeBytes,
       percent: 0,
       bytesPerSec: 0,

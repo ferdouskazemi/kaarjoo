@@ -49,6 +49,7 @@ export const SettingsView: React.FC = () => {
   const [hardware, setHardware] = useState<AiHardwareReportDto | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -62,11 +63,15 @@ export const SettingsView: React.FC = () => {
       }
       try {
         const { listen } = await import('@tauri-apps/api/event');
-        unlisten = await listen<{ modelId: string; percent: number; status: string }>(
+        unlisten = await listen<{ modelId: string; percent: number; status: string; error?: string }>(
           'engine:models:downloadProgress',
           (ev) => {
             setDownloadProgress((prev) => ({ ...prev, [ev.payload.modelId]: ev.payload.percent }));
+            if (ev.payload.status === 'error' && ev.payload.error) {
+              setDownloadError(ev.payload.error);
+            }
             if (ev.payload.status === 'completed') {
+              setDownloadError(null);
               setDownloadingModelId(null);
               void commands.modelsGetStatus().then((r) => {
                 if (r.status === 'ok') setModels(r.data);
@@ -84,14 +89,20 @@ export const SettingsView: React.FC = () => {
   }, []);
 
   const handleDownloadModel = async (modelId: string) => {
+    setDownloadError(null);
     setDownloadingModelId(modelId);
     setDownloadProgress((prev) => ({ ...prev, [modelId]: 0 }));
     try {
       const res = await commands.modelsDownload(modelId);
-      if (res.status === 'ok') {
-        const mRes = await commands.modelsGetStatus();
-        if (mRes.status === 'ok') setModels(mRes.data);
+      if (res.status === 'error') {
+        setDownloadError(res.error || t('settings.downloadFailed'));
       }
+      const mRes = await commands.modelsGetStatus();
+      if (mRes.status === 'ok') setModels(mRes.data);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : t('settings.downloadFailed'));
+      const mRes = await commands.modelsGetStatus();
+      if (mRes.status === 'ok') setModels(mRes.data);
     } finally {
       setDownloadingModelId(null);
     }
@@ -299,6 +310,19 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
 
+          {downloadError && (
+            <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-200 flex items-center justify-between gap-2">
+              <span>{t('settings.downloadFailed')}: {downloadError}</span>
+              <button
+                type="button"
+                onClick={() => setDownloadError(null)}
+                className="text-rose-300 hover:text-white shrink-0 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {models.length > 0 && (
             <div className="grid grid-cols-1 gap-2">
               {models.map((m) => {
@@ -331,7 +355,11 @@ export const SettingsView: React.FC = () => {
                         ? t('settings.modelInstalled')
                         : isDownloading
                           ? t('settings.downloadingModel', { percent: pct })
-                          : t('settings.downloadModel')}
+                          : m.partialBytes > 0
+                            ? t('settings.resumeDownload', {
+                                percent: Math.round((m.partialBytes / Math.max(1, m.sizeBytes)) * 100),
+                              })
+                            : t('settings.downloadModel')}
                     </button>
                   </div>
                 );

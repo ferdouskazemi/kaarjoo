@@ -526,6 +526,8 @@
     "modelsNoModelFallback": "Rule-based & TF-IDF fallback active (works fully offline, lower accuracy until local AI weights are downloaded).",
     "modelsLocalAiActive": "Local AI Active ({{backend}})",
     "downloadModel": "Download",
+    "resumeDownload": "Resume ({{percent}}%)",
+    "downloadFailed": "Model download did not complete",
     "modelInstalled": "Installed",
     "downloadingModel": "Downloading {{percent}}%...",
     "dbPathLabel": "appDataDir/kaarjoo.db"

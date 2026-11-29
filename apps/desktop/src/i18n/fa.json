@@ -526,6 +526,8 @@
     "modelsNoModelFallback": "حالت پشتیبان قواعد و TF-IDF فعال است (بدون مدل کار می‌کند اما برای دقت بالاتر مدل محلی را دانلود کنید).",
     "modelsLocalAiActive": "هوش مصنوعی محلی فعال ({{backend}})",
     "downloadModel": "دانلود مدل",
+    "resumeDownload": "ادامه دانلود ({{percent}}٪)",
+    "downloadFailed": "دانلود مدل کامل نشد",
     "modelInstalled": "نصب‌شده",
     "downloadingModel": "در حال دانلود {{percent}}٪...",
     "dbPathLabel": "appDataDir/kaarjoo.db"
