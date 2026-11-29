@@ -2,7 +2,7 @@ use serde_json::json;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
@@ -128,13 +128,14 @@ pub struct EngineClient {
 pub type EngineSupervisor = EngineClient;
 
 impl EngineClient {
-    pub fn new(app_handle: AppHandle, app_data_dir: &Path) -> Arc<Self> {
+    pub fn new(app_handle: AppHandle, app_data_dir: &Path, pool: crate::db::DbPool) -> Arc<Self> {
         let logs_dir = app_data_dir.join("logs");
         let _ = std::fs::create_dir_all(&logs_dir);
 
         let is_running = Arc::new(AtomicBool::new(false));
         let is_shutting_down = Arc::new(AtomicBool::new(false));
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+        let self_ref: Arc<OnceLock<Weak<EngineClient>>> = Arc::new(OnceLock::new());
 
         let client = Arc::new(Self {
             _app_handle: app_handle.clone(),
@@ -144,6 +145,7 @@ impl EngineClient {
             _app_data_dir: app_data_dir.to_path_buf(),
             cmd_tx: cmd_tx.clone(),
         });
+        let _ = self_ref.set(Arc::downgrade(&client));
 
         let actor_handle = app_handle;
         let actor_data_dir = app_data_dir.to_path_buf();
@@ -151,6 +153,8 @@ impl EngineClient {
             run_supervisor_actor(
                 actor_handle,
                 actor_data_dir,
+                pool,
+                self_ref,
                 is_running,
                 is_shutting_down,
                 cmd_tx,
@@ -289,6 +293,31 @@ fn find_bundle_path(app_handle: &AppHandle) -> PathBuf {
     PathBuf::from("packages/engine/dist/bundle.mjs")
 }
 
+fn kill_leftover_browser_sessions(app_data_dir: &Path) {
+    let sessions_dir = app_data_dir.join("browser-sessions");
+    let pattern = sessions_dir.to_string_lossy().to_string();
+    if pattern.is_empty() {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let escaped = pattern.replace('\'', "''");
+        let script = format!(
+            "Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -and $_.CommandLine -like '*{}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
+            escaped
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output();
+    }
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("pkill")
+            .args(["-f", &pattern])
+            .output();
+    }
+}
+
 fn kill_child_process_tree(child: CommandChild) {
     let pid = child.pid();
     #[cfg(target_os = "windows")]
@@ -303,6 +332,8 @@ fn kill_child_process_tree(child: CommandChild) {
 async fn run_supervisor_actor(
     app_handle: AppHandle,
     app_data_dir: PathBuf,
+    pool: crate::db::DbPool,
+    self_ref: Arc<OnceLock<Weak<EngineClient>>>,
     is_running: Arc<AtomicBool>,
     is_shutting_down: Arc<AtomicBool>,
     cmd_tx: mpsc::UnboundedSender<SupervisorCmd>,
@@ -356,6 +387,7 @@ async fn run_supervisor_actor(
                 if let Some(old_child) = child.take() {
                     kill_child_process_tree(old_child);
                 }
+                kill_leftover_browser_sessions(&app_data_dir);
                 is_running.store(false, Ordering::SeqCst);
 
                 match spawn_sidecar(&app_handle, &app_data_dir, &cmd_tx, generation + 1) {
@@ -489,7 +521,37 @@ async fn run_supervisor_actor(
                             }
                             let event_name = format!("engine:{}", method.replace('.', ":"));
                             let params = val.get("params").cloned().unwrap_or(serde_json::Value::Null);
-                            let _ = app_handle.emit(&event_name, params);
+                            let _ = app_handle.emit(&event_name, params.clone());
+
+                            if method == "application.sessionClosed" {
+                                if let Some(closed_id) = params.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()) {
+                                    let handle_clone = app_handle.clone();
+                                    let pool_clone = pool.clone();
+                                    let stop_msg = params
+                                        .get("stopMessage")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("You closed the browser window. Click Reopen to continue.")
+                                        .to_string();
+                                    let engine_opt = self_ref.get().and_then(|w| w.upgrade());
+                                    tauri::async_runtime::spawn(async move {
+                                        let _ = crate::db::update_application_review_outcome(
+                                            &pool_clone,
+                                            &closed_id,
+                                            "needs_user",
+                                            Some("review_window_closed"),
+                                            Some(&stop_msg),
+                                            "[]",
+                                        )
+                                        .await;
+                                        if let Ok(Some(updated)) = crate::db::get_application_by_id(&pool_clone, &closed_id).await {
+                                            let _ = handle_clone.emit("app:application-updated", &updated);
+                                        }
+                                        if let Some(engine_arc) = engine_opt {
+                                            crate::commands::promote_next_ready_to_fill(handle_clone, pool_clone, engine_arc).await;
+                                        }
+                                    });
+                                }
+                            }
                         }
                     }
                 }

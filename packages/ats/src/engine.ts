@@ -64,6 +64,7 @@ export interface ApplicationEngineOptions {
   maxConcurrentContexts?: number;
   windowBounds?: WindowBounds;
   onFieldChanged?: (appId: string, reviewChecklist: ReviewChecklistItem[]) => void;
+  onSessionClosed?: (record: ApplicationRecord) => void;
 }
 
 interface ActiveBrowserSession {
@@ -80,6 +81,7 @@ export class ApplicationEngine {
   private applications: Map<string, ApplicationRecord> = new Map();
   private contexts: Map<string, ActiveBrowserSession> = new Map();
   private submittingIds: Set<string> = new Set();
+  private closingIds: Set<string> = new Set();
   private completedAttemptIds: Set<string> = new Set();
   private options: ApplicationEngineOptions;
 
@@ -125,6 +127,59 @@ export class ApplicationEngine {
       }
     }
     return removed;
+  }
+
+  getOpenSessionCount(): number {
+    return this.contexts.size;
+  }
+
+  async pruneDeadSessions(): Promise<number> {
+    let pruned = 0;
+    for (const [id, session] of Array.from(this.contexts.entries())) {
+      const browserConnected = session.context.browser()?.isConnected() ?? true;
+      if (session.page.isClosed() || !browserConnected) {
+        await this.cleanupSession(id);
+        pruned++;
+      }
+    }
+    return pruned;
+  }
+
+  private registerCloseListeners(id: string, browserContext: BrowserContext, page: Page): void {
+    const handleExternalClose = () => {
+      if (this.closingIds.has(id) || this.submittingIds.has(id)) return;
+      const session = this.contexts.get(id);
+      if (!session) return;
+
+      this.closingIds.add(id);
+      this.contexts.delete(id);
+      void session.context.close().catch(() => {});
+      if (session.tempDir) {
+        try {
+          fs.rmSync(session.tempDir, { recursive: true, force: true });
+        } catch {
+          // ignore temp cleanup failure
+        }
+      }
+
+      const record = this.applications.get(id);
+      if (
+        record &&
+        record.status !== 'submitted' &&
+        record.status !== 'cancelled' &&
+        record.status !== 'withdrawn'
+      ) {
+        record.status = 'needs_user';
+        record.stopReason = 'review_window_closed';
+        record.stopMessage = 'You closed the browser window. Click Reopen to continue.';
+        record.updatedAt = new Date().toISOString();
+        this.options.onSessionClosed?.(record);
+      }
+      this.closingIds.delete(id);
+    };
+
+    browserContext.on('close', handleExternalClose);
+    page.on('close', handleExternalClose);
   }
 
   async closeAllSessions(): Promise<number> {
@@ -202,8 +257,64 @@ export class ApplicationEngine {
       throw new Error(`Application with ID ${id} not found`);
     }
 
+    // B5: Clear any previous stop reason/message on new fill attempt
     record.status = 'filling';
+    record.stopReason = 'none';
+    record.stopMessage = undefined;
     record.updatedAt = new Date().toISOString();
+
+    // B4: Prune dead sessions before checking existing session or concurrency limits
+    await this.pruneDeadSessions();
+
+    // B3: Reuse existing live session (bring window to front & re-run fill) instead of relaunching
+    const existingSession = this.contexts.get(id);
+    if (existingSession) {
+      const alive =
+        !existingSession.page.isClosed() &&
+        existingSession.context.browser()?.isConnected() !== false;
+      if (alive) {
+        try {
+          await existingSession.page.bringToFront().catch(() => {});
+          const fillContext: FormFillerContext = {
+            profile: contextParams.profile,
+            tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
+            coverLetterText: contextParams.coverLetterText || record.coverLetterText,
+            answers: contextParams.answers,
+            mode: record.mode,
+            userEditedSelectors: existingSession.userEditedSelectors,
+          };
+          existingSession.fillContext = fillContext;
+
+          const filler = this.getFiller(record.applyUrl);
+          record.atsType = filler.atsType;
+          const detectedFields = await filler.detectFields(existingSession.page);
+          const { mappedValues } = mapFields(detectedFields, fillContext);
+          existingSession.mappedValues = mappedValues;
+
+          const result: FillResult = await filler.fillForm(existingSession.page, fillContext);
+          record.status = result.status;
+          record.stopReason = result.stopReason;
+          record.stopMessage = result.stopMessage;
+          record.filledFields = result.filledFields;
+          record.reviewChecklist = result.reviewChecklist;
+          record.screenshotBeforeSubmit = result.screenshotBeforeSubmit;
+          record.screenshotConfirmation = result.screenshotConfirmation;
+          record.updatedAt = new Date().toISOString();
+
+          if (result.status === 'submitted') {
+            record.submittedAt = new Date().toISOString();
+            await this.cleanupSession(id);
+          } else if (result.status !== 'needs_review' && result.status !== 'needs_user') {
+            await this.cleanupSession(id);
+          }
+          return record;
+        } catch {
+          await this.cleanupSession(id);
+        }
+      } else {
+        await this.cleanupSession(id);
+      }
+    }
 
     const browserExe = this.options.browserExecutablePath || this.getBrowserPath();
     if (!browserExe) {
@@ -214,11 +325,12 @@ export class ApplicationEngine {
       return record;
     }
 
-    const maxContexts = this.options.maxConcurrentContexts ?? 2;
+    // B2: One review window at a time; never return failed because of the limit — queue instead
+    const maxContexts = this.options.maxConcurrentContexts ?? (record.mode === 'review' ? 1 : 2);
     if (this.contexts.size >= maxContexts && !this.contexts.has(id)) {
-      record.status = 'failed';
-      record.stopReason = 'unrecognized_page';
-      record.stopMessage = `Max concurrent browser contexts reached (limit: ${maxContexts}). Complete or cancel an open review first.`;
+      record.status = 'ready_to_fill';
+      record.stopReason = 'none';
+      record.stopMessage = undefined;
       record.updatedAt = new Date().toISOString();
       return record;
     }
@@ -275,6 +387,7 @@ export class ApplicationEngine {
         userEditedSelectors,
         fillContext,
       });
+      this.registerCloseListeners(id, browserContext, page);
 
       // Navigate to apply URL
       await page.goto(record.applyUrl, { waitUntil: 'load', timeout: 30000 });
@@ -570,6 +683,8 @@ export class ApplicationEngine {
   private async cleanupSession(id: string): Promise<void> {
     const session = this.contexts.get(id);
     if (session) {
+      this.closingIds.add(id);
+      this.contexts.delete(id);
       try {
         await session.context.close();
       } catch {
@@ -582,7 +697,7 @@ export class ApplicationEngine {
           // ignore
         }
       }
-      this.contexts.delete(id);
+      this.closingIds.delete(id);
     }
   }
 

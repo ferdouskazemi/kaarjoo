@@ -5,6 +5,7 @@ export const ApplicationStatusSchema = z.enum([
   'saved',
   'draft',
   'queued',
+  'ready_to_fill',
   'filling',
   'needs_user',
   'needs_review',
@@ -45,6 +46,7 @@ export const StopReasonSchema = z.enum([
   'unrecognized_page',
   'browser_launch_failed',
   'tailoring_failed',
+  'review_window_closed',
 ]);
 export type StopReason = z.infer<typeof StopReasonSchema>;
 

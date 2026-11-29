@@ -385,7 +385,6 @@
     "timeout": "The application page took too long to load. Please check your connection and try again.",
     "browserClosed": "The browser window was closed before form filling finished. Click Retry to open it again.",
     "noBrowser": "No compatible Chrome or Edge browser was found on this Windows PC. Please install Google Chrome or Microsoft Edge.",
-    "maxContexts": "Too many browser review windows are open at once. Finish or close an open review first.",
     "sessionExpired": "The browser form session expired and was refreshed. Please review the fields again before sending.",
     "noActiveSession": "The browser session is no longer open. Click Retry Filling Form to reopen the page.",
     "alreadySubmitted": "This application has already been submitted.",

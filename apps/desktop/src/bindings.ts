@@ -221,6 +221,14 @@ async applicationsSubmitReviewed(id: string) : Promise<Result<ApplicationRecordD
     else return { status: "error", error: e  as any };
 }
 },
+async applicationsCloseAll() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("applications_close_all") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async pipelineStartDiscovery() : Promise<Result<JobPostingDto[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("pipeline_start_discovery") };
@@ -334,7 +342,7 @@ export type FactEvidenceDto = { sourceFileId: string; page: number; charStart: n
 export type FactProvenanceDto = { sourceFileId: string; page: number; textSpan: string; bbox: BoundingBoxDto | null; confidence: number; status: string }
 export type FilledFieldDto = { fieldId: string; label: string; value: string; displayValue: string; confidence: number; isRequired: boolean }
 export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null }
-export type JobsSearchQueryDto = { keywords: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
+export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
 export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
 export type JobsSearchResponseDto = { jobs: JobPostingDto[]; sources: SourceSearchStatusDto[] }
 export type MatchBreakdownDto = { hardFilter: number; semantic: number; skillCoverage: number; rerank: number }

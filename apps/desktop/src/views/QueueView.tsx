@@ -61,29 +61,38 @@ export const QueueView: React.FC = () => {
   const [liveChecklists, setLiveChecklists] = useState<Record<string, ReviewChecklistItem[]>>({});
 
   React.useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    const unlisteners: Array<() => void> = [];
     import('@tauri-apps/api/event')
-      .then(({ listen }) =>
-        listen<{ appId?: string; reviewChecklist?: ReviewChecklistItem[] }>(
-          'engine:application.fieldChanged',
-          (ev) => {
-            if (ev.payload?.appId && ev.payload?.reviewChecklist) {
-              setLiveChecklists((prev) => ({
-                ...prev,
-                [ev.payload.appId!]: ev.payload.reviewChecklist!,
-              }));
+      .then(async ({ listen }) => {
+        unlisteners.push(
+          await listen<{ appId?: string; reviewChecklist?: ReviewChecklistItem[] }>(
+            'engine:application:fieldChanged',
+            (ev) => {
+              if (ev.payload?.appId && ev.payload?.reviewChecklist) {
+                setLiveChecklists((prev) => ({
+                  ...prev,
+                  [ev.payload.appId!]: ev.payload.reviewChecklist!,
+                }));
+              }
             }
-          }
-        )
-      )
-      .then((fn) => {
-        unlisten = fn;
+          )
+        );
+        unlisteners.push(
+          await listen('engine:application:sessionClosed', () => {
+            void refetchApps();
+          })
+        );
+        unlisteners.push(
+          await listen('app:application-updated', () => {
+            void refetchApps();
+          })
+        );
       })
       .catch(() => {});
     return () => {
-      if (unlisten) unlisten();
+      for (const fn of unlisteners) fn();
     };
-  }, []);
+  }, [refetchApps]);
 
   // Single source of truth: SQLite DB in production; storeApps only when demoMode is explicitly ON
   const applications: ApplicationRecord[] = (demoMode
@@ -195,10 +204,11 @@ export const QueueView: React.FC = () => {
           </span>
         );
       case 'queued':
+      case 'ready_to_fill':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#142332] text-sky-300 border border-sky-500/40 font-mono">
             <Clock className="w-3 h-3 text-sky-400" />
-            {t('status.queued')}
+            {status === 'ready_to_fill' ? 'Ready to fill' : t('status.queued')}
           </span>
         );
       case 'filling':
@@ -294,7 +304,17 @@ export const QueueView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void commands.applicationsCloseAll().then(() => refetchApps());
+            }}
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Close all browser windows</span>
+          </Button>
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1a1a] border border-[#2b2b2b] text-[11px] font-medium text-emerald-400 font-mono">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>{t('queue.reviewMode')}</span>
@@ -677,16 +697,36 @@ export const QueueView: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="flex flex-col items-end gap-2 pt-4 border-t border-border">
-                {activeApp.status === 'queued' || activeApp.status === 'saved' || activeApp.status === 'failed' ? (
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    loading={isExecuting}
-                    onClick={() => void handleExecute(activeApp.id)}
-                  >
-                    <Play className="w-4 h-4" aria-hidden="true" />
-                    <span>{activeApp.status === 'failed' ? t('queue.retryFill') : t('queue.startFilling')}</span>
-                  </Button>
+                {activeApp.status === 'queued' ||
+                activeApp.status === 'ready_to_fill' ||
+                activeApp.status === 'saved' ||
+                activeApp.status === 'failed' ||
+                activeApp.status === 'needs_user' ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => void handleRemove(activeApp.id)}
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      <span>Remove</span>
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      loading={isExecuting}
+                      onClick={() => void handleExecute(activeApp.id)}
+                    >
+                      <Play className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {activeApp.stopReason === 'review_window_closed'
+                          ? 'Reopen'
+                          : activeApp.status === 'failed'
+                          ? 'Retry'
+                          : t('queue.startFilling')}
+                      </span>
+                    </Button>
+                  </div>
                 ) : activeApp.status === 'needs_review' ? (
                   (() => {
                     const hasBlockers = (activeApp.reviewChecklist ?? []).some(

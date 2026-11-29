@@ -12,6 +12,7 @@ vi.mock('../../../bindings.js', () => ({
   commands: {
     applicationsPrepare: (...args: unknown[]) => applicationsPrepareMock(...args),
     applicationsFill: (...args: unknown[]) => applicationsFillMock(...args),
+    applicationsCloseAll: vi.fn().mockResolvedValue({ status: 'ok', data: 0 }),
     jobsDiscover: vi.fn(),
   },
 }));

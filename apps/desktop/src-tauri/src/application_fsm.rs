@@ -26,7 +26,7 @@ pub fn next_state(current: &str, event: AppTransitionEvent) -> Result<&'static s
     use AppTransitionEvent::*;
     match (current, event) {
         ("draft" | "saved", PrepareKit) => Ok("kit_ready"),
-        ("draft" | "saved" | "kit_ready" | "queued", StartFilling) => Ok("filling"),
+        ("draft" | "saved" | "kit_ready" | "queued" | "ready_to_fill" | "needs_user" | "failed", StartFilling) => Ok("filling"),
         ("filling", NeedsUser) => Ok("needs_user"),
         ("needs_user", ResumeFilling) => Ok("filling"),
         ("needs_user", Cancel) => Ok("cancelled"),
@@ -39,8 +39,8 @@ pub fn next_state(current: &str, event: AppTransitionEvent) -> Result<&'static s
         ("submitted_verified" | "submitted_unverified" | "applied", MarkInterview) => Ok("interview"),
         ("interview" | "submitted_verified" | "submitted_unverified" | "applied", MarkOffer) => Ok("offer"),
         ("submitted_verified" | "submitted_unverified" | "applied" | "interview", MarkRejected) => Ok("rejected"),
-        ("draft" | "saved" | "kit_ready" | "queued" | "needs_user" | "needs_review" | "submitted_verified" | "submitted_unverified" | "applied" | "interview", Withdraw) => Ok("withdrawn"),
-        ("draft" | "saved" | "kit_ready" | "queued" | "needs_review" | "failed", Cancel) => Ok("cancelled"),
+        ("draft" | "saved" | "kit_ready" | "queued" | "ready_to_fill" | "needs_user" | "needs_review" | "failed" | "submitted_verified" | "submitted_unverified" | "applied" | "interview", Withdraw) => Ok("withdrawn"),
+        ("draft" | "saved" | "kit_ready" | "queued" | "ready_to_fill" | "needs_review" | "failed", Cancel) => Ok("cancelled"),
         _ => Err(format!("Forbidden application state transition from '{}' via {:?}", current, event)),
     }
 }
@@ -74,12 +74,25 @@ pub async fn transition_application(
     let current: String = row.get("status");
     let next = next_state(&current, event)?;
 
-    sqlx::query("UPDATE applications SET status = ?, updated_at = datetime('now') WHERE id = ?")
-        .bind(next)
-        .bind(app_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| format!("DB update error: {}", e))?;
+    let clears_stop = matches!(
+        next,
+        "filling" | "ready_to_fill" | "needs_review" | "withdrawn" | "cancelled" | "submitted_verified" | "submitted_unverified"
+    );
+    if clears_stop {
+        sqlx::query("UPDATE applications SET status = ?, stop_reason = NULL, stop_message = NULL, updated_at = datetime('now') WHERE id = ?")
+            .bind(next)
+            .bind(app_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("DB update error: {}", e))?;
+    } else {
+        sqlx::query("UPDATE applications SET status = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(next)
+            .bind(app_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("DB update error: {}", e))?;
+    }
 
     tx.commit().await.map_err(|e| format!("DB commit error: {}", e))?;
 

@@ -49,6 +49,7 @@ export interface PipelineState {
   }) => Promise<void>;
   cancelPipeline: () => void;
   dismissPipeline: () => void;
+  removeJob: (jobId: string) => void;
 }
 
 function escapeRegex(str: string): string {
@@ -123,6 +124,12 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
 
   dismissPipeline: () => {
     set({ isVisible: false, status: 'idle', discoveredJobs: [], errorMessage: null });
+  },
+
+  removeJob: (jobId: string) => {
+    set((state) => ({
+      discoveredJobs: state.discoveredJobs.filter((j) => j.id !== jobId),
+    }));
   },
 
   startDiscoveryStage: async ({ profile, demoMode, onInvalidate }) => {
@@ -315,11 +322,18 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
         set((state) => ({
           discoveredJobs: state.discoveredJobs.map((j) => {
             const matchApp = fillRes.data.find((a) => a.jobId === j.id);
+            if (matchApp?.status === 'ready_to_fill') {
+              return {
+                ...j,
+                itemStatus: 'pending',
+                errorText: undefined,
+              };
+            }
             const ok = matchApp && (matchApp.status === 'needs_review' || matchApp.status === 'needs_user');
             return {
               ...j,
               itemStatus: ok ? 'done' : 'error',
-              errorText: matchApp?.stopMessage ?? undefined,
+              errorText: ok ? undefined : (matchApp?.stopMessage ?? undefined),
             };
           }),
         }));

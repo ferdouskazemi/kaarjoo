@@ -42,9 +42,6 @@ export function formatUserFriendlyError(err: unknown, t: TFunction): string {
   if (/No system browser|Chrome\/Edge/i.test(cleaned)) {
     return t('applyErrors.noBrowser');
   }
-  if (/Max concurrent browser contexts/i.test(cleaned)) {
-    return t('applyErrors.maxContexts');
-  }
   if (/Form session expired|was refilled/i.test(cleaned)) {
     return t('applyErrors.sessionExpired');
   }
@@ -75,6 +72,9 @@ export function formatStopReason(
   stopMessage: string | undefined,
   t: TFunction
 ): string {
+  if (stopReason === 'review_window_closed') {
+    return stopMessage || 'You closed the browser window. Click Reopen to continue.';
+  }
   if (stopReason === 'browser_launch_failed') {
     return t('errors.browserLaunchFailed');
   }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePipelineStore } from '../../stores/pipelineStore.js';
 import { useAppStore } from '../../stores/appStore.js';
+import { commands } from '../../bindings.js';
 import { drawerVariants, pillVariants, staggerDelay } from '../../styles/motion.js';
 import { formatNumber } from '../../utils/formatters.js';
 import { Button } from '../ui/Button.js';
@@ -26,6 +27,7 @@ export const ActivityPill: React.FC = () => {
     startApplyStage,
     cancelPipeline,
     dismissPipeline,
+    removeJob,
   } = usePipelineStore();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -151,10 +153,31 @@ export const ActivityPill: React.FC = () => {
                 </div>
               )}
 
-              {/* Per-job rows */}
+              {/* Per-job rows sorted by score + company spread */}
               {discoveredJobs.length > 0 && (
-                <div className="flex flex-col gap-2.5 max-h-[380px] overflow-y-auto pr-1">
-                  {discoveredJobs.map((job, idx) => (
+                <div className="flex flex-col gap-2">
+                  {(() => {
+                    const uniqueCompanies = Array.from(
+                      new Set(discoveredJobs.map((j) => j.company).filter(Boolean))
+                    );
+                    if (uniqueCompanies.length === 0) return null;
+                    return (
+                      <div className="text-xs text-muted flex items-center justify-between gap-2 px-1">
+                        <span>
+                          Across {formatNumber(uniqueCompanies.length, i18n.language)} organisation
+                          {uniqueCompanies.length === 1 ? '' : 's'}:{' '}
+                          <span className="text-text-2">
+                            {uniqueCompanies.slice(0, 4).join(', ')}
+                            {uniqueCompanies.length > 4 ? ` +${uniqueCompanies.length - 4}` : ''}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })()}
+                  <div className="flex flex-col gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+                  {[...discoveredJobs]
+                    .sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0))
+                    .map((job, idx) => (
                     <motion.div
                       key={job.id}
                       initial={{ opacity: 0, y: 6 }}
@@ -211,8 +234,43 @@ export const ActivityPill: React.FC = () => {
                           }`}
                         />
                       </div>
+                      {job.itemStatus === 'error' && (
+                        <div className="flex items-center justify-between gap-2 text-xs text-danger pt-1">
+                          <span className="truncate">{job.errorText || 'Needs attention'}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                void startApplyStage({
+                                  demoMode,
+                                  lang: i18n.language,
+                                  selectedJobIds: [job.id],
+                                  onInvalidate: async () => {
+                                    await queryClient.invalidateQueries();
+                                  },
+                                  onNavigateQueue: () => {
+                                    setDrawerOpen(false);
+                                    setCurrentView('queue');
+                                  },
+                                });
+                              }}
+                            >
+                              <span>Retry</span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeJob(job.id)}
+                            >
+                              <span>Remove</span>
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </motion.div>
                   ))}
+                  </div>
                 </div>
               )}
 
@@ -223,16 +281,27 @@ export const ActivityPill: React.FC = () => {
                     <span>Pause</span>
                   </Button>
                 ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      dismissPipeline();
-                      setDrawerOpen(false);
-                    }}
-                  >
-                    <span>Dismiss</span>
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        dismissPipeline();
+                        setDrawerOpen(false);
+                      }}
+                    >
+                      <span>Dismiss</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        void commands.applicationsCloseAll?.().then(() => queryClient.invalidateQueries());
+                      }}
+                    >
+                      <span>Close all browser windows</span>
+                    </Button>
+                  </div>
                 )}
 
                 {status === 'discovered' && discoveredJobs.length > 0 ? (

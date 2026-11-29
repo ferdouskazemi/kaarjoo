@@ -50,6 +50,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         commands::applications_execute_review,
         commands::applications_resume,
         commands::applications_submit_reviewed,
+        commands::applications_close_all,
         commands::pipeline_start_discovery,
         commands::pipeline_cancel,
         commands::applications_prepare,
@@ -139,7 +140,7 @@ pub fn run() {
             });
 
             // Initialize Node Engine sidecar client
-            let engine = EngineClient::new(app.handle().clone(), &app_data_dir);
+            let engine = EngineClient::new(app.handle().clone(), &app_data_dir, pool.clone());
 
             // Spawn sidecar asynchronously
             let engine_spawn = engine.clone();
@@ -167,6 +168,7 @@ pub fn run() {
                 if let Some(state) = app_handle.try_state::<AppState>() {
                     let engine = state.engine.clone();
                     tauri::async_runtime::block_on(async move {
+                        let _ = engine.request("application.closeAll", serde_json::json!({})).await;
                         engine.shutdown().await;
                     });
                 }

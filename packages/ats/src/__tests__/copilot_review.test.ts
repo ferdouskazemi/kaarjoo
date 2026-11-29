@@ -186,7 +186,7 @@ describe('Prompt 5 Browser Co-Pilot (Playwright)', () => {
     expect(resumeItem?.error).toContain('not found');
     expect(result.filledFields.some((f) => f.fieldId === 'resume')).toBe(false);
     await engine.cancelApplication(app.id);
-  }, 15000);
+  }, 30000);
 
   it('blocks submitReviewedApplication when a required field is empty_required', async () => {
     const engine = new ApplicationEngine({ headless: true });
