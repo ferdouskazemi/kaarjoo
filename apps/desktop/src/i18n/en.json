@@ -33,7 +33,15 @@
     "needs_user": "Action Needed",
     "failed": "Failed",
     "done": "Completed",
-    "filling": "Filling..."
+    "filling": "Filling...",
+    "draft": "Draft",
+    "kit_ready": "Documents ready",
+    "ready_to_fill": "Ready to fill",
+    "submitting": "Submitting...",
+    "submitted_verified": "Submitted (confirmed)",
+    "submitted_unverified": "Submitted (unconfirmed)",
+    "withdrawn": "Withdrawn",
+    "cancelled": "Cancelled"
   },
   "common": {
     "save": "Save",

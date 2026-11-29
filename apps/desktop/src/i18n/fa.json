@@ -33,7 +33,15 @@
     "needs_user": "نیازمند اقدام کاربر",
     "failed": "ناموفق",
     "done": "تکمیل‌شده",
-    "filling": "در حال تکمیل..."
+    "filling": "در حال تکمیل...",
+    "draft": "پیش‌نویس",
+    "kit_ready": "مدارک آماده",
+    "ready_to_fill": "آماده پر کردن",
+    "submitting": "در حال ارسال...",
+    "submitted_verified": "ارسال‌شده (تأییدشده)",
+    "submitted_unverified": "ارسال‌شده (تأییدنشده)",
+    "withdrawn": "انصراف‌داده‌شده",
+    "cancelled": "لغوشده"
   },
   "common": {
     "save": "ذخیره",
