@@ -122,3 +122,21 @@ describe('A5 Extraction for Persian & Non-Tech Resumes', () => {
     expect(nurse.profile.targetTitles).not.toContain('Emergency NGO Hospital');
   });
 });
+
+describe('splitTargetTitleCandidates', () => {
+  it('splits multi-role lines and repairs a glued employment type', async () => {
+    const { splitTargetTitleCandidates } = await import('../pipeline.js');
+    expect(splitTargetTitleCandidates('Part-timeFront-End Developer |UI & UX | WordPress Designer')).toEqual([
+      'Front-End Developer',
+      'WordPress Designer',
+    ]);
+  });
+
+  it('keeps single titles intact, including CamelCase product names', async () => {
+    const { splitTargetTitleCandidates } = await import('../pipeline.js');
+    expect(splitTargetTitleCandidates('Senior WordPress Developer')).toEqual(['Senior WordPress Developer']);
+    expect(splitTargetTitleCandidates('Freelance Graphic Designer')).toEqual(['Graphic Designer']);
+    expect(splitTargetTitleCandidates('مدیر محصول | Product Manager')).toEqual(['مدیر محصول', 'Product Manager']);
+    expect(splitTargetTitleCandidates(null)).toEqual([]);
+  });
+});

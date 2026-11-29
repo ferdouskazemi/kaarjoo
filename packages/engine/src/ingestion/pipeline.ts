@@ -229,6 +229,32 @@ export function isValidTargetTitleCandidate(
   return cleaned;
 }
 
+const TARGET_ROLE_HINT_RX =
+  /(?:^|[^a-zA-Z0-9_؀-ۿ])(engineer|developer|designer|programmer|accountant|nurse|officer|manager|analyst|specialist|coordinator|director|researcher|architect|consultant|scientist|administrator|teacher|مهندس|توسعه|برنامه|حسابدار|پرستار|مدیر|کارشناس|طراح|تحلیلگر|مسئول)(?:$|[^a-zA-Z0-9_؀-ۿ])/i;
+const EMPLOYMENT_PREFIX_RX = /^(?:part[- ]?time|full[- ]?time|freelance|contract(?:or)?|temporary|remote)\s*/i;
+
+/**
+ * Turns a raw title line into search-ready target titles. PDF text often glues an employment
+ * type onto the title ("Part-timeFront-End Developer") and lists several roles on one line
+ * ("Front-End Developer | UI & UX | WordPress Designer"); each role becomes its own candidate.
+ */
+export function splitTargetTitleCandidates(raw?: string | null): string[] {
+  if (!raw) return [];
+  const segments = raw
+    .split(/\s*[|•·]\s*/)
+    .map((seg) =>
+      seg
+        .replace(/\b(part[- ]?time|full[- ]?time|freelance)(?=[A-Z])/gi, '$1 ')
+        .replace(EMPLOYMENT_PREFIX_RX, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+  if (segments.length <= 1) return segments;
+  const roles = segments.filter((seg) => TARGET_ROLE_HINT_RX.test(seg));
+  return roles.length > 0 ? roles : segments.slice(0, 1);
+}
+
 function computeTargetTitles(args: {
   contactLines: string[];
   summary?: string;
@@ -246,13 +272,16 @@ function computeTargetTitles(args: {
   for (const edu of args.education) addExcluded(edu.institution);
 
   const candidates: string[] = [];
-  const pushCandidate = (raw?: string | null) => {
+  const pushOne = (raw?: string | null) => {
     const valid = isValidTargetTitleCandidate(raw, excluded);
     if (!valid) return;
     const norm = valid.toLowerCase();
     if (!candidates.some((c) => c.toLowerCase() === norm)) {
       candidates.push(valid);
     }
+  };
+  const pushCandidate = (raw?: string | null) => {
+    for (const title of splitTargetTitleCandidates(raw)) pushOne(title);
   };
 
   // 1. Most recent experience title(s)

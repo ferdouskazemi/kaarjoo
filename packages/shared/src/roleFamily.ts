@@ -34,12 +34,12 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   {
     family: 'sales',
     pattern:
-      /\b(sales development|sdr|bdr|account executive|sales manager|sales representative|business development|inside sales|revenue)\b/i,
+      /\b(sales development|sdr|bdr|account executive|sales manager|sales representative|business development|inside sales|revenue|customer success|solutions? (?:architect|engineer|consultant)|sales engineer|pre-?sales|field engineer(?:ing)?|forward deployed|technical account manager|commercial solutions)\b/i,
   },
   {
     family: 'education',
     pattern:
-      /\b(teacher|lecturer|professor|instructor|tutor|curriculum|academic|school principal|vice principal|headmaster|dean|educator|trainer)\b/i,
+      /\b(teacher|lecturer|professor|instructor|tutor|curriculum|academic|school principal|vice principal|headmaster|dean|educator|trainer|education specialist|education officer|education coordinator)\b/i,
   },
   {
     family: 'ngo_programme',
@@ -178,8 +178,13 @@ export function isRoleFamilyCompatible(
     )
   );
 
-  if (profileFamilies.length === 0 || jobFamily === 'other') {
+  if (profileFamilies.length === 0) {
     return { compatible: true, profileFamilies, jobFamily };
+  }
+  // A title with no recognisable family (e.g. "Integrated Campaigns", "Screenwriter") is not
+  // evidence of a match; callers may still accept it via sharesTargetTitleWord().
+  if (jobFamily === 'other') {
+    return { compatible: false, profileFamilies, jobFamily };
   }
 
   if (profileFamilies.includes(jobFamily)) {
@@ -211,6 +216,24 @@ export function hasWholeWordTerm(text: string, term: string): boolean {
   return rx.test(text);
 }
 
+/** Role nouns that appear across unrelated families and so prove nothing on their own. */
+const GENERIC_TITLE_WORDS =
+  /^(and|the|for|with|senior|junior|lead|staff|principal|mid-level|entry-level|part-time|full-time|remote|engineer|engineering|developer|manager|officer|specialist|coordinator|assistant|associate|director|head|consultant|representative|executive|intern|i|ii|iii)$/i;
+
+/**
+ * True when the job title contains one of the target titles, or a distinctive word from one
+ * (e.g. "React" or "Accountant"), ignoring generic role nouns such as "Manager" or "Engineer".
+ */
+export function sharesTargetTitleWord(targetTitles: string[] | undefined, jobTitle: string): boolean {
+  return (targetTitles || []).some((term) => {
+    if (hasWholeWordTerm(jobTitle, term)) return true;
+    return term
+      .split(/[\s|,/()]+/)
+      .filter((w) => w.length >= 3 && !GENERIC_TITLE_WORDS.test(w))
+      .some((w) => hasWholeWordTerm(jobTitle, w));
+  });
+}
+
 /**
  * Shared adapter filter: filters strictly by title/role-family and location (with whole-word boundaries).
  * Does NOT filter by skills so candidates aren't dropped before ranking.
@@ -233,13 +256,7 @@ export function matchesSearchTitleAndLocation(
   const titleTerms = (query.titles && query.titles.length > 0 ? query.titles : query.keywords) || [];
   if (titleTerms.length > 0) {
     const familyCheck = isRoleFamilyCompatible(titleTerms, jobTitle, true);
-    const hasWordMatch = titleTerms.some((term) => {
-      if (hasWholeWordTerm(jobTitle, term)) return true;
-      const significantWords = term
-        .split(/\s+/)
-        .filter((w) => w.length >= 3 && !/^(and|the|for|with|senior|junior|lead|staff)$/i.test(w));
-      return significantWords.some((w) => hasWholeWordTerm(jobTitle, w));
-    });
+    const hasWordMatch = sharesTargetTitleWord(titleTerms, jobTitle);
 
     if (familyCheck.profileFamilies.length > 0) {
       if (!familyCheck.compatible && !hasWordMatch) return false;

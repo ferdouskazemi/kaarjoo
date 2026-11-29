@@ -22,7 +22,7 @@ export interface DiscoveryResumeSpec {
   /** Mirrors the Preferences screen settings the Rust core reads (pref.locations / pref.remote). */
   prefs: { locations: string; remote: 'remote' | 'hybrid' | 'on-site' };
   /** Trap postings this profile must never receive. */
-  forbiddenTraps?: Array<'go-chicago-google' | 'ngo-data-scientist'>;
+  forbiddenTraps?: Array<'go-chicago-google' | 'ngo-data-scientist' | 'off-family-noise'>;
 }
 
 export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
@@ -45,6 +45,7 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['React', 'TypeScript', 'JavaScript', 'Next.js', 'Redux', 'CSS', 'Jest', 'Playwright'],
     truthTitles: ['Senior Frontend Engineer'],
     prefs: { locations: 'Remote', remote: 'remote' },
+    forbiddenTraps: ['off-family-noise'],
   },
   {
     label: 'backend-go',
@@ -65,7 +66,7 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['Go', 'Node.js', 'PostgreSQL', 'Kafka', 'Redis', 'gRPC', 'REST APIs', 'Docker'],
     truthTitles: ['Backend Engineer'],
     prefs: { locations: 'Remote', remote: 'remote' },
-    forbiddenTraps: ['go-chicago-google'],
+    forbiddenTraps: ['go-chicago-google', 'off-family-noise'],
   },
   {
     label: 'ml-bilingual',
@@ -86,6 +87,7 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['Python', 'PyTorch', 'Hugging Face', 'NLP', 'Transformers', 'RAG', 'SQL', 'MLOps'],
     truthTitles: ['Machine Learning Engineer'],
     prefs: { locations: 'Remote', remote: 'remote' },
+    forbiddenTraps: ['off-family-noise'],
   },
   {
     label: 'frontend-angular-vue',
@@ -106,6 +108,7 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['Angular', 'Vue.js', 'RxJS', 'TypeScript', 'JavaScript', 'CSS', 'Pinia', 'Jest'],
     truthTitles: ['Frontend Developer'],
     prefs: { locations: 'Remote', remote: 'remote' },
+    forbiddenTraps: ['off-family-noise'],
   },
   {
     label: 'accountant-kabul',
@@ -187,6 +190,7 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['نقشه راه محصول', 'تحقیقات کاربر', 'اسکرام', 'Agile', 'Jira', 'A/B testing', 'تحلیل داده محصول', 'مدیریت ذی‌نفعان'],
     truthTitles: ['Product Manager'],
     prefs: { locations: 'Remote', remote: 'remote' },
+    forbiddenTraps: ['off-family-noise'],
   },
   {
     label: 'devops',
@@ -207,6 +211,7 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['Kubernetes', 'Terraform', 'AWS', 'Docker', 'Linux', 'CI/CD', 'Prometheus', 'Helm'],
     truthTitles: ['DevOps Engineer'],
     prefs: { locations: 'Remote', remote: 'remote' },
+    forbiddenTraps: ['off-family-noise'],
   },
   {
     label: 'designer',
@@ -227,5 +232,6 @@ export const DISCOVERY_RESUMES: DiscoveryResumeSpec[] = [
     skills: ['Figma', 'User research', 'Prototyping', 'Design systems', 'Wireframing', 'Usability testing'],
     truthTitles: ['Product Designer'],
     prefs: { locations: 'Remote', remote: 'remote' },
+    forbiddenTraps: ['off-family-noise'],
   },
 ];

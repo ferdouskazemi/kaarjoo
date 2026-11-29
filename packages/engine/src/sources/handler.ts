@@ -372,6 +372,14 @@ export class JobSourcesManager {
       addAdapterTask('weworkremotely', 'weworkremotely', { ...query, limit: 20 });
     }
 
+    // Remote-first aggregators: one rotation of company boards rarely holds many openings for a
+    // given role at once, so remote searches also query the large remote job boards.
+    if (query.remoteOnly && !isNgoOrHumanitarian) {
+      for (const id of ['remotive', 'remoteok', 'himalayas', 'workingnomads']) {
+        addAdapterTask(id, id, { ...query, limit: 30 });
+      }
+    }
+
     const selectedBoards = this.selectBoardsForQuery(query);
     for (const board of selectedBoards) {
       addAdapterTask(

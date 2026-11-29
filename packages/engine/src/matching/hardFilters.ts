@@ -1,5 +1,5 @@
 import type { JobPosting, UserPreferences, UserProfile } from '@kaarjoo/shared';
-import { isRoleFamilyCompatible } from './roleFamily.js';
+import { isRoleFamilyCompatible, sharesTargetTitleWord } from './roleFamily.js';
 
 export interface HardFilterResult {
   passed: boolean;
@@ -85,7 +85,11 @@ export function evaluateHardFilters(
       ? prefs.targetTitles
       : profile.targetTitles;
   const familyCheck = isRoleFamilyCompatible(targetTitles, job.title);
-  if (!familyCheck.compatible) {
+  // Same rule as the adapters' shared filter: an unclassified title passes only if it shares a
+  // distinctive word with a target title; a title from another known family never passes.
+  const unclassifiedButRelated =
+    familyCheck.jobFamily === 'other' && sharesTargetTitleWord(targetTitles, job.title);
+  if (!familyCheck.compatible && !unclassifiedButRelated) {
     redFlags.push(
       `Role family mismatch: "${job.title}" (${familyCheck.jobFamily}) does not match target role family (${familyCheck.profileFamilies.join(', ')})`
     );

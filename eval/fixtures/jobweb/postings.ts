@@ -60,7 +60,7 @@ export interface FixturePosting {
   wwrCategory?: WwrCategory;
   descriptionHtml: string;
   /** Marks deliberately misleading postings that specific profiles must never receive. */
-  trap?: 'go-chicago-google' | 'ngo-data-scientist';
+  trap?: 'go-chicago-google' | 'ngo-data-scientist' | 'off-family-noise';
 }
 
 interface FamilyTemplate {
@@ -445,6 +445,39 @@ function buildWeb(): FixturePosting[] {
       0
     )
   );
+
+  // Real-world noise seen on live boards (2026-11-29 run with a front-end CV): customer-facing,
+  // management or unrelated titles whose descriptions still mention common tech skills.
+  const NOISE: Array<{ ats: FixtureAts; slug: string; company: string; title: string; body: string }> = [
+    { ats: 'greenhouse', slug: 'gitlab', company: 'GitLab', title: 'Customer Success Architect', body: 'Guide enterprise customers adopting GitLab. Familiarity with Git, CI/CD, JavaScript and React based web apps helps you run workshops.' },
+    { ats: 'greenhouse', slug: 'gitlab', company: 'GitLab', title: 'Solutions Architect, Pre-Sales', body: 'Run technical demos of CI/CD pipelines and Kubernetes for prospects. Experience with Git, TypeScript and REST APIs is a plus.' },
+    { ats: 'ashby', slug: 'linear', company: 'Linear', title: 'Field Engineer', body: 'Travel to customer sites to deploy Linear integrations. Comfortable reading JavaScript, TypeScript and Node.js code.' },
+    { ats: 'ashby', slug: 'linear', company: 'Linear', title: 'Integrated Campaigns, APJ', body: 'Plan integrated marketing campaigns across APJ. Work with HubSpot, Figma assets and our React marketing site team.' },
+    { ats: 'ashby', slug: 'notion', company: 'Notion', title: 'Engineering Manager, Mobile AI', body: 'Lead a team of mobile and ML engineers. Background in React Native, TypeScript, Python and PyTorch preferred.' },
+    { ats: 'ashby', slug: 'notion', company: 'Notion', title: 'Technical Education Specialist', body: 'Create tutorials about Notion APIs, JavaScript SDKs, Git workflows and integrations.' },
+    { ats: 'lever', slug: 'plaid', company: 'Plaid', title: 'Associate Director, Music Policy', body: 'Shape licensing policy. Comfortable with data from SQL dashboards and Excel; works closely with our web and React teams.' },
+    { ats: 'weworkremotely', slug: 'weworkremotely', company: 'Crazy Studio', title: 'Screenwriter (Contractor)', body: 'Write short drama scripts. Bonus if you can use Figma storyboards and WordPress to publish drafts.' },
+  ];
+  for (const n of NOISE) {
+    out.push(
+      makePosting(
+        {
+          ats: n.ats,
+          boardSlug: n.slug,
+          company: n.company,
+          title: n.title,
+          family: 'sales',
+          city: '',
+          country: '',
+          remote: true,
+          wwrCategory: n.ats === 'weworkremotely' ? 'front-end-programming' : undefined,
+          trap: 'off-family-noise',
+          descriptionHtml: `<p>${escapeHtml(n.body)}</p><ul><li>Remote, worldwide.</li><li>Clear written English.</li></ul>`,
+        },
+        0
+      )
+    );
+  }
 
   return out;
 }
