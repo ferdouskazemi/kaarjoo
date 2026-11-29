@@ -132,10 +132,32 @@ export const ProfileView: React.FC = () => {
 
   const handlePickNativeFile = async () => {
     setExtractError(null);
-    setIsProcessing(true);
+    let animStartedAt = 0;
+    let fileSelected = false;
+    let unlistenSelected: (() => void) | undefined;
+
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      unlistenSelected = await listen('profile:fileSelected', () => {
+        fileSelected = true;
+        animStartedAt = Date.now();
+        setIsProcessing(true);
+      });
+    } catch {
+      // Ignore in non-Tauri preview
+    }
+
     try {
       const res = await extractMutation.mutateAsync();
       if (!res) return;
+      if (!fileSelected) {
+        animStartedAt = Date.now();
+        setIsProcessing(true);
+      }
+      const elapsed = Date.now() - animStartedAt;
+      if (elapsed < 3000) {
+        await new Promise((r) => setTimeout(r, 3000 - elapsed));
+      }
       const fileName = res.sourceFileName || 'Resume';
       const lowerExt = fileName.split('.').pop()?.toLowerCase() || 'pdf';
       setUploadedDocument({
@@ -149,6 +171,7 @@ export const ProfileView: React.FC = () => {
       console.error('File pick/extract error:', err);
       setExtractError(message);
     } finally {
+      unlistenSelected?.();
       setIsProcessing(false);
     }
   };

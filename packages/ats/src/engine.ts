@@ -456,6 +456,10 @@ export class ApplicationEngine {
 
     let record = this.applications.get(id);
     let session = this.contexts.get(id);
+    if (session && session.page.isClosed()) {
+      await this.cleanupSession(id);
+      session = undefined;
+    }
 
     // P0-5: Rehydrate must NEVER auto-submit without user reviewing the newly filled form!
     if ((!record || !session) && rehydrate?.profile && rehydrate?.job) {

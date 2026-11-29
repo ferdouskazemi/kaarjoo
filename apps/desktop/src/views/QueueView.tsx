@@ -126,6 +126,10 @@ export const QueueView: React.FC = () => {
       }
     : undefined;
 
+  React.useEffect(() => {
+    setActionError(null);
+  }, [activeApp?.id]);
+
   const isUsingDb = !demoMode;
   const isExecuting = executeReviewMutation.isPending || storeIsExecuting;
 

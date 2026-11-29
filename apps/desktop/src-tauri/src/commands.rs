@@ -168,6 +168,7 @@ pub async fn profile_import_resume(
     let Some(file_path) = picked else {
         return Ok(None);
     };
+    let _ = app.emit("profile:fileSelected", json!({ "selected": true }));
     let source_path = file_path
         .into_path()
         .map_err(|e| format!("Selected file path is not a local filesystem path: {}", e))?;

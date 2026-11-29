@@ -101,10 +101,10 @@ export const ActivityPill: React.FC = () => {
               exit="exit"
               role="dialog"
               aria-label="Background activity"
-              className="absolute bottom-6 end-6 w-[440px] max-w-[calc(100vw-3rem)] bg-surface border border-border-strong rounded-[20px] shadow-2xl p-5 flex flex-col gap-4 z-50"
+              className="absolute bottom-6 end-6 w-[580px] max-w-[calc(100vw-3rem)] bg-surface border border-border-strong rounded-[20px] shadow-2xl p-6 flex flex-col gap-5 z-50"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-text">Preparing your applications</h2>
+                <h2 className="text-lg font-semibold text-text">Preparing your applications</h2>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
@@ -153,7 +153,7 @@ export const ActivityPill: React.FC = () => {
 
               {/* Per-job rows */}
               {discoveredJobs.length > 0 && (
-                <div className="flex flex-col gap-2 max-h-56 overflow-y-auto">
+                <div className="flex flex-col gap-2.5 max-h-[380px] overflow-y-auto pr-1">
                   {discoveredJobs.map((job, idx) => (
                     <motion.div
                       key={job.id}
@@ -294,7 +294,7 @@ export const ActivityPill: React.FC = () => {
                 setDrawerOpen(true);
               }
             }}
-            className="fixed bottom-5 end-6 z-40 min-h-[40px] px-4 py-2 rounded-full bg-surface-2 border border-border-strong shadow-xl flex items-center gap-2.5 text-sm font-medium text-text hover:border-accent transition-colors cursor-pointer"
+            className="fixed bottom-5 end-6 z-40 min-h-[44px] px-5 py-2.5 rounded-full bg-surface-2 border border-border-strong shadow-xl flex items-center gap-3 text-sm font-medium text-text hover:border-accent transition-colors cursor-pointer"
           >
             {hasError ? (
               <span className="w-2.5 h-2.5 rounded-full bg-warning animate-pulse shrink-0" />
