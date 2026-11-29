@@ -9,13 +9,24 @@
     "jobs": "Live Opportunities",
     "queue": "Apply Queue",
     "applications": "Application Tracker",
-    "settings": "Settings"
+    "settings": "Settings",
+    "today": "Today",
+    "jobsShort": "Jobs",
+    "appsShort": "Apps",
+    "mainNavigation": "Main navigation",
+    "needAttention_one": "{{n}} needs attention",
+    "needAttention_other": "{{n}} need attention",
+    "accountMenu": "Account and settings menu",
+    "preferences": "What I'm looking for",
+    "answerBank": "Answer bank",
+    "quickSearch": "Quick search"
   },
   "command": {
     "placeholder": "Search jobs, commands, or navigation... (Ctrl+K)",
     "noResults": "No results found.",
     "navigate": "Navigate",
-    "actions": "Actions"
+    "actions": "Actions",
+    "menuLabel": "Command menu"
   },
   "status": {
     "engineConnected": "Local Engine Connected",
@@ -99,7 +110,12 @@
     "editable": "Editable",
     "readOnlyDesc": "Read-only profile source",
     "editableDesc": "Editable before submission",
-    "proceedToApply": "Confirm & Proceed to Apply"
+    "proceedToApply": "Confirm & Proceed to Apply",
+    "closeDialog": "Close dialog",
+    "retry": "Try again",
+    "dismiss": "Dismiss",
+    "present": "Present",
+    "removeItem": "Remove {{name}}"
   },
   "home": {
     "welcome": "Welcome to Kaarjoo",
@@ -123,7 +139,48 @@
     "manageProfile": "Manage Resume & Profile",
     "viewQueue": "View Application Queue",
     "noResumeYet": "No résumé uploaded yet",
-    "newUser": "New User"
+    "newUser": "New User",
+    "today": "Today",
+    "welcomeBack": "Welcome back, {{name}}",
+    "statusLine": "{{ready}} ready to send · {{sent}} sent",
+    "nextStep": "Your next step",
+    "allCaughtUp": "All caught up",
+    "readyToSend": "Ready to send",
+    "sentApps": "Sent applications",
+    "hero": {
+      "upload": {
+        "title": "Upload your résumé to get started",
+        "subtitle": "Everything stays on your computer. Nothing is sent without your click.",
+        "cta": "Upload résumé"
+      },
+      "fixProfile": {
+        "title_one": "Fix {{n}} thing in your profile",
+        "title_other": "Fix {{n}} things in your profile",
+        "cta": "Check profile"
+      },
+      "needsYou": {
+        "title_one": "{{n}} application needs you",
+        "title_other": "{{n}} applications need you",
+        "cta": "Open applications"
+      },
+      "readyToSend": {
+        "title_one": "{{n}} application ready to send",
+        "title_other": "{{n}} applications ready to send",
+        "subtitle": "Review each form and press Send when it looks right.",
+        "cta": "Review & send"
+      },
+      "reviewJobs": {
+        "title_one": "Look through {{n}} matching job",
+        "title_other": "Look through {{n}} matching jobs",
+        "subtitle": "One at a time — keep the ones you want and skip the rest.",
+        "cta": "Start reviewing jobs"
+      },
+      "caughtUp": {
+        "title": "Nothing waiting for you right now",
+        "subtitle": "Search for new jobs or adjust what you are looking for anytime.",
+        "cta": "Browse jobs"
+      }
+    }
   },
   "profile": {
     "title": "Profile & Résumé",
@@ -183,12 +240,66 @@
     "saveSuccess": "Profile saved to SQLite successfully",
     "candidateName": "Candidate Name",
     "activeStatus": "Active",
-    "liveAtsMatch": "Live ATS Match",
+    "liveAtsMatch": "Live ATS match",
     "processing": "Processing document...",
     "failedExtract": "Failed to parse document",
     "noTextFound": "No text content found in document",
     "confirmToast": "Candidate profile verified and synchronized across all application forms.",
-    "verified": "VERIFIED"
+    "verified": "VERIFIED",
+    "issue": {
+      "missingFullName": "Enter your full name as it appears on your résumé.",
+      "missingEmail": "Provide a valid email address for employer contact.",
+      "missingPhone": "Add a phone number including country code.",
+      "noExperienceOrEducation": "Add at least one work experience or education entry.",
+      "missingCompany": "Specify the company or organization name for this role.",
+      "missingDates": "Add start and end dates for this experience.",
+      "impossibleDates": "Start date is after end date; please verify.",
+      "emptySummary": "Add a brief professional summary or draft one from your experience.",
+      "fewSkills": "Add at least 5 core skills to improve job matching.",
+      "lowOcrConfidence": "OCR confidence was low; please double-check extracted text against the original résumé."
+    },
+    "readyToApply": "Ready for applications",
+    "fixBeforeApply": "Fix before you can apply",
+    "blockerCount_one": "{{n}} blocker",
+    "blockerCount_other": "{{n}} blockers",
+    "warningCount_one": "{{n}} warning",
+    "warningCount_other": "{{n}} warnings",
+    "readiness": "Ready: {{percent}}",
+    "fullNamePlaceholder": "Full name",
+    "parsing": "Reading your résumé…",
+    "localParser": "Local parser · {{stage}}",
+    "parseStage": {
+      "reading": "Reading file",
+      "ocr": "Recognising text",
+      "sections": "Finding sections",
+      "facts": "Extracting facts",
+      "llm": "Checking with local AI"
+    },
+    "floatSkills": "Skills",
+    "floatIdentity": "Identity",
+    "blockersReason_one": "Fix {{n}} blocker in your profile before continuing",
+    "blockersReason_other": "Fix {{n}} blockers in your profile before continuing",
+    "needTitleReason": "Add at least one target job title in Preferences before starting discovery",
+    "continueToPreferences": "Continue to preferences →",
+    "stepResume": "Résumé",
+    "stepReview": "Review profile",
+    "stepPreferences": "Preferences",
+    "stepReady": "Ready to search",
+    "rolesCount_one": "{{n}} role",
+    "rolesCount_other": "{{n}} roles",
+    "skillsCount_one": "{{n}} skill",
+    "skillsCount_other": "{{n}} skills",
+    "activeFallback": "Active",
+    "fullyOffline": "100% offline",
+    "zeroDataLeak": "No data leaves your device",
+    "targetTitlePlaceholder": "Target title",
+    "linkedinPlaceholder": "LinkedIn URL",
+    "noTargetTitle": "No target title yet",
+    "roleTitlePlaceholder": "Role title",
+    "companyPlaceholder": "Company",
+    "startDatePlaceholder": "Start date",
+    "endDatePlaceholder": "End date / Present",
+    "rawTextEmpty": "Raw extracted résumé text will appear here."
   },
   "jobs": {
     "title": "Live Job Opportunities",
@@ -202,7 +313,7 @@
     "allRegions": "All Regions",
     "us": "United States",
     "europe": "Europe",
-    "worldwide": "Worldwide / Remote",
+    "worldwide": "Worldwide",
     "allTypes": "All Types",
     "remoteOnly": "Remote Only",
     "hybrid": "Hybrid",
@@ -267,7 +378,42 @@
     "recentlyPosted": "Recently posted",
     "description": "Full Job Description",
     "filterCompanies": "Filter companies by name, ATS, or industry...",
-    "companiesCount": "companies"
+    "companiesCount": "companies",
+    "sources": "Sources",
+    "tabsLabel": "Opportunities tabs",
+    "tabForYou": "For you",
+    "tabAll": "All jobs",
+    "tabKept": "Kept",
+    "tabSkipped": "Skipped",
+    "prepareShortlisted_one": "Prepare {{n}} shortlisted job →",
+    "prepareShortlisted_other": "Prepare {{n}} shortlisted jobs →",
+    "atsFilterLabel": "ATS:",
+    "reasonSkills": "Matches key skills: {{skills}}",
+    "reasonBackground": "Matches your résumé background and core skills",
+    "remoteFriendly": "Remote-friendly",
+    "locationListed": "Location listed",
+    "reasonForm": "Form supported ({{ats}}) — ready for browser review",
+    "seeDetails": "See full job & score details",
+    "skip": "Skip",
+    "keepAndPrepare": "Keep & prepare",
+    "keptToast": "Kept: {{title}}",
+    "skippedToast": "Skipped: {{title}}",
+    "undo": "Undo",
+    "shortlisted": "Shortlisted",
+    "shortlist": "Shortlist (S)",
+    "notForMe": "Not for me (X)",
+    "noMatchFor": "No jobs matched “{{role}}” in {{location}}. Try remote, or add titles.",
+    "yourTargetRole": "your target role",
+    "yourPreferredLocation": "your preferred location",
+    "sourcesFailed_one": "{{n}} job source failed:",
+    "sourcesFailed_other": "Some job sources failed ({{n}}):",
+    "requestFailed": "Request failed",
+    "closeDetails": "Close job details",
+    "boardUrlPlaceholder": "e.g. https://boards.greenhouse.io/stripe or figma.com/careers",
+    "closeModal": "Close",
+    "stackFrontend": "Frontend",
+    "stackFullstack": "Fullstack",
+    "stackDesign": "Design"
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -339,7 +485,7 @@
     "finalStep": "Final Review Step (Before Submission)",
     "checklist": "Filled Values Checklist",
     "synced": "Synced with Candidate Profile",
-    "startFilling": "Start Automated Filling (Playwright)",
+    "startFilling": "Start automated filling",
     "approveSubmit": "Approve & Submit Application",
     "recorded": "Application Recorded",
     "readyForSubmit": "Form completed; click button below to execute final submission.",
@@ -397,7 +543,11 @@
       "needsYou": "Needs you",
       "ready": "Ready to review",
       "submitted": "Submitted"
-    }
+    },
+    "openingsCount_one": "{{n}} opening",
+    "openingsCount_other": "{{n}} openings",
+    "snapshotAlt": "Browser snapshot",
+    "previewAlt": "Preview"
   },
   "applyErrors": {
     "dnsFailed": "Could not reach the job application website. Please check your internet connection or verify the job URL.",
@@ -486,7 +636,9 @@
     "weeklyGoal": "Goal: 10 / wk",
     "interviewOffer": "Interviews / Offers",
     "localAiBadge": "100% Local AI",
-    "autoAnalyzed": "Auto analyzed"
+    "autoAnalyzed": "Auto analyzed",
+    "confirmationAlt": "Confirmation page screenshot",
+    "reviewStepAlt": "Screenshot before submitting"
   },
   "settings": {
     "title": "Settings & Local Configuration",
@@ -550,7 +702,20 @@
     "downloadFailed": "Model download did not complete",
     "modelInstalled": "Installed",
     "downloadingModel": "Downloading {{percent}}%...",
-    "dbPathLabel": "appDataDir/kaarjoo.db"
+    "dbPathLabel": "appDataDir/kaarjoo.db",
+    "langOptionLtr": "{{name}} (left to right)",
+    "langOptionRtl": "{{name}} (right to left)",
+    "ramGb": "{{gb}} GB RAM",
+    "sizeGb": "{{gb}} GB",
+    "sha256": "SHA-256: {{hash}}…",
+    "browserAuto": "Auto-detect (system Chrome / Edge)",
+    "browserChrome": "Google Chrome",
+    "browserEdge": "Microsoft Edge",
+    "wipeSummary": "Deleted {{rows}} database rows, closed {{browsers}} browser sessions, and removed folders: {{folders}}.",
+    "noFolders": "none",
+    "tierLiteName": "Lite (3B–4B)",
+    "tierStandardName": "Standard (7B–9B)",
+    "tierProName": "Pro (14B+)"
   },
   "errors": {
     "engineDisconnected": "Local engine is disconnected. Please check that the background service is running.",
@@ -605,5 +770,47 @@
       "pillDiscovering": "Finding matching jobs…",
       "pillPreparing": "Preparing {{current}} of {{total}}"
     }
+  },
+  "titleBar": {
+    "demo": "Demo",
+    "minimize": "Minimize",
+    "minimizeWindow": "Minimize window",
+    "maximize": "Maximize",
+    "maximizeWindow": "Maximize window",
+    "close": "Close",
+    "closeWindow": "Close window"
+  },
+  "a11y": {
+    "confidence": "Confidence {{percent}}",
+    "matchScore": "Match score {{percent}}",
+    "progressSteps": "Progress steps"
+  },
+  "preferences": {
+    "title": "Target roles & work preferences",
+    "targetRolesCount_one": "{{n}} target role",
+    "targetRolesCount_other": "{{n}} target roles",
+    "addAtLeastOne": "Add at least 1 target title",
+    "targetTitles": "Target job titles",
+    "removeTitle": "Remove {{title}}",
+    "titlePlaceholder": "e.g. Senior Frontend Engineer",
+    "addTitle": "Add target job title",
+    "add": "Add",
+    "locations": "Preferred locations",
+    "remotePreference": "Remote preference",
+    "remote": "Remote",
+    "hybrid": "Hybrid",
+    "onSite": "On-site",
+    "minSalary": "Minimum salary (USD/yr)",
+    "salaryPlaceholder": "e.g. 60000",
+    "workAuth": "Work authorization",
+    "workAuthPlaceholder": "e.g. Remote contractor / US Citizen / EU Permit",
+    "linkedinUrl": "LinkedIn URL",
+    "githubUrl": "GitHub URL",
+    "answerBank": "Screening answer bank",
+    "addQa": "Add Q&A",
+    "questionPlaceholder": "Question keyword (e.g. years of React)",
+    "answerPlaceholder": "Your truthful answer",
+    "needTitleReason": "Add at least one target job title to search",
+    "continue": "Continue to opportunities →"
   }
 }

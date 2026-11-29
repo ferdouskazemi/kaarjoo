@@ -38,6 +38,8 @@ import { Stepper } from '../components/ui/Stepper.js';
 import { Button } from '../components/ui/Button.js';
 import { IssuesFixCard } from '../components/profile/IssuesFixCard.js';
 import { PreferencesPanel } from '../components/profile/PreferencesPanel.js';
+import { formatNumber } from '../utils/formatters.js';
+import { formatUserFriendlyError } from '../utils/errorMessages.js';
 
 export const ProfileView: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -316,13 +318,13 @@ export const ProfileView: React.FC = () => {
       {/* Extraction Error Banner */}
       {extractError && (
         <div role="alert" className="mx-6 mt-3 px-4 py-2.5 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs flex items-center justify-between gap-3">
-          <span className="truncate font-mono">{extractError}</span>
+          <span className="truncate font-mono">{formatUserFriendlyError(extractError, t)}</span>
           <button
             type="button"
             onClick={() => setExtractError(null)}
             className="px-2 py-0.5 rounded bg-rose-900/70 hover:bg-rose-800 text-[11px] shrink-0 cursor-pointer"
           >
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </div>
       )}
@@ -378,9 +380,9 @@ export const ProfileView: React.FC = () => {
                 }
                 disabledReason={
                   blockersCount > 0
-                    ? `Fix ${blockersCount} blocker(s) in your profile before continuing`
+                    ? t('profile.blockersReason', { count: blockersCount, n: formatNumber(blockersCount, i18n.language) })
                     : activeStep === 'preferences' && (!profile.targetTitles || profile.targetTitles.length === 0)
-                      ? 'Add at least one target job title in Preferences before starting discovery'
+                      ? t('profile.needTitleReason')
                       : undefined
                 }
                 onClick={() => {
@@ -395,7 +397,7 @@ export const ProfileView: React.FC = () => {
                 <span>
                   {activeStep === 'preferences'
                     ? t('profile.startExplore')
-                    : 'Continue to preferences →'}
+                    : t('profile.continueToPreferences')}
                 </span>
               </Button>
             </>
@@ -418,15 +420,15 @@ export const ProfileView: React.FC = () => {
         <div className="px-6 py-2.5 border-b border-border bg-surface">
           <Stepper
             steps={[
-              { id: 'resume', label: 'Résumé', status: 'done' },
+              { id: 'resume', label: t('profile.stepResume'), status: 'done' },
               {
                 id: 'review',
-                label: 'Review profile',
+                label: t('profile.stepReview'),
                 status: activeStep === 'review' ? 'current' : blockersCount === 0 ? 'done' : 'current',
               },
               {
                 id: 'preferences',
-                label: 'Preferences',
+                label: t('profile.stepPreferences'),
                 status:
                   activeStep === 'preferences'
                     ? 'current'
@@ -436,7 +438,7 @@ export const ProfileView: React.FC = () => {
               },
               {
                 id: 'ready',
-                label: 'Ready to search',
+                label: t('profile.stepReady'),
                 status: blockersCount === 0 && (profile.targetTitles?.length ?? 0) > 0 ? 'done' : 'upcoming',
               },
             ]}
@@ -492,19 +494,19 @@ export const ProfileView: React.FC = () => {
                 transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
                 className="absolute -top-1 -end-2 px-2 py-1 rounded-full bg-[#162820] border border-emerald-500/40 text-[10px] font-mono text-emerald-300 shadow"
               >
-                Skills
+                {t('profile.floatSkills')}
               </motion.div>
               <motion.div
                 animate={{ y: [3, -3, 3] }}
                 transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
                 className="absolute -bottom-1 -start-2 px-2 py-1 rounded-full bg-[#142336] border border-sky-500/40 text-[10px] font-mono text-sky-300 shadow"
               >
-                Identity
+                {t('profile.floatIdentity')}
               </motion.div>
             </div>
 
             <div className="text-center">
-              <span className="fr-eyebrow block mb-1">LOCAL PARSER · {parseStage.toUpperCase()}</span>
+              <span className="fr-eyebrow block mb-1">{t('profile.localParser', { stage: t(`profile.parseStage.${parseStage}`, { defaultValue: parseStage }) })}</span>
               <h3 className="text-sm font-bold text-[#f4f4f5]">{t('profile.parsing')}</h3>
             </div>
 
@@ -639,10 +641,15 @@ export const ProfileView: React.FC = () => {
                   <span className="text-[10px] text-[#71717a]">{t('profile.experience')}</span>
                   <span className="text-[11px] font-semibold text-[#e4e4e7] flex items-center gap-1">
                     <Briefcase className="w-3 h-3 text-sky-400" />
-                    <span>{profile.experiences?.length || 0} roles</span>
+                    <span>
+                      {t('profile.rolesCount', {
+                        count: profile.experiences?.length || 0,
+                        n: formatNumber(profile.experiences?.length || 0, i18n.language),
+                      })}
+                    </span>
                   </span>
                   <span className="text-[10px] text-[#a1a1aa] truncate">
-                    {profile.experiences?.[0]?.company || 'Active'}
+                    {profile.experiences?.[0]?.company || t('profile.activeFallback')}
                   </span>
                 </div>
 
@@ -650,10 +657,15 @@ export const ProfileView: React.FC = () => {
                   <span className="text-[10px] text-[#71717a]">{t('profile.skills')}</span>
                   <span className="text-[11px] font-semibold text-[#e4e4e7] flex items-center gap-1">
                     <Sparkles className="w-3 h-3 text-amber-400" />
-                    <span>{profile.skills?.length || 0} skills</span>
+                    <span>
+                      {t('profile.skillsCount', {
+                        count: profile.skills?.length || 0,
+                        n: formatNumber(profile.skills?.length || 0, i18n.language),
+                      })}
+                    </span>
                   </span>
                   <span className="text-[10px] text-[#a1a1aa] font-mono">
-                    Live ATS Match
+                    {t('profile.liveAtsMatch')}
                   </span>
                 </div>
 
@@ -661,10 +673,10 @@ export const ProfileView: React.FC = () => {
                   <span className="text-[10px] text-[#71717a]">{t('profile.provenanceGuarantee')}</span>
                   <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
                     <Lock className="w-3 h-3 text-emerald-400" />
-                    <span>100% Offline</span>
+                    <span>{t('profile.fullyOffline')}</span>
                   </span>
                   <span className="text-[10px] text-[#a1a1aa]">
-                    Zero Data Leak
+                    {t('profile.zeroDataLeak')}
                   </span>
                 </div>
               </div>
@@ -712,7 +724,7 @@ export const ProfileView: React.FC = () => {
                     <input
                       value={identityDraft.targetTitle}
                       onChange={(e) => setIdentityDraft((d) => ({ ...d, targetTitle: e.target.value }))}
-                      placeholder="Target Title"
+                      placeholder={t('profile.targetTitlePlaceholder')}
                       className="px-2.5 py-1.5 rounded-lg bg-[#141414] border border-[#2f2f2f] text-xs text-white focus:outline-none"
                     />
                     <input
@@ -738,7 +750,7 @@ export const ProfileView: React.FC = () => {
                       dir="ltr"
                       value={identityDraft.linkedinUrl}
                       onChange={(e) => setIdentityDraft((d) => ({ ...d, linkedinUrl: e.target.value }))}
-                      placeholder="LinkedIn URL"
+                      placeholder={t('profile.linkedinPlaceholder')}
                       className="px-2.5 py-1.5 rounded-lg bg-[#141414] border border-[#2f2f2f] text-xs text-white font-mono focus:outline-none"
                     />
                     <div className="sm:col-span-2 flex justify-end gap-2 pt-1">
@@ -778,7 +790,7 @@ export const ProfileView: React.FC = () => {
                     <div>
                       <h2 className="text-base font-bold text-[#f4f4f5]">{profile.contact?.fullName}</h2>
                       <p className="text-xs text-[#a1a1aa] mt-0.5 font-mono">
-                        {profile.targetTitles?.[0] || 'Software Engineer'}
+                        {profile.targetTitles?.[0] || t('profile.noTargetTitle')}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -930,25 +942,25 @@ export const ProfileView: React.FC = () => {
                               <input
                                 value={expDraft.title}
                                 onChange={(e) => setExpDraft((d) => ({ ...d, title: e.target.value }))}
-                                placeholder="Role Title"
+                                placeholder={t('profile.roleTitlePlaceholder')}
                                 className="px-2.5 py-1.5 rounded bg-[#1a1a1a] border border-sky-500/40 text-xs text-white focus:outline-none"
                               />
                               <input
                                 value={expDraft.company}
                                 onChange={(e) => setExpDraft((d) => ({ ...d, company: e.target.value }))}
-                                placeholder="Company"
+                                placeholder={t('profile.companyPlaceholder')}
                                 className="px-2.5 py-1.5 rounded bg-[#1a1a1a] border border-[#2f2f2f] text-xs text-white focus:outline-none"
                               />
                               <input
                                 value={expDraft.startDate}
                                 onChange={(e) => setExpDraft((d) => ({ ...d, startDate: e.target.value }))}
-                                placeholder="Start Date"
+                                placeholder={t('profile.startDatePlaceholder')}
                                 className="px-2.5 py-1.5 rounded bg-[#1a1a1a] border border-[#2f2f2f] text-xs text-white font-mono focus:outline-none"
                               />
                               <input
                                 value={expDraft.endDate}
                                 onChange={(e) => setExpDraft((d) => ({ ...d, endDate: e.target.value }))}
-                                placeholder="End Date / Present"
+                                placeholder={t('profile.endDatePlaceholder')}
                                 className="px-2.5 py-1.5 rounded bg-[#1a1a1a] border border-[#2f2f2f] text-xs text-white font-mono focus:outline-none"
                               />
                             </div>
@@ -998,7 +1010,7 @@ export const ProfileView: React.FC = () => {
                               <span className="text-xs font-semibold text-white">{exp.title}</span>
                               <div className="flex items-center gap-2">
                                 <span className="text-[10px] font-mono text-[#71717a]">
-                                  {exp.startDate} - {exp.isCurrent ? 'Present' : exp.endDate || ''}
+                                  {exp.startDate} - {exp.isCurrent ? t('common.present') : exp.endDate || ''}
                                 </span>
                                 <button
                                   onClick={() => {
@@ -1102,7 +1114,7 @@ export const ProfileView: React.FC = () => {
                         void persistProfileUpdate({ ...(profile as any), skills: nextSkills });
                       }}
                       className="text-[#71717a] hover:text-rose-400 cursor-pointer"
-                      aria-label={`Remove ${s.name}`}
+                      aria-label={t('common.removeItem', { name: s.name })}
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1170,7 +1182,7 @@ export const ProfileView: React.FC = () => {
                 className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white px-2.5 py-1 rounded bg-[#202020] border border-[#2e2e2e] cursor-pointer"
               >
                 {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                <span>{copied ? 'Copied' : 'Copy'}</span>
+                <span>{copied ? t('common.copied') : t('common.copy')}</span>
               </button>
             </div>
 
@@ -1209,7 +1221,7 @@ export const ProfileView: React.FC = () => {
                       <div key={exp.id} className="border-s-2 border-sky-500/40 ps-3 flex flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-white">{exp.title} — {exp.company}</span>
-                          <span className="text-[10px] font-mono text-[#71717a]">{exp.startDate} - {exp.isCurrent ? 'Present' : exp.endDate || ''}</span>
+                          <span className="text-[10px] font-mono text-[#71717a]">{exp.startDate} - {exp.isCurrent ? t('common.present') : exp.endDate || ''}</span>
                         </div>
                         {exp.achievements?.map((ach, i) => (
                           <p key={i} className="text-[11px] text-[#a1a1aa] leading-5">• {ach}</p>
@@ -1232,7 +1244,7 @@ export const ProfileView: React.FC = () => {
               </div>
             ) : (
               <pre className="text-xs font-mono text-[#a1a1aa] whitespace-pre-wrap leading-relaxed select-text">
-                {uploadedDocumentText || 'Raw extracted resume text will appear here.'}
+                {uploadedDocumentText || t('profile.rawTextEmpty')}
               </pre>
             )}
           </div>

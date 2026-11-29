@@ -208,7 +208,7 @@ export const QueueView: React.FC = () => {
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#142332] text-sky-300 border border-sky-500/40 font-mono">
             <Clock className="w-3 h-3 text-sky-400" />
-            {status === 'ready_to_fill' ? 'Ready to fill' : t('status.queued')}
+            {status === 'ready_to_fill' ? t('status.ready_to_fill') : t('status.queued')}
           </span>
         );
       case 'filling':
@@ -296,7 +296,7 @@ export const QueueView: React.FC = () => {
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold text-[#f4f4f5]">{t('queue.title')}</h1>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-sky-500/10 text-sky-400 border border-sky-500/30">
-              {formatNumber(applications.length, i18n.language)} {t('queue.openings')}
+              {t('queue.openingsCount', { count: applications.length, n: formatNumber(applications.length, i18n.language) })}
             </span>
           </div>
           <p className="text-xs text-[#a1a1aa] leading-relaxed">
@@ -558,7 +558,7 @@ export const QueueView: React.FC = () => {
                       <>
                         <img
                           src={resolveSnapshotSrc(activeApp.screenshotBeforeSubmit)}
-                          alt="Browser snapshot"
+                          alt={t('queue.snapshotAlt')}
                           className="w-full h-full object-cover object-top opacity-90 group-hover:opacity-100 transition-opacity"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#111111]/90 via-transparent to-transparent flex items-end p-2.5">
@@ -773,7 +773,7 @@ export const QueueView: React.FC = () => {
           </button>
           <img
             src={resolveSnapshotSrc(previewModalImg)}
-            alt="Preview"
+            alt={t('queue.previewAlt')}
             className="max-w-full max-h-[90vh] rounded-xl object-contain shadow-2xl border border-slate-800"
           />
         </div>

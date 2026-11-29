@@ -68,7 +68,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
                     : t('jobs.onSite')}
               </span>
               <span className="text-xs px-2 py-0.5 rounded font-mono uppercase text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
-                ATS: {job.atsType}
+                {t('jobs.atsFilterLabel')} {job.atsType}
               </span>
             </div>
             <h2 className="text-xl font-bold text-slate-100 leading-snug">{job.title}</h2>
@@ -80,14 +80,14 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
               <span>•</span>
               <span className="flex items-center gap-1">
                 <MapPin className="w-4 h-4 text-slate-400" />
-                {job.location || 'Worldwide'}
+                {job.location || t('jobs.worldwide')}
               </span>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            aria-label="Close job details"
+            aria-label={t('jobs.closeDetails')}
             className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />

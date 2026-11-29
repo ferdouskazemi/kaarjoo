@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge.js';
 import { Input } from '../ui/Input.js';
 import { SegmentedControl } from '../ui/SegmentedControl.js';
 import { Plus, X, Check } from 'lucide-react';
+import { formatNumber } from '../../utils/formatters.js';
 
 export interface PreferencesPanelProps {
   profile: UserProfileDto;
@@ -19,7 +20,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
   onSaveProfile,
   onContinue,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [targetTitles, setTargetTitles] = useState<string[]>(profile.targetTitles ?? []);
   const [newTitle, setNewTitle] = useState('');
   const [locations, setLocations] = useState(profile.contact.location || 'Remote');
@@ -115,21 +116,26 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
     <div className="flex flex-col gap-4 max-w-4xl mx-auto w-full p-6">
       <Card>
         <CardHeader>
-          <CardTitle>Target Roles & Work Preferences</CardTitle>
+          <CardTitle>{t('preferences.title')}</CardTitle>
           <Badge tone={targetTitles.length > 0 ? 'ok' : 'bad'}>
-            {targetTitles.length > 0 ? `${targetTitles.length} target roles` : 'Add ≥ 1 target title'}
+            {targetTitles.length > 0
+              ? t('preferences.targetRolesCount', {
+                  count: targetTitles.length,
+                  n: formatNumber(targetTitles.length, i18n.language),
+                })
+              : t('preferences.addAtLeastOne')}
           </Badge>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <label className="text-xs font-medium text-muted">Target job titles</label>
+            <label className="text-xs font-medium text-muted">{t('preferences.targetTitles')}</label>
             <div className="flex flex-wrap gap-2">
               {targetTitles.map((title) => (
                 <Badge key={title} tone="info" className="gap-1.5">
                   <span>{title}</span>
                   <button
                     type="button"
-                    aria-label={`Remove ${title}`}
+                    aria-label={t('preferences.removeTitle', { title })}
                     onClick={() => setTargetTitles(targetTitles.filter((x) => x !== title))}
                     className="cursor-pointer hover:text-text"
                   >
@@ -148,53 +154,53 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
                     addTitle();
                   }
                 }}
-                placeholder="e.g. Senior Frontend Engineer"
-                aria-label="Add target job title"
+                placeholder={t('preferences.titlePlaceholder')}
+                aria-label={t('preferences.addTitle')}
               />
               <Button variant="secondary" size="sm" onClick={addTitle}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Add</span>
+                <span>{t('preferences.add')}</span>
               </Button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Preferred Locations</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.locations')}</label>
               <Input value={locations} onChange={(e) => setLocations(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Remote Preference</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.remotePreference')}</label>
               <SegmentedControl
                 value={remotePref}
                 onChange={setRemotePref}
-                ariaLabel="Remote preference"
+                ariaLabel={t('preferences.remotePreference')}
                 options={[
-                  { value: 'remote', label: 'Remote' },
-                  { value: 'hybrid', label: 'Hybrid' },
-                  { value: 'on-site', label: 'On-site' },
+                  { value: 'remote', label: t('preferences.remote') },
+                  { value: 'hybrid', label: t('preferences.hybrid') },
+                  { value: 'on-site', label: t('preferences.onSite') },
                 ]}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Minimum Salary (USD/yr)</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.minSalary')}</label>
               <Input
                 dir="ltr"
                 value={salaryFloor}
                 onChange={(e) => setSalaryFloor(e.target.value)}
-                placeholder="e.g. 60000"
+                placeholder={t('preferences.salaryPlaceholder')}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Work Authorization</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.workAuth')}</label>
               <Input
                 value={workAuth}
                 onChange={(e) => setWorkAuth(e.target.value)}
-                placeholder="e.g. Remote contractor / US Citizen / EU Permit"
+                placeholder={t('preferences.workAuthPlaceholder')}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">LinkedIn URL</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.linkedinUrl')}</label>
               <Input
                 dir="ltr"
                 value={linkedinUrl}
@@ -203,7 +209,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">GitHub URL</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.githubUrl')}</label>
               <Input
                 dir="ltr"
                 value={githubUrl}
@@ -217,14 +223,14 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
 
       <Card>
         <CardHeader>
-          <CardTitle>Screening Answer Bank</CardTitle>
+          <CardTitle>{t('preferences.answerBank')}</CardTitle>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setAnswerBank([...answerBank, { question: '', answer: '' }])}
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Q&A</span>
+            <span>{t('preferences.addQa')}</span>
           </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -237,7 +243,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
                   next[idx] = { ...next[idx], question: e.target.value };
                   setAnswerBank(next);
                 }}
-                placeholder="Question keyword (e.g. years of React)"
+                placeholder={t('preferences.questionPlaceholder')}
               />
               <Input
                 value={row.answer}
@@ -246,7 +252,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
                   next[idx] = { ...next[idx], answer: e.target.value };
                   setAnswerBank(next);
                 }}
-                placeholder="Your truthful answer"
+                placeholder={t('preferences.answerPlaceholder')}
               />
             </div>
           ))}
@@ -262,12 +268,12 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
           variant="primary"
           size="md"
           disabled={effectiveTitles.length === 0}
-          disabledReason="Add at least one target job title to search"
+          disabledReason={t('preferences.needTitleReason')}
           onClick={() => {
             void handleSaveAll().then(onContinue);
           }}
         >
-          <span>Continue to Opportunities →</span>
+          <span>{t('preferences.continue')}</span>
         </Button>
       </div>
     </div>

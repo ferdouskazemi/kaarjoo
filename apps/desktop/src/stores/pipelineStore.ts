@@ -16,7 +16,9 @@ export interface PipelineJobItem {
   matchScore: number;
   matchedSkills: string[];
   itemStatus: DiscoveredJobItemStatus;
+  /** Raw stop message from the engine; render via formatStopReason(), never directly. */
   errorText?: string;
+  stopReason?: string;
 }
 
 export interface PipelineState {
@@ -327,6 +329,7 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
                 ...j,
                 itemStatus: 'pending',
                 errorText: undefined,
+                stopReason: undefined,
               };
             }
             const ok = matchApp && (matchApp.status === 'needs_review' || matchApp.status === 'needs_user');
@@ -334,6 +337,7 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
               ...j,
               itemStatus: ok ? 'done' : 'error',
               errorText: ok ? undefined : (matchApp?.stopMessage ?? undefined),
+              stopReason: ok ? undefined : (matchApp?.stopReason ?? undefined),
             };
           }),
         }));

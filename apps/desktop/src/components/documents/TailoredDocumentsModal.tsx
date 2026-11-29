@@ -186,7 +186,7 @@ export const TailoredDocumentsModal: React.FC<TailoredDocumentsModalProps> = ({
                   docLanguage === 'en' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400'
                 }`}
               >
-                English
+                {LANGUAGE_NAMES.en}
               </button>
               <button
                 onClick={() => setDocLanguage('fa')}

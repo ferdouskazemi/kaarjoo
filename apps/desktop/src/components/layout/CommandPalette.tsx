@@ -55,7 +55,7 @@ export const CommandPalette: React.FC = () => {
       }}
     >
       <div className="w-full max-w-lg rounded-[var(--radius-lg)] border border-border-strong bg-surface shadow-2xl overflow-hidden">
-        <Command label="Command Menu" className="w-full flex flex-col">
+        <Command label={t('command.menuLabel')} className="w-full flex flex-col">
           <div className="flex items-center gap-2 px-3 border-b border-border">
             <Search className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
             <Command.Input
@@ -159,7 +159,7 @@ export const CommandPalette: React.FC = () => {
                 ) : (
                   <Moon className="w-4 h-4 text-accent" aria-hidden="true" />
                 )}
-                <span>{t('common.theme')}: {theme === 'dark' ? 'Light' : 'Dark'}</span>
+                <span>{t('common.theme')}: {theme === 'dark' ? t('common.light') : t('common.dark')}</span>
               </Command.Item>
             </Command.Group>
           </Command.List>

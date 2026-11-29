@@ -7,6 +7,7 @@ import { useAppStore } from '../../stores/appStore.js';
 import { commands } from '../../bindings.js';
 import { drawerVariants, pillVariants, staggerDelay } from '../../styles/motion.js';
 import { formatNumber } from '../../utils/formatters.js';
+import { formatStopReason, formatUserFriendlyError } from '../../utils/errorMessages.js';
 import { Button } from '../ui/Button.js';
 import { Badge } from '../ui/Badge.js';
 import { AlertTriangle, Check, Pause, X } from 'lucide-react';
@@ -155,7 +156,9 @@ export const ActivityPill: React.FC = () => {
                   <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">{t('pipeline.activity.attentionTitle')}</div>
-                    <p className="text-xs text-text-2 mt-0.5 line-clamp-3">{errorMessage}</p>
+                    <p className="text-xs text-text-2 mt-0.5 line-clamp-3">
+                      {formatUserFriendlyError(errorMessage, t)}
+                    </p>
                   </div>
                 </div>
               )}
@@ -246,7 +249,9 @@ export const ActivityPill: React.FC = () => {
                       {job.itemStatus === 'error' && (
                         <div className="flex items-center justify-between gap-2 text-xs text-danger pt-1">
                           <span className="truncate">
-                            {job.errorText || t('queue.needsAttention', { defaultValue: 'Needs attention' })}
+                            {job.errorText || job.stopReason
+                              ? formatStopReason(job.stopReason, job.errorText, t)
+                              : t('queue.needsAttention')}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <Button

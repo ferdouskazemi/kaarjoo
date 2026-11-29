@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/appStore.js';
 import { useWipeAllData } from '../queries/index.js';
 import { LANGUAGE_NAMES } from '../i18n/constants.js';
 import { commands, type AiHardwareReportDto, type ModelStatusDto } from '../bindings.js';
+import { formatNumber } from '../utils/formatters.js';
 import {
   Cpu,
   Globe,
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react';
 
 export const SettingsView: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     language,
     setLanguage,
@@ -243,8 +244,8 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) => setLanguage(e.target.value as 'fa' | 'en')}
                 className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
               >
-                <option value="en">{LANGUAGE_NAMES.en} (LTR)</option>
-                <option value="fa">{LANGUAGE_NAMES.fa} (RTL)</option>
+                <option value="en">{t('settings.langOptionLtr', { name: LANGUAGE_NAMES.en })}</option>
+                <option value="fa">{t('settings.langOptionRtl', { name: LANGUAGE_NAMES.fa })}</option>
               </select>
             </div>
 
@@ -277,9 +278,9 @@ export const SettingsView: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
-              { id: 'lite', title: 'Lite (3B–4B)', desc: t('settings.tierLiteDesc') },
-              { id: 'standard', title: 'Standard (7B–9B)', desc: t('settings.tierStandardDesc') },
-              { id: 'pro', title: 'Pro (14B+)', desc: t('settings.tierProDesc') },
+              { id: 'lite', title: t('settings.tierLiteName'), desc: t('settings.tierLiteDesc') },
+              { id: 'standard', title: t('settings.tierStandardName'), desc: t('settings.tierStandardDesc') },
+              { id: 'pro', title: t('settings.tierProName'), desc: t('settings.tierProDesc') },
             ].map((item) => (
               <button
                 key={item.id}
@@ -307,7 +308,7 @@ export const SettingsView: React.FC = () => {
             </span>
             {hardware && (
               <span className="font-mono text-[11px] text-sky-400 uppercase tabular-nums">
-                {hardware.gpuBackend} • {hardware.totalRamGb}GB RAM
+                {hardware.gpuBackend} • {t('settings.ramGb', { gb: formatNumber(hardware.totalRamGb, i18n.language) })}
               </span>
             )}
           </div>
@@ -342,10 +343,12 @@ export const SettingsView: React.FC = () => {
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
                           {m.license}
                         </span>
-                        <span className="font-mono text-[10px] text-slate-400 tabular-nums">{sizeGb} GB</span>
+                        <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                          {t('settings.sizeGb', { gb: formatNumber(Number(sizeGb), i18n.language) })}
+                        </span>
                       </div>
                       <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                        SHA-256: {m.sha256.slice(0, 16)}…
+                        {t('settings.sha256', { hash: m.sha256.slice(0, 16) })}
                       </div>
                     </div>
                     <button
@@ -429,9 +432,9 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) => setBrowserPreference(e.target.value as any)}
                 className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
               >
-                <option value="system">Auto-detect (System Chrome / Edge)</option>
-                <option value="chrome">Google Chrome</option>
-                <option value="edge">Microsoft Edge</option>
+                <option value="system">{t('settings.browserAuto')}</option>
+                <option value="chrome">{t('settings.browserChrome')}</option>
+                <option value="edge">{t('settings.browserEdge')}</option>
               </select>
             </div>
 
@@ -490,8 +493,14 @@ export const SettingsView: React.FC = () => {
           </div>
           {wipeSummary && (
             <div className="mt-2 p-3 rounded-lg bg-emerald-950/30 border border-emerald-800/40 text-xs text-emerald-200">
-              Deleted {wipeSummary.dbRowsDeleted} database rows, closed {wipeSummary.browsersClosed} browser sessions,
-              and removed folders: {wipeSummary.foldersRemoved.length > 0 ? wipeSummary.foldersRemoved.join(', ') : 'none'}.
+              {t('settings.wipeSummary', {
+                rows: formatNumber(wipeSummary.dbRowsDeleted, i18n.language),
+                browsers: formatNumber(wipeSummary.browsersClosed, i18n.language),
+                folders:
+                  wipeSummary.foldersRemoved.length > 0
+                    ? wipeSummary.foldersRemoved.join(', ')
+                    : t('settings.noFolders'),
+              })}
             </div>
           )}
         </div>
