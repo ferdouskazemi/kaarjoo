@@ -17,6 +17,7 @@ import {
 import { processAndExtractProfile } from './ingestion/pipeline.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
+import { toJobPostingDto } from './sources/dto.js';
 import { defaultMatchingService } from './matching/handler.js';
 import {
   tailorResume,
@@ -30,7 +31,11 @@ import {
   renderResumeHtml,
 } from './documents/index.js';
 import { ApplicationEngine } from '@kaarjoo/ats';
-import { loadBundledDirectory, checkDirectoryUpdate, defaultPoliteClient } from '@kaarjoo/adapters';
+import {
+  loadBundledDirectory,
+  checkDirectoryUpdate,
+  defaultPoliteClient,
+} from '@kaarjoo/adapters';
 import {
   z,
   UserProfileSchema,
@@ -45,9 +50,17 @@ import {
 
 const server = new StdioRpcServer();
 const applicationEngine = new ApplicationEngine({
-  maxConcurrentContexts: 2,
+  maxConcurrentContexts: 1,
   onFieldChanged: (appId, reviewChecklist) => {
     server.sendNotification('application.fieldChanged', { appId, reviewChecklist });
+  },
+  onSessionClosed: (record) => {
+    server.sendNotification('application.sessionClosed', {
+      id: record.id,
+      status: record.status,
+      stopReason: record.stopReason,
+      stopMessage: record.stopMessage,
+    });
   },
 });
 
@@ -201,33 +214,6 @@ server.register('jobs.checkHealth', {
   handler: async () => defaultJobSourcesManager.checkHealth(),
 });
 
-function toJobPostingDto(raw: any) {
-  const canonicalUrl = raw.canonicalUrl || raw.url || `https://kaarjoo.local/jobs/${raw.id}`;
-  return {
-    id: raw.id,
-    sourceId: raw.sourceId || 'directory',
-    sourceName: raw.sourceName || raw.company || 'Company Board',
-    canonicalUrl,
-    applyUrl: raw.applyUrl || canonicalUrl,
-    title: raw.title,
-    company: raw.company,
-    location: raw.location ?? null,
-    remoteType: raw.remoteType || 'unknown',
-    employmentType: raw.employmentType ?? null,
-    salary: raw.salary ?? null,
-    descriptionMarkdown: raw.descriptionMarkdown || raw.snippet || raw.title || '',
-    requirements: Array.isArray(raw.requirements) ? raw.requirements : [],
-    postedAt: raw.postedAt ?? null,
-    expiresAt: raw.expiresAt ?? null,
-    atsType: raw.atsType || raw.sourceId || 'generic',
-    contentHash:
-      raw.contentHash ||
-      createHash('sha256').update(`${raw.company || ''}|${raw.title || ''}|${canonicalUrl}`).digest('hex'),
-    simHash: raw.simHash ?? null,
-    matchScore: raw.matchScore ?? null,
-  };
-}
-
 server.register('jobs.search', {
   inputSchema: z
     .object({
@@ -235,6 +221,8 @@ server.register('jobs.search', {
       adapterId: z.string().optional(),
       companySlug: z.string().optional(),
       keywords: z.array(z.string()).nullable().optional(),
+      titles: z.array(z.string()).nullable().optional(),
+      skills: z.array(z.string()).nullable().optional(),
       locations: z.array(z.string()).nullable().optional(),
       remoteOnly: z.boolean().nullable().optional(),
       company: z.string().nullable().optional(),
@@ -250,10 +238,12 @@ server.register('jobs.search', {
           companySlug: params?.companySlug || params?.company || undefined,
           query: {
             keywords: params?.keywords || [],
+            titles: params?.titles || [],
+            skills: params?.skills || [],
             locations: params?.locations || [],
             remoteOnly: params?.remoteOnly ?? false,
             company: params?.company ?? undefined,
-            limit: params?.limit ?? 50,
+            limit: params?.limit ?? 200,
           },
         };
     const res = await defaultJobSourcesManager.searchJobsWithStatus(normalized as any);

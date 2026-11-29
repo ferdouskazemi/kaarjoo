@@ -294,29 +294,175 @@ pub async fn profile_clear(state: State<'_, AppState>) -> Result<(), String> {
 // Jobs
 // -----------------------------------------------------------------------------
 
-#[tauri::command]
-#[specta::specta]
-pub async fn jobs_search(
-    state: State<'_, AppState>,
+pub(crate) async fn enrich_search_query(
+    pool: &db::DbPool,
     mut query: JobsSearchQueryDto,
-) -> Result<JobsSearchResponseDto, String> {
-    // P1-7: Automatically include profile/preferences locations (e.g., Afghanistan/Kabul) when query.locations is empty
-    let profile_opt = db::get_profile(&state.pool).await.ok().flatten();
-    if query.locations.as_ref().map_or(true, |l| l.is_empty()) {
+) -> (Option<UserProfileDto>, JobsSearchQueryDto) {
+    let profile_opt = db::get_profile(pool).await.ok().flatten();
+    let settings = db::get_all_settings(pool).await.unwrap_or_default();
+
+    let mut titles: Vec<String> = query
+        .titles
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if titles.is_empty() {
         if let Some(ref prof) = profile_opt {
-            let mut locs = Vec::new();
-            if let Some(ref loc) = prof.contact.location {
-                if !loc.is_empty() {
-                    locs.push(loc.clone());
+            for t in &prof.target_titles {
+                let trimmed = t.trim();
+                if !trimmed.is_empty() && !titles.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
+                    titles.push(trimmed.to_string());
                 }
             }
-            if !locs.is_empty() {
-                query.locations = Some(locs);
+            if titles.is_empty() {
+                if let Some(first_exp) = prof.experiences.first() {
+                    if let Some(ref exp_title) = first_exp.title {
+                        let trimmed = exp_title.trim();
+                        if !trimmed.is_empty() {
+                            titles.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(pref_titles) = settings.get("pref.desiredTitles") {
+            let parsed: Vec<String> = if pref_titles.trim_start().starts_with('[') {
+                serde_json::from_str(pref_titles).unwrap_or_default()
+            } else {
+                pref_titles
+                    .split(|c| c == ',' || c == ';' || c == '\n')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            };
+            for t in parsed {
+                if !titles.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+                    titles.push(t);
+                }
+            }
+        }
+    }
+    if !titles.is_empty() {
+        query.titles = Some(titles);
+    }
+
+    if query.skills.as_ref().map_or(true, |s| s.is_empty()) {
+        if let Some(ref prof) = profile_opt {
+            let skills: Vec<String> = prof
+                .skills
+                .iter()
+                .map(|s| s.name.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !skills.is_empty() {
+                query.skills = Some(skills);
             }
         }
     }
 
-    let params = serde_json::to_value(&query).unwrap_or(json!({}));
+    let mut locs: Vec<String> = query
+        .locations
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if locs.is_empty() {
+        if let Some(pref_locs) = settings.get("pref.locations") {
+            for part in pref_locs.split(|c| c == ',' || c == ';' || c == '\n') {
+                let trimmed = part.trim();
+                if !trimmed.is_empty() && !locs.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
+                    locs.push(trimmed.to_string());
+                }
+            }
+        }
+        if locs.is_empty() {
+            if let Some(ref prof) = profile_opt {
+                if let Some(ref loc) = prof.contact.location {
+                    let trimmed = loc.trim();
+                    if !trimmed.is_empty() {
+                        locs.push(trimmed.to_string());
+                    }
+                }
+            }
+        }
+        if !locs.is_empty() {
+            query.locations = Some(locs.clone());
+        }
+    }
+
+    if query.remote_only.is_none() {
+        let pref_remote = settings.get("pref.remote").map(|s| s.as_str()).unwrap_or("");
+        let has_physical_loc = locs.iter().any(|l| !l.eq_ignore_ascii_case("remote"));
+        if pref_remote.eq_ignore_ascii_case("remote") && !has_physical_loc {
+            query.remote_only = Some(true);
+        }
+    }
+
+    (profile_opt, query)
+}
+
+pub(crate) fn apply_matches_to_search_jobs(
+    mut jobs: Vec<JobPostingDto>,
+    matches: &[MatchResultDto],
+) -> Vec<JobPostingDto> {
+    let score_map: std::collections::HashMap<&str, f64> = matches
+        .iter()
+        .map(|m| (m.job_id.as_str(), m.score))
+        .collect();
+
+    for job in &mut jobs {
+        if let Some(&score) = score_map.get(job.id.as_str()) {
+            job.match_score = Some(score);
+        }
+    }
+
+    jobs.sort_by(|a, b| {
+        let sa = a.match_score.unwrap_or(-1.0);
+        let sb = b.match_score.unwrap_or(-1.0);
+        sb.partial_cmp(&sa)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+
+    jobs
+}
+
+pub(crate) async fn persist_search_results_and_matches(
+    pool: &db::DbPool,
+    mut jobs: Vec<JobPostingDto>,
+    matches: &[MatchResultDto],
+) -> Result<Vec<JobPostingDto>, String> {
+    let _ = db::mark_stale_jobs(pool, 14).await;
+    db::save_jobs_batch(pool, &mut jobs)
+        .await
+        .map_err(|e| format!("Database error saving search jobs: {}", e))?;
+
+    for m in matches {
+        if let Err(e) = db::save_match(pool, m).await {
+            tracing::warn!(job_id = %m.job_id, error = %e, "Failed to persist match row");
+        }
+    }
+
+    Ok(apply_matches_to_search_jobs(jobs, matches))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn jobs_search(
+    state: State<'_, AppState>,
+    query: JobsSearchQueryDto,
+) -> Result<JobsSearchResponseDto, String> {
+    let _ = db::mark_stale_jobs(&state.pool, 14).await;
+    let (profile_opt, enriched_query) = enrich_search_query(&state.pool, query).await;
+
+    let params = serde_json::to_value(&enriched_query).unwrap_or(json!({}));
     let res = state.engine.request("jobs.search", params).await?;
 
     let (jobs, sources): (Vec<JobPostingDto>, Vec<SourceSearchStatusDto>) =
@@ -334,60 +480,34 @@ pub async fn jobs_search(
             (j, Vec::new())
         };
 
-    // Persist discovered jobs into SQLite
-    let _ = db::save_jobs_batch(&state.pool, &jobs).await;
-
-    // Return current stored jobs
-    let mut stored = db::get_jobs(
-        &state.pool,
-        query.ats_type.as_deref(),
-        query.remote_only.map(|r| if r { "remote" } else { "all" }),
-        query.company.as_deref(),
-        query.limit.unwrap_or(50) as i64,
-    )
-    .await
-    .map_err(|e| format!("Database error querying jobs: {}", e))?;
-
-    // Score and rank against candidate profile so only CV-relevant jobs surface
-    if let Some(profile) = profile_opt {
-        if !stored.is_empty() {
-            if let Ok(rank_res) = state
+    // Score and rank ALL jobs returned by THIS search (never substituting old DB top 30)
+    let matches: Vec<MatchResultDto> = if let Some(profile) = profile_opt {
+        if !jobs.is_empty() {
+            match state
                 .engine
                 .request(
                     "matching.rankAllJobs",
-                    json!({ "profile": profile, "jobs": stored }),
+                    json!({ "profile": profile, "jobs": jobs }),
                 )
                 .await
             {
-                if let Ok(matches) = serde_json::from_value::<Vec<MatchResultDto>>(rank_res) {
-                    for m in &matches {
-                        let _ = db::save_match(&state.pool, m).await;
-                    }
-                    if let Ok(ranked_jobs) = db::get_jobs(
-                        &state.pool,
-                        query.ats_type.as_deref(),
-                        query.remote_only.map(|r| if r { "remote" } else { "all" }),
-                        query.company.as_deref(),
-                        query.limit.unwrap_or(50) as i64,
-                    )
-                    .await
-                    {
-                        stored = ranked_jobs;
-                    }
+                Ok(rank_res) => serde_json::from_value::<Vec<MatchResultDto>>(rank_res).unwrap_or_default(),
+                Err(e) => {
+                    tracing::warn!(error = %e, "matching.rankAllJobs failed; returning unranked search results");
+                    Vec::new()
                 }
             }
+        } else {
+            Vec::new()
         }
+    } else {
+        Vec::new()
+    };
 
-        // Strictly filter to CV-matched jobs (score >= 55); never fall back to unfiltered list
-        let filtered: Vec<JobPostingDto> = stored
-            .into_iter()
-            .filter(|j| j.match_score.unwrap_or(0.0) >= 55.0)
-            .collect();
-        stored = filtered;
-    }
+    let ranked_this_search = persist_search_results_and_matches(&state.pool, jobs, &matches).await?;
 
     Ok(JobsSearchResponseDto {
-        jobs: stored,
+        jobs: ranked_this_search,
         sources,
     })
 }
@@ -778,6 +898,15 @@ pub async fn applications_update_status(
 ) -> Result<(), String> {
     let event = application_fsm::user_event_from_status(&status)?;
     application_fsm::transition_application(&state.pool, &id, event, Some(&app_handle)).await?;
+    if matches!(status.as_str(), "withdrawn" | "cancelled") {
+        let _ = state.engine.request("application.cancel", json!({ "id": id })).await;
+        let handle = app_handle.clone();
+        let pool = state.pool.clone();
+        let engine = state.engine.clone();
+        tauri::async_runtime::spawn(async move {
+            promote_next_ready_to_fill(handle, pool, engine).await;
+        });
+    }
     Ok(())
 }
 
@@ -811,16 +940,39 @@ pub async fn pipeline_start_discovery(
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "No candidate profile found.".to_string())?;
 
-    let keywords: Vec<String> = profile.skills.iter().map(|s| s.name.clone()).take(6).collect();
+    let mut titles: Vec<String> = profile
+        .target_titles
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if titles.is_empty() {
+        if let Some(first_exp) = profile.experiences.first() {
+            if let Some(ref exp_title) = first_exp.title {
+                let trimmed = exp_title.trim();
+                if !trimmed.is_empty() {
+                    titles.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+    let skills: Vec<String> = profile
+        .skills
+        .iter()
+        .map(|s| s.name.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     let search_res = jobs_search(
         state.clone(),
         JobsSearchQueryDto {
-            keywords: if keywords.is_empty() { None } else { Some(keywords) },
+            keywords: None,
+            titles: if titles.is_empty() { None } else { Some(titles) },
+            skills: if skills.is_empty() { None } else { Some(skills) },
             locations: None,
             remote_only: None,
             company: None,
             ats_type: None,
-            limit: Some(30),
+            limit: Some(200),
         },
     )
     .await?;
@@ -1001,28 +1153,81 @@ pub async fn applications_prepare(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn applications_close_all(
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<i64, String> {
+    let res = state
+        .engine
+        .request("application.closeAll", json!({}))
+        .await?;
+    let closed_count = res
+        .get("closedCount")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+    let _ = app_handle.emit("app:application-updated", json!({ "closedAll": true }));
+    Ok(closed_count)
+}
+
+pub(crate) fn promote_next_ready_to_fill<'a>(
+    app_handle: tauri::AppHandle,
+    pool: db::DbPool,
+    engine: std::sync::Arc<crate::engine::EngineClient>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    Box::pin(async move {
+        if let Ok(Some(next_id)) = db::claim_next_ready_to_fill_application(&pool).await {
+            if let Ok(Some(row)) = db::get_application_by_id(&pool, &next_id).await {
+                let _ = app_handle.emit("app:application-updated", &row);
+            }
+            if let Err(e) = execute_review_internal(app_handle.clone(), pool.clone(), engine, next_id.clone()).await {
+                tracing::warn!(app_id = %next_id, error = %e, "Failed to auto-promote next ready_to_fill application");
+            }
+        }
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn applications_fill(
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
     app_ids: Vec<String>,
 ) -> Result<Vec<ApplicationRecordDto>, String> {
-    let mut results = Vec::new();
-    let total = app_ids.len().max(1);
-    for (idx, app_id) in app_ids.iter().enumerate() {
-        if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-            let _ = state.engine.request("application.cancel", json!({ "id": app_id })).await;
-            break;
+    if app_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+        return Ok(Vec::new());
+    }
+
+    // B2: One review window at a time. Fill ONLY the first application visibly; queue the rest as 'ready_to_fill'.
+    let first_id = app_ids[0].clone();
+    let rest_ids: Vec<String> = app_ids[1..].to_vec();
+    if !rest_ids.is_empty() {
+        let _ = db::mark_applications_ready_to_fill(&state.pool, &rest_ids).await;
+        for q_id in &rest_ids {
+            if let Ok(Some(q_app)) = db::get_application_by_id(&state.pool, q_id).await {
+                let _ = app_handle.emit("app:application-updated", &q_app);
+            }
         }
-        let pct = ((idx + 1) * 100) / total;
-        let _ = app_handle.emit(
-            "task:progress",
-            json!({ "taskId": app_id, "appId": app_id, "stage": "fill", "pct": pct, "message": "Filling form in Review Mode..." }),
-        );
-        let updated = applications_execute_review(app_handle.clone(), state.clone(), app_id.clone()).await?;
-        results.push(updated);
-        if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-            let _ = state.engine.request("application.cancel", json!({ "id": app_id })).await;
-            break;
+    }
+
+    let _ = app_handle.emit(
+        "task:progress",
+        json!({ "taskId": first_id, "appId": first_id, "stage": "fill", "pct": 100, "message": "Opening review window..." }),
+    );
+    let first_res = execute_review_internal(
+        app_handle.clone(),
+        state.pool.clone(),
+        state.engine.clone(),
+        first_id,
+    )
+    .await?;
+
+    let mut results = vec![first_res];
+    for q_id in &rest_ids {
+        if let Ok(Some(q_app)) = db::get_application_by_id(&state.pool, q_id).await {
+            results.push(q_app);
         }
     }
     Ok(results)
@@ -1035,17 +1240,29 @@ pub async fn applications_execute_review(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<ApplicationRecordDto, String> {
-    let app = db::get_application_by_id(&state.pool, &id)
+    execute_review_internal(app_handle, state.pool.clone(), state.engine.clone(), id).await
+}
+
+pub(crate) async fn execute_review_internal(
+    app_handle: tauri::AppHandle,
+    pool: db::DbPool,
+    engine: std::sync::Arc<crate::engine::EngineClient>,
+    id: String,
+) -> Result<ApplicationRecordDto, String> {
+    // B5: Clear previous stop reason/message on retry
+    let _ = db::update_application_review_outcome(&pool, &id, "filling", None, None, "[]").await;
+
+    let app = db::get_application_by_id(&pool, &id)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| format!("Application '{}' not found", id))?;
 
-    let profile = db::get_profile(&state.pool)
+    let profile = db::get_profile(&pool)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Profile not found".to_string())?;
 
-    let job = db::get_job_by_id(&state.pool, &app.job_id)
+    let job = db::get_job_by_id(&pool, &app.job_id)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Job not found".to_string())?;
@@ -1053,7 +1270,7 @@ pub async fn applications_execute_review(
     // Create a task record in SQLite
     let task_id = format!("task_review_{}", uuid::Uuid::new_v4().simple());
     let _ = db::create_task(
-        &state.pool,
+        &pool,
         &task_id,
         "application_review",
         &serde_json::to_string(&app).unwrap_or_default(),
@@ -1100,16 +1317,16 @@ pub async fn applications_execute_review(
         params["windowBounds"] = bounds;
     }
 
-    let res = match state.engine.request("application.execute", params).await {
+    let res = match engine.request("application.execute", params).await {
         Ok(v) => v,
         Err(e) => {
-            let _ = db::update_task_status(&state.pool, &task_id, "failed", None, Some(&e)).await;
+            let _ = db::update_task_status(&pool, &task_id, "failed", None, Some(&e)).await;
             return Err(e);
         }
     };
 
     let _ = db::update_task_status(
-        &state.pool,
+        &pool,
         &task_id,
         "done",
         Some(&serde_json::to_string(&res).unwrap_or_default()),
@@ -1138,7 +1355,7 @@ pub async fn applications_execute_review(
     }
     let checklist_json = serde_json::to_string(&checklist_val).unwrap_or_else(|_| "[]".to_string());
 
-    let mapped_status = map_execute_status(&res);
+    let mapped_status = map_execute_status_with_queue(&res);
     let stop_reason = res
         .get("stopReason")
         .and_then(|v| v.as_str())
@@ -1150,7 +1367,7 @@ pub async fn applications_execute_review(
 
     let step_id = format!("step_{}", uuid::Uuid::new_v4().simple());
     db::record_application_step(
-        &state.pool,
+        &pool,
         &step_id,
         &app.id,
         "review_ready",
@@ -1162,7 +1379,7 @@ pub async fn applications_execute_review(
     .map_err(|e| format!("DB error recording step: {}", e))?;
 
     db::update_application_review_outcome(
-        &state.pool,
+        &pool,
         &app.id,
         mapped_status,
         stop_reason,
@@ -1172,21 +1389,27 @@ pub async fn applications_execute_review(
     .await
     .map_err(|e| format!("DB error updating application review outcome: {}", e))?;
 
-    let updated = db::get_application_by_id(&state.pool, &app.id)
+    let updated = db::get_application_by_id(&pool, &app.id)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Failed to reload updated application".to_string())?;
+    let _ = app_handle.emit("app:application-updated", &updated);
 
     Ok(updated)
 }
 
-pub(crate) fn map_execute_status(res: &serde_json::Value) -> &'static str {
+pub(crate) fn map_execute_status_with_queue(res: &serde_json::Value) -> &'static str {
     match res.get("status").and_then(|v| v.as_str()) {
         Some("needs_review") => "needs_review",
         Some("needs_user") => "needs_user",
+        Some("ready_to_fill") => "ready_to_fill",
         Some("submitted") => "submitted_unverified",
         _ => "failed",
     }
+}
+
+pub(crate) fn map_execute_status(res: &serde_json::Value) -> &'static str {
+    map_execute_status_with_queue(res)
 }
 
 pub(crate) fn map_submit_outcome(res: &serde_json::Value) -> Result<(&'static str, Option<String>), String> {
@@ -1353,11 +1576,21 @@ pub async fn applications_submit_reviewed(
     app.status = new_status.to_string();
     app.submitted_at = Some(chrono_lite_iso());
     app.screenshot_confirmation = screenshot;
+    app.stop_reason = None;
+    app.stop_message = None;
     app.updated_at = chrono_lite_iso();
 
     db::create_or_update_application(&state.pool, &app)
         .await
         .map_err(|e| format!("Database error updating application: {}", e))?;
+
+    let _ = app_handle.emit("app:application-updated", &app);
+    let handle = app_handle.clone();
+    let pool = state.pool.clone();
+    let engine = state.engine.clone();
+    tauri::async_runtime::spawn(async move {
+        promote_next_ready_to_fill(handle, pool, engine).await;
+    });
 
     Ok(app)
 }
@@ -1611,5 +1844,250 @@ mod tests {
 
         let missing_obj = json!({ "success": false });
         assert_eq!(extract_export_pdf_path(&missing_obj), None);
+    }
+
+    #[tokio::test]
+    async fn test_search_returns_only_current_search_results_and_marks_stale() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let prof = UserProfileDto {
+            id: "p1".to_string(),
+            version: 1,
+            contact: ContactInfoDto {
+                full_name: Some("Test User".to_string()),
+                email: Some("test@example.com".to_string()),
+                phone: None,
+                location: Some("Kabul".to_string()),
+                linkedin_url: None,
+                github_url: None,
+                portfolio_url: None,
+                provenance: None,
+            },
+            summary: Some("Accountant".to_string()),
+            experiences: vec![],
+            education: vec![],
+            skills: vec![],
+            target_titles: vec!["Accountant".to_string()],
+            field_provenance: std::collections::HashMap::new(),
+            issues: vec![],
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        db::save_profile(&pool, &prof).await.unwrap();
+
+        let make_job = |id: &str, title: &str, url: &str| JobPostingDto {
+            id: id.to_string(),
+            source_id: "greenhouse".to_string(),
+            source_name: "Acme".to_string(),
+            canonical_url: url.to_string(),
+            apply_url: url.to_string(),
+            title: title.to_string(),
+            company: "Acme".to_string(),
+            location: Some("Remote".to_string()),
+            remote_type: "remote".to_string(),
+            employment_type: None,
+            salary: None,
+            description_markdown: format!("Full description for {}", title),
+            requirements: vec![],
+            posted_at: None,
+            expires_at: None,
+            ats_type: "greenhouse".to_string(),
+            content_hash: format!("hash_{}", id),
+            sim_hash: None,
+            match_score: None,
+        };
+        let make_match = |job_id: &str, score: f64| MatchResultDto {
+            job_id: job_id.to_string(),
+            profile_id: "p1".to_string(),
+            score,
+            breakdown: MatchBreakdownDto {
+                hard_filter: 100.0,
+                semantic: score,
+                skill_coverage: score,
+                rerank: score,
+            },
+            top_reasons: vec!["Match".to_string()],
+            matched_skills: vec![],
+            missing_skills: vec![],
+            why_not_higher: None,
+            user_feedback: None,
+        };
+
+        // Search 1 returns set X
+        let set_x = vec![
+            make_job("x1", "Data Scientist", "https://example.com/x1"),
+            make_job("x2", "ML Engineer", "https://example.com/x2"),
+        ];
+        let matches_x = vec![make_match("x1", 95.0), make_match("x2", 91.0)];
+        let res_1 = persist_search_results_and_matches(&pool, set_x, &matches_x).await.unwrap();
+        assert_eq!(res_1.len(), 2);
+        assert_eq!(res_1[0].id, "x1");
+
+        // Search 2 returns set Y with lower scores than X; result must contain ONLY Y
+        let set_y = vec![
+            make_job("y2", "Junior Accountant", "https://example.com/y2"),
+            make_job("y1", "Senior Accountant", "https://example.com/y1"),
+        ];
+        let matches_y = vec![make_match("y2", 68.0), make_match("y1", 79.0)];
+        let res_2 = persist_search_results_and_matches(&pool, set_y, &matches_y).await.unwrap();
+        let ids_2: Vec<String> = res_2.iter().map(|j| j.id.clone()).collect();
+        assert_eq!(ids_2, vec!["y1".to_string(), "y2".to_string()]);
+        assert_eq!(res_2[0].match_score, Some(79.0));
+
+        // Jobs not seen for 14 days become stale and are excluded
+        sqlx::query("UPDATE jobs SET last_seen = datetime('now', '-20 days') WHERE id = 'x1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let marked = db::mark_stale_jobs(&pool, 14).await.unwrap();
+        assert!(marked >= 1);
+        let active_jobs = db::get_jobs(&pool, None, None, None, 50).await.unwrap();
+        assert!(!active_jobs.iter().any(|j| j.id == "x1"));
+
+        // Updating/uploading profile clears old matches so rescore is forced
+        let mut updated_prof = prof.clone();
+        updated_prof.version = 2;
+        updated_prof.target_titles = vec!["Registered Nurse".to_string()];
+        db::save_profile(&pool, &updated_prof).await.unwrap();
+        assert!(db::get_match(&pool, "y1", "p1").await.unwrap().is_none());
+        let loaded = db::get_profile(&pool).await.unwrap().unwrap();
+        assert_eq!(loaded.target_titles, vec!["Registered Nurse".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn test_enrich_search_query_uses_titles_skills_and_preferences() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let prof = UserProfileDto {
+            id: "p_acc".to_string(),
+            version: 1,
+            contact: ContactInfoDto {
+                full_name: Some("Ahmad".to_string()),
+                email: Some("ahmad@example.com".to_string()),
+                phone: None,
+                location: Some("Kabul".to_string()),
+                linkedin_url: None,
+                github_url: None,
+                portfolio_url: None,
+                provenance: None,
+            },
+            summary: None,
+            experiences: vec![],
+            education: vec![],
+            skills: vec![SkillItemDto {
+                id: "s1".to_string(),
+                name: "IFRS".to_string(),
+                esco_id: None,
+                category: Some("finance".to_string()),
+                years_of_experience: None,
+                level: None,
+                confidence: Some(1.0),
+                provenance: None,
+            }],
+            target_titles: vec!["Senior Accountant".to_string()],
+            field_provenance: std::collections::HashMap::new(),
+            issues: vec![],
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        db::save_profile(&pool, &prof).await.unwrap();
+        db::set_setting(&pool, "pref.locations", "Kabul, Afghanistan").await.unwrap();
+        db::set_setting(&pool, "pref.remote", "on-site").await.unwrap();
+
+        let (_, enriched) = enrich_search_query(
+            &pool,
+            JobsSearchQueryDto {
+                keywords: None,
+                titles: None,
+                skills: None,
+                locations: None,
+                remote_only: None,
+                company: None,
+                ats_type: None,
+                limit: Some(50),
+            },
+        )
+        .await;
+
+        assert_eq!(enriched.titles, Some(vec!["Senior Accountant".to_string()]));
+        assert_eq!(enriched.skills, Some(vec!["IFRS".to_string()]));
+        assert_eq!(
+            enriched.locations,
+            Some(vec!["Kabul".to_string(), "Afghanistan".to_string()])
+        );
+        assert_ne!(enriched.remote_only, Some(true));
+    }
+
+    #[tokio::test]
+    async fn test_fill_queue_marks_rest_ready_to_fill_and_promotes_sequentially() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO profiles (id, version, full_name, email, phone, location, summary, created_at, updated_at) VALUES ('p1', 1, 'User', 'u@example.com', '', '', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        for (i, id) in ["a1", "a2", "a3"].iter().enumerate() {
+            let job_id = format!("j{}", i + 1);
+            sqlx::query(
+                "INSERT INTO jobs (id, source_id, canonical_url, apply_url, title, company, remote_type, employment_type, description_markdown, requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status) VALUES (?, 'src', ?, ?, 'Role', 'Org', 'remote', 'full-time', 'desc', '[]', 'generic', ?, 's', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'active')"
+            )
+            .bind(&job_id)
+            .bind(format!("https://example.com/{}", job_id))
+            .bind(format!("https://example.com/{}", job_id))
+            .bind(format!("hash_{}", job_id))
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            sqlx::query(
+                "INSERT INTO applications (id, job_id, profile_id, status, mode, stop_reason, stop_message, created_at, updated_at) VALUES (?, ?, 'p1', 'saved', 'review', 'unrecognized_page', 'old stale error', ?, ?)"
+            )
+            .bind(id)
+            .bind(&job_id)
+            .bind(format!("2026-01-0{}T00:00:00Z", i + 1))
+            .bind(format!("2026-01-0{}T00:00:00Z", i + 1))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        // Queue rest [a2, a3] while a1 fills; old stop_message clears cleanly
+        let count = db::mark_applications_ready_to_fill(&pool, &["a2".to_string(), "a3".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
+        let a2 = db::get_application_by_id(&pool, "a2").await.unwrap().unwrap();
+        assert_eq!(a2.status, "ready_to_fill");
+        assert_eq!(a2.stop_message, None);
+
+        // First claim opens a2 (oldest queued), then second claim opens a3
+        let next_1 = db::claim_next_ready_to_fill_application(&pool).await.unwrap();
+        assert_eq!(next_1.as_deref(), Some("a2"));
+        assert_eq!(db::get_application_by_id(&pool, "a2").await.unwrap().unwrap().status, "filling");
+
+        let next_2 = db::claim_next_ready_to_fill_application(&pool).await.unwrap();
+        assert_eq!(next_2.as_deref(), Some("a3"));
+        assert!(db::claim_next_ready_to_fill_application(&pool).await.unwrap().is_none());
+
+        // Withdrawing clears any old stopMessage on a1
+        db::update_application_status(&pool, "a1", "withdrawn").await.unwrap();
+        let a1 = db::get_application_by_id(&pool, "a1").await.unwrap().unwrap();
+        assert_eq!(a1.status, "withdrawn");
+        assert_eq!(a1.stop_message, None);
     }
 }

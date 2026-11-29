@@ -216,6 +216,10 @@ pub struct JobPostingDto {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct JobsSearchQueryDto {
     pub keywords: Option<Vec<String>>,
+    #[serde(default)]
+    pub titles: Option<Vec<String>>,
+    #[serde(default)]
+    pub skills: Option<Vec<String>>,
     pub locations: Option<Vec<String>>,
     #[serde(rename = "remoteOnly")]
     pub remote_only: Option<bool>,

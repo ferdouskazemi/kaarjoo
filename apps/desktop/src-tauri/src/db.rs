@@ -43,7 +43,7 @@ pub async fn init_db(app_data_dir: &Path) -> Result<DbPool, Box<dyn std::error::
 // -----------------------------------------------------------------------------
 
 pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::Error> {
-    let row_opt = sqlx::query("SELECT id, version, full_name, email, phone, location, summary, field_provenance_json, issues_json, created_at, updated_at FROM profiles ORDER BY updated_at DESC LIMIT 1")
+    let row_opt = sqlx::query("SELECT id, version, full_name, email, phone, location, summary, field_provenance_json, issues_json, target_titles_json, created_at, updated_at FROM profiles ORDER BY updated_at DESC LIMIT 1")
         .fetch_optional(pool)
         .await?;
 
@@ -120,6 +120,8 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
         serde_json::from_str(&field_prov_json).unwrap_or_default();
     let issues_json: String = row.try_get("issues_json").unwrap_or_else(|_| "[]".to_string());
     let issues: Vec<ProfileIssueDto> = serde_json::from_str(&issues_json).unwrap_or_default();
+    let target_titles_json: String = row.try_get("target_titles_json").unwrap_or_else(|_| "[]".to_string());
+    let target_titles: Vec<String> = serde_json::from_str(&target_titles_json).unwrap_or_default();
 
     Ok(Some(UserProfileDto {
         id: profile_id,
@@ -138,7 +140,7 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
         experiences,
         education: Vec::new(),
         skills,
-        target_titles: Vec::new(),
+        target_titles,
         field_provenance,
         issues,
         created_at,
@@ -150,11 +152,12 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
     let mut tx = pool.begin().await?;
     let field_prov_json = serde_json::to_string(&p.field_provenance).unwrap_or_else(|_| "{}".to_string());
     let issues_json = serde_json::to_string(&p.issues).unwrap_or_else(|_| "[]".to_string());
+    let target_titles_json = serde_json::to_string(&p.target_titles).unwrap_or_else(|_| "[]".to_string());
 
     sqlx::query(
         r#"
-        INSERT INTO profiles (id, version, full_name, email, phone, location, summary, field_provenance_json, issues_json, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO profiles (id, version, full_name, email, phone, location, summary, field_provenance_json, issues_json, target_titles_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             version = excluded.version,
             full_name = excluded.full_name,
@@ -164,6 +167,7 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
             summary = excluded.summary,
             field_provenance_json = excluded.field_provenance_json,
             issues_json = excluded.issues_json,
+            target_titles_json = excluded.target_titles_json,
             updated_at = excluded.updated_at
         "#
     )
@@ -176,10 +180,17 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
     .bind(&p.summary)
     .bind(&field_prov_json)
     .bind(&issues_json)
+    .bind(&target_titles_json)
     .bind(&p.created_at)
     .bind(&p.updated_at)
     .execute(&mut *tx)
     .await?;
+
+    // Invalidate previous match scores for this profile so new resumes/edits trigger rescoring
+    sqlx::query("DELETE FROM matches WHERE profile_id = ?")
+        .bind(&p.id)
+        .execute(&mut *tx)
+        .await?;
 
     // Clear existing experiences and skills for this profile to re-insert
     sqlx::query("DELETE FROM experiences WHERE profile_id = ?")
@@ -303,11 +314,22 @@ pub async fn save_source_file(
 // Jobs
 // -----------------------------------------------------------------------------
 
-pub async fn save_jobs_batch(pool: &DbPool, jobs: &[JobPostingDto]) -> Result<usize, sqlx::Error> {
+pub async fn mark_stale_jobs(pool: &DbPool, max_age_days: i64) -> Result<u64, sqlx::Error> {
+    let modifier = format!("-{} days", max_age_days.max(1));
+    let res = sqlx::query(
+        "UPDATE jobs SET status = 'stale' WHERE status = 'active' AND last_seen < datetime('now', ?)",
+    )
+    .bind(modifier)
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
+
+pub async fn save_jobs_batch(pool: &DbPool, jobs: &mut [JobPostingDto]) -> Result<usize, sqlx::Error> {
     let mut count = 0;
     let mut tx = pool.begin().await?;
 
-    for job in jobs {
+    for job in jobs.iter_mut() {
         let req_json = serde_json::to_string(&job.requirements).unwrap_or_else(|_| "[]".to_string());
         let salary_json = job
             .salary
@@ -324,6 +346,7 @@ pub async fn save_jobs_batch(pool: &DbPool, jobs: &[JobPostingDto]) -> Result<us
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
             ON CONFLICT(canonical_url) DO UPDATE SET
                 last_seen = datetime('now'),
+                status = 'active',
                 apply_url = excluded.apply_url,
                 title = excluded.title,
                 location = excluded.location,
@@ -351,6 +374,16 @@ pub async fn save_jobs_batch(pool: &DbPool, jobs: &[JobPostingDto]) -> Result<us
 
         if res.rows_affected() > 0 {
             count += 1;
+        }
+
+        // Resolve canonical row id if an existing row shared canonical_url with a different id
+        if let Ok(Some(row)) = sqlx::query("SELECT id FROM jobs WHERE canonical_url = ? LIMIT 1")
+            .bind(&job.canonical_url)
+            .fetch_optional(&mut *tx)
+            .await
+        {
+            let db_id: String = row.get("id");
+            job.id = db_id;
         }
     }
 
@@ -404,6 +437,7 @@ pub async fn get_jobs(
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
         WHERE j.status = 'active'
+          AND j.last_seen >= datetime('now', '-14 days')
         "#
     );
 
@@ -944,14 +978,65 @@ pub async fn set_submit_attempt_id(pool: &DbPool, id: &str, attempt_id: &str) ->
 }
 
 pub async fn update_application_status(pool: &DbPool, id: &str, status: &str) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE applications SET status = ?, updated_at = datetime('now') WHERE id = ?"
-    )
-    .bind(status)
-    .bind(id)
-    .execute(pool)
-    .await?;
+    if matches!(
+        status,
+        "withdrawn" | "cancelled" | "ready_to_fill" | "filling" | "needs_review" | "submitted_verified" | "submitted_unverified" | "applied"
+    ) {
+        sqlx::query(
+            "UPDATE applications SET status = ?, stop_reason = NULL, stop_message = NULL, updated_at = datetime('now') WHERE id = ?"
+        )
+        .bind(status)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE applications SET status = ?, updated_at = datetime('now') WHERE id = ?"
+        )
+        .bind(status)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    }
     Ok(())
+}
+
+pub async fn mark_applications_ready_to_fill(pool: &DbPool, ids: &[String]) -> Result<usize, sqlx::Error> {
+    let mut updated = 0usize;
+    for id in ids {
+        let res = sqlx::query(
+            "UPDATE applications SET status = 'ready_to_fill', stop_reason = NULL, stop_message = NULL, updated_at = datetime('now') WHERE id = ?",
+        )
+        .bind(id)
+        .execute(pool)
+        .await?;
+        updated += res.rows_affected() as usize;
+    }
+    Ok(updated)
+}
+
+pub async fn claim_next_ready_to_fill_application(pool: &DbPool) -> Result<Option<String>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let row_opt = sqlx::query(
+        "SELECT id FROM applications WHERE status = 'ready_to_fill' ORDER BY updated_at ASC, created_at ASC LIMIT 1",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let Some(row) = row_opt else {
+        return Ok(None);
+    };
+
+    let next_id: String = row.get("id");
+    sqlx::query(
+        "UPDATE applications SET status = 'filling', stop_reason = NULL, stop_message = NULL, updated_at = datetime('now') WHERE id = ?",
+    )
+    .bind(&next_id)
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(Some(next_id))
 }
 
 pub async fn update_application_notes(pool: &DbPool, id: &str, notes: &str) -> Result<(), sqlx::Error> {
