@@ -50,4 +50,29 @@ describe('Skills Extractor with Taxonomy', () => {
     expect(names).toContain('PostgreSQL');
     expect(names).toContain('Redis');
   });
+
+  it('extracts Angular, Vue, finance, nurse, and uncatalogued explicit SKILLS tokens', () => {
+    const accountantSkills = extractSkills('', [
+      'Technical Skills: IFRS, Microsoft Excel, QuickBooks, Budgeting, CustomLedgerX, Angular, Vue',
+    ]).map((s) => s.name);
+
+    expect(accountantSkills).toContain('IFRS');
+    expect(accountantSkills).toContain('Microsoft Excel');
+    expect(accountantSkills).toContain('QuickBooks');
+    expect(accountantSkills).toContain('Budgeting');
+    expect(accountantSkills).toContain('CustomLedgerX');
+    expect(accountantSkills).toContain('Angular');
+    expect(accountantSkills).toContain('Vue.js');
+
+    const nurseSkills = extractSkills('', [
+      'Patient Care, Emergency Triage, ICU, EMR, Vital Signs, Wound Care, ACLS',
+    ]).map((s) => s.name);
+
+    expect(nurseSkills).toContain('Patient Care');
+    expect(nurseSkills).toContain('Triage');
+    expect(nurseSkills).toContain('ICU / Critical Care');
+    expect(nurseSkills).toContain('EMR / EHR');
+    expect(nurseSkills).toContain('Vital Signs Monitoring');
+    expect(nurseSkills).toContain('Wound Care');
+  });
 });

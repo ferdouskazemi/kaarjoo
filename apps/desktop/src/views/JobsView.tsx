@@ -21,8 +21,8 @@ import { TailoredDocumentsModal } from '../components/documents/TailoredDocument
 import { useApplicationStore } from '../stores/applicationStore.js';
 import { useAppStore } from '../stores/appStore.js';
 import { useProfileStore } from '../stores/profileStore.js';
-import { useProfile, useJobs, useCreateApplication } from '../queries/index.js';
-import { commands } from '../bindings.js';
+import { useProfile, useJobs, useCreateApplication, useSettings } from '../queries/index.js';
+import { commands, type SourceSearchStatusDto } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
 import { focusSwipeVariants } from '../styles/motion.js';
 import { Tabs } from '../components/ui/Tabs.js';
@@ -40,8 +40,10 @@ export const JobsView: React.FC = () => {
 
   const { data: dbProfile, isLoading: isProfileLoading } = useProfile();
   const profile = dbProfile ?? (demoMode ? demoProfile : null);
-  const { data: dbJobs = [], isError: isJobsError, refetch: refetchJobs } = useJobs();
+  const { data: settingsMap } = useSettings();
+  const { data: dbJobs = [], sources: querySources, isError: isJobsError, refetch: refetchJobs } = useJobs();
   const createApplication = useCreateApplication();
+  const [syncSources, setSyncSources] = useState<SourceSearchStatusDto[]>([]);
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [selectedJob, setSelectedJob] = useState<DisplayJob | null>(null);
@@ -150,23 +152,29 @@ export const JobsView: React.FC = () => {
     setIsSyncing(true);
     setSyncError(null);
     try {
-      const keywords = profile?.skills?.map((s) => s.name).slice(0, 5) || null;
+      const titles = profile?.targetTitles && profile.targetTitles.length > 0 ? profile.targetTitles : null;
+      const skills = profile?.skills?.map((s) => s.name) || null;
       const res = await commands.jobsSearch({
-        keywords,
+        keywords: null,
+        titles,
+        skills,
         locations: null,
         remoteOnly: null,
         company: null,
         atsType: null,
-        limit: 50,
+        limit: 200,
       });
       if (res.status === 'error') {
         setSyncError(res.error);
-      } else if (
-        res.data.sources.length > 0 &&
-        res.data.sources.every((s) => s.status === 'failed') &&
-        res.data.jobs.length === 0
-      ) {
-        setSyncError(t('jobs.networkErrorDesc'));
+      } else {
+        setSyncSources(res.data.sources);
+        if (
+          res.data.sources.length > 0 &&
+          res.data.sources.every((s) => s.status === 'failed') &&
+          res.data.jobs.length === 0
+        ) {
+          setSyncError(t('jobs.networkErrorDesc'));
+        }
       }
       await refetchJobs();
     } catch (err) {
@@ -652,18 +660,37 @@ export const JobsView: React.FC = () => {
           </Button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 p-16 text-center flex flex-col items-center justify-center gap-3">
+        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/30 p-12 text-center flex flex-col items-center justify-center gap-3">
           <Briefcase className="w-12 h-12 text-slate-600 mb-1" />
           <h3 className="text-base font-semibold text-slate-200">
             {displayJobs.length === 0
-              ? t('jobs.noMatchingJobs')
+              ? `No jobs matched '${profile?.targetTitles?.[0] || profile?.experiences?.[0]?.title || 'your target role'}' in ${settingsMap?.['pref.locations'] || profile?.contact?.location || 'your preferred location'}. Try remote, or add titles.`
               : t('jobs.noJobsFound')}
           </h3>
-          <p className="text-xs text-slate-400 max-w-sm">
+          <p className="text-xs text-slate-400 max-w-md">
             {displayJobs.length === 0
               ? t('jobs.noJobsYetDesc')
               : t('jobs.noJobsFoundDesc')}
           </p>
+          {(() => {
+            const activeSources = syncSources.length > 0 ? syncSources : querySources;
+            const failedSources = activeSources.filter((s) => s.status === 'failed');
+            if (failedSources.length === 0) return null;
+            return (
+              <div className="mt-2 w-full max-w-lg text-start rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
+                <div className="font-semibold mb-1">
+                  Some job sources failed ({failedSources.length}):
+                </div>
+                <ul className="space-y-0.5 max-h-28 overflow-y-auto text-[11px] text-amber-200/80">
+                  {failedSources.slice(0, 8).map((s) => (
+                    <li key={s.id}>
+                      <span className="font-mono">{s.id}</span>: {s.error || 'Request failed'}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
           <Button
             variant="secondary"
             size="sm"

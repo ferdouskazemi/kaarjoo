@@ -1,0 +1,36 @@
+{
+  "id": "golden_resume_34_en_nurse",
+  "contact": {
+    "fullName": "Mariam Sadat",
+    "email": "mariam.sadat@example.org",
+    "phone": "+93 70 444 0188",
+    "location": "Kabul, Afghanistan"
+  },
+  "targetTitles": ["Emergency Triage Nurse"],
+  "experiences": [
+    {
+      "id": "exp_34_1",
+      "title": "Emergency Triage Nurse",
+      "company": "Emergency NGO Hospital",
+      "startDate": "2021",
+      "isCurrent": true
+    }
+  ],
+  "education": [
+    {
+      "id": "edu_34_1",
+      "institution": "Kabul Medical University",
+      "degree": "bachelor",
+      "startDate": "2016",
+      "endDate": "2020"
+    }
+  ],
+  "skills": [
+    { "name": "Patient Care" },
+    { "name": "Triage" },
+    { "name": "ICU / Critical Care" },
+    { "name": "EMR / EHR" },
+    { "name": "Vital Signs Monitoring" },
+    { "name": "Wound Care" }
+  ]
+}

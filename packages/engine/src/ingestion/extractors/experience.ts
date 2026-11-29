@@ -3,12 +3,21 @@ import { ExperienceItem } from '@kaarjoo/shared';
 import { normalizeDigits } from '../normalizer.js';
 
 const JALALI_RANGE_REGEX =
-  /(13[7-9]\d|14[0-1]\d)\s*(?:تا|-|به\s*مدت|to)\s*(13[7-9]\d|14[0-1]\d|تاکنون|اکنون|حال|present|current)/i;
+  /(13[7-9]\d|14[0-1]\d)\s*(?:تا|-|–|—|به\s*مدت|to)\s*(13[7-9]\d|14[0-1]\d|تاکنون|اکنون|حال|present|current)/i;
 const GREGORIAN_RANGE_REGEX =
   /(19[7-9]\d|20[0-3]\d)(?:[-/.](?:0?[1-9]|1[0-2]))?\s*(?:to|-|until|through|–|—)\s*(19[7-9]\d|20[0-3]\d|present|current|now)(?:[-/.](?:0?[1-9]|1[0-2]))?/i;
 
 const ROLE_HINT_REGEX =
-  /\b(developer|engineer|designer|architect|manager|lead|director|analyst|consultant|specialist|intern|coordinator|administrator|programmer|scientist|frontend|front-end|backend|back-end|full-stack|fullstack|devops|qa|tester|مطور|مهندس|توسعه‌دهنده|طراح|مدیر)\b/i;
+  /(?:^|[^a-zA-Z0-9_\u0600-\u06FF])(developer|engineer|designer|architect|manager|lead|director|analyst|consultant|specialist|intern|coordinator|administrator|programmer|scientist|frontend|front-end|backend|back-end|full[- ]?stack|devops|sre|qa|tester|accountant|auditor|bookkeeper|controller|treasurer|cpa|cashier|nurse|nursing|midwife|physician|doctor|pharmacist|clinician|officer|assistant|associate|representative|executive|supervisor|inspector|trainer|teacher|lecturer|professor|educator|counselor|researcher|fellow|advisor|adviser|technician|operator|کارشناس|مدیر|حسابدار|مالی|پرستار|پزشک|داکتر|مهندس|توسعه‌دهنده|برنامه‌نویس|طراح|تحلیلگر|پژوهشگر|محقق|مشاور|مسئول|دستیار|هماهنگ‌کننده|آموزگار|معلم|استاد|افسر)(?:$|[^a-zA-Z0-9_\u0600-\u06FF])/i;
+
+export function isDateLikeCandidate(text: string): boolean {
+  const trimmed = normalizeDigits(text).trim();
+  if (!trimmed) return true;
+  if (JALALI_RANGE_REGEX.test(trimmed) || GREGORIAN_RANGE_REGEX.test(trimmed)) return true;
+  if (/^[\d\s\-–—/.:تاکنون]+$/i.test(trimmed)) return true;
+  if (/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}/i.test(trimmed)) return true;
+  return false;
+}
 
 function parseDateSpan(line: string, normalizedLine: string) {
   const jalaliMatch = normalizedLine.match(JALALI_RANGE_REGEX);
@@ -56,16 +65,22 @@ function parseDateSpan(line: string, normalizedLine: string) {
 }
 
 function stripDates(line: string): string {
-  return line
+  // Strip against normalized digits so Persian/Arabic numerals in dates (e.g. "۱۴۰۰ تا اکنون") are removed cleanly
+  const normalized = normalizeDigits(line);
+  const stripped = normalized
     .replace(/\([^)]*(?:19|20|13|14)\d{2}[^)]*\)/g, '')
     .replace(JALALI_RANGE_REGEX, '')
     .replace(GREGORIAN_RANGE_REGEX, '')
     .replace(/^[-–—|•·,\s]+|[-–—|•·,\s]+$/g, '')
     .trim();
+  if (!stripped || isDateLikeCandidate(stripped)) return '';
+  // If no digits remain and original line had non-date text (like Persian text unchanged), preserve original punctuation/words minus date tail
+  return line === normalized
+    ? stripped
+    : stripped;
 }
 
 function splitInlineTitleAndCompany(text: string): { title?: string; company?: string; location?: string } {
-  // Handle Persian labeled layouts: "شرکت: X | سمت: Y" or "سمت: Y - شرکت: X"
   const faCompanyMatch = text.match(/شرکت\s*[:：]\s*([^|—–\n]+)/);
   const faTitleMatch = text.match(/سمت\s*[:：]\s*([^|—–\n]+)/);
   if (faCompanyMatch || faTitleMatch) {
@@ -75,7 +90,6 @@ function splitInlineTitleAndCompany(text: string): { title?: string; company?: s
     };
   }
 
-  // Handle "Title at Company" or "Title | Company" or "Company - Title"
   const atMatch = text.match(/^(.+?)\s+(?:at|@)\s+(.+)$/i);
   if (atMatch) {
     return { title: atMatch[1].trim(), company: atMatch[2].trim() };
@@ -92,6 +106,32 @@ function splitInlineTitleAndCompany(text: string): { title?: string; company?: s
   return { title: text || undefined };
 }
 
+function resolveHeaderLines(pendingLines: string[]): { title?: string; company?: string; location?: string } {
+  if (pendingLines.length === 0) return {};
+  if (pendingLines.length === 1) {
+    const only = pendingLines[0];
+    if (only.includes(',') && !ROLE_HINT_REGEX.test(only)) {
+      const parts = only.split(',').map((p) => p.trim()).filter(Boolean);
+      return { company: parts[0], location: parts.slice(1).join(', ') || undefined };
+    }
+    return splitInlineTitleAndCompany(only);
+  }
+
+  const first = pendingLines[pendingLines.length - 2];
+  const second = pendingLines[pendingLines.length - 1];
+  // Check if either line contains inline separator (e.g. "Title | Company")
+  if (/[|—–@]|\s+-\s+|\s+at\s+/i.test(second)) {
+    return splitInlineTitleAndCompany(second);
+  }
+  if (ROLE_HINT_REGEX.test(first) && !ROLE_HINT_REGEX.test(second)) {
+    return { title: first, company: second };
+  }
+  if (ROLE_HINT_REGEX.test(second) && !ROLE_HINT_REGEX.test(first)) {
+    return { company: first, title: second };
+  }
+  return { title: first, company: second };
+}
+
 export function extractExperiences(sectionText: string): ExperienceItem[] {
   if (!sectionText.trim()) return [];
 
@@ -103,13 +143,17 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
 
   let currentItem: Partial<ExperienceItem> | null = null;
   let currentBullets: string[] = [];
-  let pendingHeaderLine: string | null = null;
+  let pendingLines: string[] = [];
 
   const flushCurrent = () => {
     if (currentItem && (currentItem.title || currentItem.company)) {
+      const safeTitle =
+        currentItem.title && !isDateLikeCandidate(currentItem.title)
+          ? currentItem.title
+          : null;
       experiences.push({
         id: `exp_${Date.now()}_${experiences.length}`,
-        title: currentItem.title ?? null,
+        title: safeTitle,
         company: currentItem.company ?? null,
         location: currentItem.location ?? null,
         startDate: currentItem.startDate ?? null,
@@ -121,7 +165,7 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
     }
     currentItem = null;
     currentBullets = [];
-    pendingHeaderLine = null;
+    pendingLines = [];
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -131,8 +175,11 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
     const { isDateLine, startDate, endDate, isCurrent } = parseDateSpan(line, normalizedLine);
 
     if (isDateLine && !isBullet) {
-      const cleaned = stripDates(line) || pendingHeaderLine || '';
-      pendingHeaderLine = null;
+      const cleaned = stripDates(line);
+      const header = cleaned
+        ? splitInlineTitleAndCompany(cleaned)
+        : resolveHeaderLines(pendingLines);
+      pendingLines = [];
 
       // Two-line company-first header:
       // e.g. "INOLITIX, CA, United States • 2022 – Present"
@@ -168,11 +215,10 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
           isCurrent,
         };
       } else {
-        const split = splitInlineTitleAndCompany(cleaned);
         currentItem = {
-          title: split.title,
-          company: split.company,
-          location: split.location,
+          title: header.title,
+          company: header.company,
+          location: header.location,
           startDate,
           endDate,
           isCurrent,
@@ -183,12 +229,15 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
       if (cleanBullet) {
         currentBullets.push(cleanBullet);
       }
-    } else if (currentItem && !currentItem.title && !isBullet) {
-      currentItem.title = line;
-    } else if (currentItem && !currentItem.company && !isBullet) {
+    } else if (currentItem && !currentItem.title && !isBullet && !isDateLikeCandidate(line)) {
+      if (ROLE_HINT_REGEX.test(line) || currentItem.company !== line) {
+        currentItem.title = line;
+      }
+    } else if (currentItem && !currentItem.company && !isBullet && !isDateLikeCandidate(line)) {
       currentItem.company = line;
     } else if (!isBullet) {
-      pendingHeaderLine = line;
+      pendingLines.push(line);
+      if (pendingLines.length > 2) pendingLines.shift();
     }
   }
 

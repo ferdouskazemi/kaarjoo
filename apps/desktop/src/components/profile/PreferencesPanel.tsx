@@ -22,8 +22,10 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
   const { t } = useTranslation();
   const [targetTitles, setTargetTitles] = useState<string[]>(profile.targetTitles ?? []);
   const [newTitle, setNewTitle] = useState('');
-  const [locations, setLocations] = useState('Remote');
-  const [remotePref, setRemotePref] = useState<'remote' | 'hybrid' | 'on-site'>('remote');
+  const [locations, setLocations] = useState(profile.contact.location || 'Remote');
+  const [remotePref, setRemotePref] = useState<'remote' | 'hybrid' | 'on-site'>(
+    profile.contact.location && !/remote/i.test(profile.contact.location) ? 'on-site' : 'remote'
+  );
   const [salaryFloor, setSalaryFloor] = useState('');
   const [workAuth, setWorkAuth] = useState('');
   const [noticePeriod, setNoticePeriod] = useState('2 weeks');
@@ -38,8 +40,20 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
     commands.settingsGetAll().then((res) => {
       if (res.status !== 'ok') return;
       const map = res.data as Partial<Record<string, string>>;
-      if (map['pref.locations']) setLocations(map['pref.locations']);
+      if (map['pref.locations']) {
+        setLocations(map['pref.locations']);
+      } else if (profile.contact.location) {
+        setLocations(profile.contact.location);
+      }
       if (map['pref.remote']) setRemotePref((map['pref.remote'] as any) || 'remote');
+      if (map['pref.desiredTitles'] && (!profile.targetTitles || profile.targetTitles.length === 0)) {
+        try {
+          const parsed = JSON.parse(map['pref.desiredTitles']);
+          if (Array.isArray(parsed) && parsed.length > 0) setTargetTitles(parsed);
+        } catch {
+          // ignore
+        }
+      }
       if (map['pref.salaryFloor']) setSalaryFloor(map['pref.salaryFloor']);
       if (map['pref.workAuth']) setWorkAuth(map['pref.workAuth']);
       if (map['pref.noticePeriod']) setNoticePeriod(map['pref.noticePeriod']);
@@ -52,7 +66,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
         }
       }
     });
-  }, []);
+  }, [profile.contact.location, profile.targetTitles]);
 
   const addTitle = () => {
     const trimmed = newTitle.trim();
@@ -61,17 +75,31 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
     setNewTitle('');
   };
 
+  const effectiveTitles = (() => {
+    const pending = newTitle.trim();
+    if (pending && !targetTitles.includes(pending)) {
+      return [...targetTitles, pending];
+    }
+    return targetTitles;
+  })();
+
   const handleSaveAll = async () => {
+    const nextTitles = effectiveTitles;
+    if (nextTitles !== targetTitles) {
+      setTargetTitles(nextTitles);
+      setNewTitle('');
+    }
     await Promise.all([
       commands.settingsSet('pref.locations', locations),
       commands.settingsSet('pref.remote', remotePref),
+      commands.settingsSet('pref.desiredTitles', JSON.stringify(nextTitles)),
       commands.settingsSet('pref.salaryFloor', salaryFloor),
       commands.settingsSet('pref.workAuth', workAuth),
       commands.settingsSet('pref.noticePeriod', noticePeriod),
       commands.settingsSet('pref.answerBank', JSON.stringify(answerBank)),
       onSaveProfile({
         ...profile,
-        targetTitles,
+        targetTitles: nextTitles,
         contact: {
           ...profile.contact,
           linkedinUrl: linkedinUrl.trim() || null,
@@ -233,7 +261,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
         <Button
           variant="primary"
           size="md"
-          disabled={targetTitles.length === 0}
+          disabled={effectiveTitles.length === 0}
           disabledReason="Add at least one target job title to search"
           onClick={() => {
             void handleSaveAll().then(onContinue);

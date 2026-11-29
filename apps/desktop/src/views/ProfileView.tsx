@@ -371,11 +371,17 @@ export const ProfileView: React.FC = () => {
               <Button
                 variant="primary"
                 size="sm"
-                disabled={isPipelineRunning || blockersCount > 0}
+                disabled={
+                  isPipelineRunning ||
+                  blockersCount > 0 ||
+                  (activeStep === 'preferences' && (!profile.targetTitles || profile.targetTitles.length === 0))
+                }
                 disabledReason={
                   blockersCount > 0
                     ? `Fix ${blockersCount} blocker(s) in your profile before continuing`
-                    : undefined
+                    : activeStep === 'preferences' && (!profile.targetTitles || profile.targetTitles.length === 0)
+                      ? 'Add at least one target job title in Preferences before starting discovery'
+                      : undefined
                 }
                 onClick={() => {
                   if (activeStep !== 'preferences') {

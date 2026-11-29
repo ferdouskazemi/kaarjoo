@@ -1,0 +1,36 @@
+{
+  "id": "golden_resume_33_en_accountant",
+  "contact": {
+    "fullName": "Wahidullah Karimi",
+    "email": "wahid.karimi@example.org",
+    "phone": "+93 70 555 0199",
+    "location": "Kabul, Afghanistan"
+  },
+  "targetTitles": ["Senior Accountant"],
+  "experiences": [
+    {
+      "id": "exp_33_1",
+      "title": "Senior Accountant",
+      "company": "CARE Afghanistan",
+      "startDate": "2020",
+      "isCurrent": true
+    }
+  ],
+  "education": [
+    {
+      "id": "edu_33_1",
+      "institution": "Kabul University",
+      "degree": "bachelor",
+      "startDate": "2015",
+      "endDate": "2019"
+    }
+  ],
+  "skills": [
+    { "name": "IFRS" },
+    { "name": "Microsoft Excel" },
+    { "name": "QuickBooks" },
+    { "name": "Budgeting" },
+    { "name": "Bank Reconciliation" },
+    { "name": "Payroll" }
+  ]
+}
