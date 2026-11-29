@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MotionConfig } from 'motion/react';
 import { TitleBar } from './TitleBar.js';
 import { Sidebar } from './Sidebar.js';
@@ -28,6 +29,7 @@ const G_SHORTCUTS: Record<string, AppView> = {
 };
 
 export const AppShell: React.FC = () => {
+  const { t } = useTranslation();
   const { currentView, setCurrentView, setEngineConnected } = useAppStore();
   const { data: dbProfile, refetch: refetchProfile } = useProfile();
   const gPressedAtRef = useRef<number>(0);
@@ -120,7 +122,7 @@ export const AppShell: React.FC = () => {
         <div className="flex flex-1 overflow-hidden relative">
           <Sidebar />
           <main className="flex-1 overflow-y-auto flex flex-col bg-bg relative">
-            <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-muted">Loading…</div>}>
+            <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-muted">{t('common.loading')}</div>}>
               {renderCurrentView()}
             </Suspense>
           </main>

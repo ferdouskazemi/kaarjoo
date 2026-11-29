@@ -101,7 +101,7 @@ export const JobCard: React.FC<JobCardProps> = ({ job, onSelect, onApply, onFeed
               <span>•</span>
               <span className="flex items-center gap-1 line-clamp-1">
                 <MapPin className="w-3.5 h-3.5 text-slate-500" />
-                {job.location || 'Worldwide'}
+                {job.location || t('jobs.worldwide')}
               </span>
             </div>
           </div>

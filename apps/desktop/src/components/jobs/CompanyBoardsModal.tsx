@@ -14,6 +14,28 @@ import {
 } from 'lucide-react';
 import type { CompanyBoard } from '@kaarjoo/shared';
 import { formatNumber } from '../../utils/formatters.js';
+
+const COUNTRY_FILTERS = [
+  { code: 'US', flag: '🇺🇸' },
+  { code: 'DE', flag: '🇩🇪' },
+  { code: 'GB', flag: '🇬🇧' },
+  { code: 'NL', flag: '🇳🇱' },
+  { code: 'SE', flag: '🇸🇪' },
+  { code: 'FR', flag: '🇫🇷' },
+  { code: 'CA', flag: '🇨🇦' },
+  { code: 'CH', flag: '🇨🇭' },
+  { code: 'IE', flag: '🇮🇪' },
+  { code: 'AF', flag: '🇦🇫' },
+] as const;
+
+/** Localised country name from the ISO code (e.g. "آلمان" in Persian, "Germany" in English). */
+function countryName(code: string, lang: string): string {
+  try {
+    return new Intl.DisplayNames([lang?.startsWith('fa') ? 'fa' : 'en'], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 import { useDirectory, useToggleFollowCompany } from '../../queries/index.js';
 
 interface CompanyBoardsModalProps {
@@ -130,7 +152,7 @@ export const CompanyBoardsModal: React.FC<CompanyBoardsModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={t('jobs.closeModal')}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -212,16 +234,11 @@ export const CompanyBoardsModal: React.FC<CompanyBoardsModalProps> = ({
                 className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 focus:outline-none focus:border-sky-500 cursor-pointer"
               >
                 <option value="all">{t('jobs.allCountries')}</option>
-                <option value="US">🇺🇸 United States</option>
-                <option value="DE">🇩🇪 Germany</option>
-                <option value="GB">🇬🇧 United Kingdom</option>
-                <option value="NL">🇳🇱 Netherlands</option>
-                <option value="SE">🇸🇪 Sweden</option>
-                <option value="FR">🇫🇷 France</option>
-                <option value="CA">🇨🇦 Canada</option>
-                <option value="CH">🇨🇭 Switzerland</option>
-                <option value="IE">🇮🇪 Ireland</option>
-                <option value="AF">🇦🇫 Afghanistan</option>
+                {COUNTRY_FILTERS.map(({ code, flag }) => (
+                  <option key={code} value={code}>
+                    {flag} {countryName(code, i18n.language)}
+                  </option>
+                ))}
               </select>
 
               {/* Policy Filter */}
@@ -232,8 +249,8 @@ export const CompanyBoardsModal: React.FC<CompanyBoardsModalProps> = ({
               >
                 <option value="all">{t('jobs.allPolicies')}</option>
                 <option value="remote-first">🌐 {t('jobs.remoteFirst')}</option>
-                <option value="hybrid">🏢 Hybrid</option>
-                <option value="on-site">📍 On-Site</option>
+                <option value="hybrid">🏢 {t('jobs.hybrid')}</option>
+                <option value="on-site">📍 {t('jobs.onSite')}</option>
               </select>
             </>
           )}
@@ -276,7 +293,7 @@ export const CompanyBoardsModal: React.FC<CompanyBoardsModalProps> = ({
                           )}
                         </div>
                         <span className="text-[11px] text-slate-400 block truncate mt-0.5">
-                          {c.industry || c.headquarters} • {formatNumber(c.jobCount, i18n.language)} {t('queue.openings')}
+                          {c.industry || c.headquarters} • {t('queue.openingsCount', { count: c.jobCount, n: formatNumber(c.jobCount, i18n.language) })}
                         </span>
                       </div>
                     </div>
@@ -329,7 +346,7 @@ export const CompanyBoardsModal: React.FC<CompanyBoardsModalProps> = ({
                   type="text"
                   value={newUrl}
                   onChange={(e) => setNewUrl(e.target.value)}
-                  placeholder="e.g. https://boards.greenhouse.io/stripe or figma.com/careers"
+                  placeholder={t('jobs.boardUrlPlaceholder')}
                   className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
                 />
                 <button

@@ -1,6 +1,14 @@
 import { format as formatJalali } from 'date-fns-jalali';
 import { format as formatGregorian } from 'date-fns';
 
+/** U+06F0 EXTENDED ARABIC-INDIC DIGIT ZERO; Persian digits are U+06F0..U+06F9. */
+const PERSIAN_ZERO = 0x06f0;
+
+/** Replace ASCII digits with Persian (Extended Arabic-Indic) digits, e.g. "1405/09/08" -> "۱۴۰۵/۰۹/۰۸". */
+export function toPersianDigits(text: string): string {
+  return text.replace(/[0-9]/g, (d) => String.fromCharCode(PERSIAN_ZERO + Number(d)));
+}
+
 /**
  * Format a date string or Date object based on active app language.
  * Uses Jalali (Solar Hijri) calendar for Persian, and Gregorian for English.
@@ -11,7 +19,7 @@ export function formatDate(date: string | Date | number, lang: 'fa' | 'en' | str
     if (isNaN(d.getTime())) return '';
 
     if (lang?.startsWith('fa')) {
-      return formatJalali(d, 'yyyy/MM/dd');
+      return toPersianDigits(formatJalali(d, 'yyyy/MM/dd'));
     }
     return formatGregorian(d, 'MMM d, yyyy');
   } catch {
@@ -28,7 +36,7 @@ export function formatDateTime(date: string | Date | number, lang: 'fa' | 'en' |
     if (isNaN(d.getTime())) return '';
 
     if (lang?.startsWith('fa')) {
-      return formatJalali(d, 'yyyy/MM/dd HH:mm');
+      return toPersianDigits(formatJalali(d, 'yyyy/MM/dd HH:mm'));
     }
     return formatGregorian(d, 'MMM d, yyyy HH:mm');
   } catch {

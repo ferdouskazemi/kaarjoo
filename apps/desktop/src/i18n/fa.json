@@ -9,13 +9,24 @@
     "jobs": "فرصت‌های شغلی",
     "queue": "صف ارسال",
     "applications": "پیگیری درخواست‌ها",
-    "settings": "تنظیمات"
+    "settings": "تنظیمات",
+    "today": "امروز",
+    "jobsShort": "شغل‌ها",
+    "appsShort": "درخواست",
+    "mainNavigation": "ناوبری اصلی",
+    "needAttention_one": "{{n}} مورد نیاز به توجه دارد",
+    "needAttention_other": "{{n}} مورد نیاز به توجه دارد",
+    "accountMenu": "منوی حساب و تنظیمات",
+    "preferences": "آنچه دنبالش هستم",
+    "answerBank": "بانک پاسخ‌ها",
+    "quickSearch": "جست‌وجوی سریع"
   },
   "command": {
     "placeholder": "جستجو در فرصت‌ها، دستورات یا ناوبری... (Ctrl+K)",
     "noResults": "نتیجه‌ای یافت نشد.",
     "navigate": "ناوبری",
-    "actions": "عملیات‌ها"
+    "actions": "عملیات‌ها",
+    "menuLabel": "منوی فرمان‌ها"
   },
   "status": {
     "engineConnected": "موتور محلی متصل است",
@@ -99,7 +110,12 @@
     "editable": "قابل ویرایش",
     "readOnlyDesc": "غیرقابل ویرایش مستقیم",
     "editableDesc": "قابل ویرایش قبل از ارسال",
-    "proceedToApply": "تأیید مدارک و رفتن به مرحله ارسال"
+    "proceedToApply": "تأیید مدارک و رفتن به مرحله ارسال",
+    "closeDialog": "بستن پنجره",
+    "retry": "تلاش دوباره",
+    "dismiss": "بستن",
+    "present": "تاکنون",
+    "removeItem": "حذف {{name}}"
   },
   "home": {
     "welcome": "به کارجو خوش آمدید",
@@ -123,7 +139,48 @@
     "manageProfile": "مدیریت رزومه و پروفایل",
     "viewQueue": "مشاهده صف ارسال",
     "noResumeYet": "هنوز هیچ رزومه‌ای بارگذاری نشده است",
-    "newUser": "کاربر جدید"
+    "newUser": "کاربر جدید",
+    "today": "امروز",
+    "welcomeBack": "خوش آمدی، {{name}}",
+    "statusLine": "{{ready}} آمادهٔ ارسال · {{sent}} ارسال‌شده",
+    "nextStep": "قدم بعدی شما",
+    "allCaughtUp": "کاری باقی نمانده",
+    "readyToSend": "آمادهٔ ارسال",
+    "sentApps": "درخواست‌های ارسال‌شده",
+    "hero": {
+      "upload": {
+        "title": "برای شروع، رزومه‌تان را بارگذاری کنید",
+        "subtitle": "همه‌چیز روی رایانهٔ خودتان می‌ماند و بدون کلیک شما چیزی ارسال نمی‌شود.",
+        "cta": "بارگذاری رزومه"
+      },
+      "fixProfile": {
+        "title_one": "{{n}} مورد را در پروفایل‌تان اصلاح کنید",
+        "title_other": "{{n}} مورد را در پروفایل‌تان اصلاح کنید",
+        "cta": "بررسی پروفایل"
+      },
+      "needsYou": {
+        "title_one": "{{n}} درخواست منتظر شماست",
+        "title_other": "{{n}} درخواست منتظر شماست",
+        "cta": "رفتن به درخواست‌ها"
+      },
+      "readyToSend": {
+        "title_one": "{{n}} درخواست آمادهٔ ارسال است",
+        "title_other": "{{n}} درخواست آمادهٔ ارسال است",
+        "subtitle": "هر فرم را بازبینی کنید و وقتی درست بود، «ارسال» را بزنید.",
+        "cta": "بازبینی و ارسال"
+      },
+      "reviewJobs": {
+        "title_one": "{{n}} شغل مناسب را مرور کنید",
+        "title_other": "{{n}} شغل مناسب را مرور کنید",
+        "subtitle": "یکی‌یکی — موارد دلخواه را نگه دارید و بقیه را رد کنید.",
+        "cta": "شروع مرور شغل‌ها"
+      },
+      "caughtUp": {
+        "title": "فعلاً چیزی منتظر شما نیست",
+        "subtitle": "هر وقت خواستید، شغل‌های تازه جست‌وجو کنید یا معیارهای‌تان را تغییر دهید.",
+        "cta": "مرور شغل‌ها"
+      }
+    }
   },
   "profile": {
     "title": "پروفایل و رزومه",
@@ -183,12 +240,66 @@
     "saveSuccess": "پروفایل با موفقیت در دیتابیس SQLite ذخیره شد",
     "candidateName": "نام داوطلب",
     "activeStatus": "فعال",
-    "liveAtsMatch": "تطابق زنده ATS",
+    "liveAtsMatch": "تطابق زنده با ATS",
     "processing": "در حال پردازش سند...",
     "failedExtract": "خطا در استخراج اطلاعات از سند",
     "noTextFound": "هیچ محتوای متنی در سند یافت نشد",
     "confirmToast": "تمام داده‌های استخراج‌شده تأیید و در صف ارسال و فرم‌های ATS سینک شدند.",
-    "verified": "اعتبارسنجی شده"
+    "verified": "اعتبارسنجی شده",
+    "issue": {
+      "missingFullName": "نام کامل خود را همان‌طور که در رزومه آمده وارد کنید.",
+      "missingEmail": "یک نشانی ایمیل معتبر برای تماس کارفرما وارد کنید.",
+      "missingPhone": "شماره تلفن را همراه با کد کشور اضافه کنید.",
+      "noExperienceOrEducation": "دست‌کم یک سابقهٔ کاری یا تحصیلی اضافه کنید.",
+      "missingCompany": "نام شرکت یا سازمانِ این سمت را مشخص کنید.",
+      "missingDates": "تاریخ شروع و پایان این سابقه را اضافه کنید.",
+      "impossibleDates": "تاریخ شروع بعد از تاریخ پایان است؛ لطفاً بررسی کنید.",
+      "emptySummary": "یک خلاصهٔ حرفه‌ای کوتاه اضافه کنید یا از روی سوابق‌تان پیش‌نویس بسازید.",
+      "fewSkills": "برای تطابق بهتر با شغل‌ها، دست‌کم ۵ مهارت اصلی اضافه کنید.",
+      "lowOcrConfidence": "دقت خواندن متن پایین بود؛ لطفاً متن استخراج‌شده را با رزومهٔ اصلی مقایسه کنید."
+    },
+    "readyToApply": "آمادهٔ ارسال درخواست",
+    "fixBeforeApply": "پیش از ارسال درخواست، این موارد را اصلاح کنید",
+    "blockerCount_one": "{{n}} مورد ضروری",
+    "blockerCount_other": "{{n}} مورد ضروری",
+    "warningCount_one": "{{n}} هشدار",
+    "warningCount_other": "{{n}} هشدار",
+    "readiness": "آمادگی: {{percent}}",
+    "fullNamePlaceholder": "نام کامل",
+    "parsing": "در حال خواندن رزومهٔ شما…",
+    "localParser": "پردازشگر محلی · {{stage}}",
+    "parseStage": {
+      "reading": "خواندن فایل",
+      "ocr": "تشخیص متن",
+      "sections": "یافتن بخش‌ها",
+      "facts": "استخراج اطلاعات",
+      "llm": "بررسی با هوش مصنوعی محلی"
+    },
+    "floatSkills": "مهارت‌ها",
+    "floatIdentity": "هویت",
+    "blockersReason_one": "پیش از ادامه، {{n}} مورد ضروری را در پروفایل اصلاح کنید",
+    "blockersReason_other": "پیش از ادامه، {{n}} مورد ضروری را در پروفایل اصلاح کنید",
+    "needTitleReason": "پیش از شروع جست‌وجو، دست‌کم یک عنوان شغلی هدف در ترجیحات اضافه کنید",
+    "continueToPreferences": "ادامه به ترجیحات ←",
+    "stepResume": "رزومه",
+    "stepReview": "بازبینی پروفایل",
+    "stepPreferences": "ترجیحات",
+    "stepReady": "آمادهٔ جست‌وجو",
+    "rolesCount_one": "{{n}} سمت",
+    "rolesCount_other": "{{n}} سمت",
+    "skillsCount_one": "{{n}} مهارت",
+    "skillsCount_other": "{{n}} مهارت",
+    "activeFallback": "فعال",
+    "fullyOffline": "۱۰۰٪ آفلاین",
+    "zeroDataLeak": "هیچ داده‌ای از دستگاه شما خارج نمی‌شود",
+    "targetTitlePlaceholder": "عنوان شغلی هدف",
+    "linkedinPlaceholder": "نشانی LinkedIn",
+    "noTargetTitle": "هنوز عنوان شغلی هدف ندارید",
+    "roleTitlePlaceholder": "عنوان سمت",
+    "companyPlaceholder": "شرکت",
+    "startDatePlaceholder": "تاریخ شروع",
+    "endDatePlaceholder": "تاریخ پایان / تاکنون",
+    "rawTextEmpty": "متن خام استخراج‌شده از رزومه اینجا نمایش داده می‌شود."
   },
   "jobs": {
     "title": "فرصت‌های شغلی زنده",
@@ -202,7 +313,7 @@
     "allRegions": "همه مناطق",
     "us": "آمریکا",
     "europe": "اروپا",
-    "worldwide": "سراسری / ریموت",
+    "worldwide": "سراسر جهان",
     "allTypes": "همه انواع",
     "remoteOnly": "فقط دورکاری",
     "hybrid": "ترکیبی (هیبرید)",
@@ -267,7 +378,42 @@
     "recentlyPosted": "به‌تازگی منتشرشده",
     "description": "شرح کامل موقعیت شغلی",
     "filterCompanies": "جستجو در نام شرکت، ATS یا صنعت...",
-    "companiesCount": "شرکت"
+    "companiesCount": "شرکت",
+    "sources": "منابع",
+    "tabsLabel": "زبانه‌های فرصت‌ها",
+    "tabForYou": "برای شما",
+    "tabAll": "همهٔ شغل‌ها",
+    "tabKept": "نگه‌داشته‌ها",
+    "tabSkipped": "ردشده‌ها",
+    "prepareShortlisted_one": "آماده‌سازی {{n}} شغل منتخب ←",
+    "prepareShortlisted_other": "آماده‌سازی {{n}} شغل منتخب ←",
+    "atsFilterLabel": "سامانهٔ استخدام:",
+    "reasonSkills": "با مهارت‌های کلیدی شما همخوانی دارد: {{skills}}",
+    "reasonBackground": "با سوابق و مهارت‌های اصلی رزومهٔ شما همخوانی دارد",
+    "remoteFriendly": "مناسب دورکاری",
+    "locationListed": "مکان مشخص شده",
+    "reasonForm": "فرم پشتیبانی می‌شود ({{ats}}) — آمادهٔ بازبینی در مرورگر",
+    "seeDetails": "مشاهدهٔ جزئیات کامل شغل و امتیاز",
+    "skip": "رد کردن",
+    "keepAndPrepare": "نگه‌داشتن و آماده‌سازی",
+    "keptToast": "نگه داشته شد: {{title}}",
+    "skippedToast": "رد شد: {{title}}",
+    "undo": "بازگردانی",
+    "shortlisted": "در فهرست منتخب",
+    "shortlist": "افزودن به منتخب (S)",
+    "notForMe": "مناسب من نیست (X)",
+    "noMatchFor": "هیچ شغلی برای «{{role}}» در {{location}} پیدا نشد. دورکاری را امتحان کنید یا عنوان‌های بیشتری اضافه کنید.",
+    "yourTargetRole": "نقش هدف شما",
+    "yourPreferredLocation": "مکان ترجیحی شما",
+    "sourcesFailed_one": "{{n}} منبع شغلی با خطا مواجه شد:",
+    "sourcesFailed_other": "{{n}} منبع شغلی با خطا مواجه شدند:",
+    "requestFailed": "درخواست ناموفق بود",
+    "closeDetails": "بستن جزئیات شغل",
+    "boardUrlPlaceholder": "مثلاً https://boards.greenhouse.io/stripe یا figma.com/careers",
+    "closeModal": "بستن",
+    "stackFrontend": "فرانت‌اند",
+    "stackFullstack": "فول‌استک",
+    "stackDesign": "طراحی"
   },
   "matching": {
     "overallScore": "درصد تطابق کلی",
@@ -339,7 +485,7 @@
     "finalStep": "مرحله بازبینی نهایی (پیش از ارسال)",
     "checklist": "چک‌لیست مقادیر تکمیل‌شده",
     "synced": "همگام‌شده با پروفایل داوطلب",
-    "startFilling": "شروع تکمیل خودکار فرم (Playwright)",
+    "startFilling": "شروع تکمیل خودکار فرم",
     "approveSubmit": "تأیید و ارسال نهایی درخواست",
     "recorded": "درخواست ثبت شد",
     "readyForSubmit": "فرم تکمیل شده است؛ با کلیک دکمه زیر درخواست نهایی ارسال می‌شود.",
@@ -397,7 +543,11 @@
       "needsYou": "نیاز به شما",
       "ready": "آماده بازبینی",
       "submitted": "ارسال‌شده"
-    }
+    },
+    "openingsCount_one": "{{n}} فرصت",
+    "openingsCount_other": "{{n}} فرصت",
+    "snapshotAlt": "تصویر لحظه‌ای مرورگر",
+    "previewAlt": "پیش‌نمایش"
   },
   "applyErrors": {
     "dnsFailed": "دسترسی به وب‌سایت آگهی ممکن نشد. اتصال اینترنت یا صحت لینک شغل را بررسی کنید.",
@@ -486,7 +636,9 @@
     "weeklyGoal": "هدف: ۱۰ در هفته",
     "interviewOffer": "دعوت به مصاحبه / آفر",
     "localAiBadge": "محاسبه بدون کلید API",
-    "autoAnalyzed": "تحلیل خودکار آگهی‌ها"
+    "autoAnalyzed": "تحلیل خودکار آگهی‌ها",
+    "confirmationAlt": "تصویر صفحهٔ تأیید",
+    "reviewStepAlt": "تصویر پیش از ارسال"
   },
   "settings": {
     "title": "تنظیمات و پیکربندی سیستم",
@@ -550,7 +702,20 @@
     "downloadFailed": "دانلود مدل کامل نشد",
     "modelInstalled": "نصب‌شده",
     "downloadingModel": "در حال دانلود {{percent}}٪...",
-    "dbPathLabel": "appDataDir/kaarjoo.db"
+    "dbPathLabel": "appDataDir/kaarjoo.db",
+    "langOptionLtr": "{{name}} (چپ به راست)",
+    "langOptionRtl": "{{name}} (راست به چپ)",
+    "ramGb": "{{gb}} گیگابایت رم",
+    "sizeGb": "{{gb}} گیگابایت",
+    "sha256": "SHA-256: {{hash}}…",
+    "browserAuto": "تشخیص خودکار (Chrome یا Edge سیستم)",
+    "browserChrome": "Google Chrome",
+    "browserEdge": "Microsoft Edge",
+    "wipeSummary": "{{rows}} ردیف از پایگاه داده حذف شد، {{browsers}} نشست مرورگر بسته شد و این پوشه‌ها پاک شدند: {{folders}}.",
+    "noFolders": "هیچ‌کدام",
+    "tierLiteName": "سبک (3B–4B)",
+    "tierStandardName": "استاندارد (7B–9B)",
+    "tierProName": "پیشرفته (14B+)"
   },
   "errors": {
     "engineDisconnected": "ارتباط با موتور محلی قطع است. لطفاً از فعال بودن پروسه پس‌زمینه اطمینان حاصل فرمایید.",
@@ -605,5 +770,47 @@
       "pillDiscovering": "در حال یافتن شغل‌های منطبق…",
       "pillPreparing": "در حال آماده‌سازی {{current}} از {{total}}"
     }
+  },
+  "titleBar": {
+    "demo": "نمایشی",
+    "minimize": "کوچک کردن",
+    "minimizeWindow": "کوچک کردن پنجره",
+    "maximize": "بزرگ کردن",
+    "maximizeWindow": "بزرگ کردن پنجره",
+    "close": "بستن",
+    "closeWindow": "بستن پنجره"
+  },
+  "a11y": {
+    "confidence": "اطمینان {{percent}}",
+    "matchScore": "امتیاز تطابق {{percent}}",
+    "progressSteps": "مراحل پیشرفت"
+  },
+  "preferences": {
+    "title": "نقش‌های هدف و ترجیحات کاری",
+    "targetRolesCount_one": "{{n}} نقش هدف",
+    "targetRolesCount_other": "{{n}} نقش هدف",
+    "addAtLeastOne": "دست‌کم ۱ عنوان شغلی اضافه کنید",
+    "targetTitles": "عنوان‌های شغلی هدف",
+    "removeTitle": "حذف {{title}}",
+    "titlePlaceholder": "مثلاً: مهندس ارشد فرانت‌اند",
+    "addTitle": "افزودن عنوان شغلی هدف",
+    "add": "افزودن",
+    "locations": "مکان‌های ترجیحی",
+    "remotePreference": "ترجیح دورکاری",
+    "remote": "دورکاری",
+    "hybrid": "ترکیبی",
+    "onSite": "حضوری",
+    "minSalary": "حداقل حقوق (دلار در سال)",
+    "salaryPlaceholder": "مثلاً 60000",
+    "workAuth": "مجوز کار",
+    "workAuthPlaceholder": "مثلاً: پیمانکار دورکار / شهروند آمریکا / اجازهٔ کار اروپا",
+    "linkedinUrl": "نشانی LinkedIn",
+    "githubUrl": "نشانی GitHub",
+    "answerBank": "بانک پاسخ به پرسش‌های غربالگری",
+    "addQa": "افزودن پرسش و پاسخ",
+    "questionPlaceholder": "کلیدواژهٔ پرسش (مثلاً: سال‌های کار با React)",
+    "answerPlaceholder": "پاسخ صادقانهٔ شما",
+    "needTitleReason": "برای جست‌وجو دست‌کم یک عنوان شغلی هدف اضافه کنید",
+    "continue": "ادامه به فرصت‌های شغلی ←"
   }
 }

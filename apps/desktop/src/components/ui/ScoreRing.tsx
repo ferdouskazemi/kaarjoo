@@ -1,5 +1,7 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from './cn.js';
+import { formatPercent } from '../../utils/formatters.js';
 
 export interface ScoreRingProps {
   score: number;
@@ -8,6 +10,7 @@ export interface ScoreRingProps {
 }
 
 export const ScoreRing: React.FC<ScoreRingProps> = ({ score, size = 44, className }) => {
+  const { t, i18n } = useTranslation();
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const strokeWidth = 4;
   const radius = (size - strokeWidth) / 2;
@@ -21,7 +24,7 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({ score, size = 44, classNam
     <div
       className={cn('relative inline-flex items-center justify-center shrink-0', className)}
       style={{ width: size, height: size }}
-      aria-label={`Match score ${clamped}%`}
+      aria-label={t('a11y.matchScore', { percent: formatPercent(clamped, i18n.language) })}
     >
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle

@@ -342,7 +342,7 @@ export const JobsView: React.FC = () => {
         <div className="flex items-center gap-2.5 self-stretch sm:self-auto">
           <Button variant="secondary" size="sm" onClick={() => setIsBoardsModalOpen(true)}>
             <Building2 className="w-4 h-4" aria-hidden="true" />
-            <span>Sources</span>
+            <span>{t('jobs.sources')}</span>
           </Button>
           <Button variant="primary" size="sm" loading={isSyncing} onClick={handleSync}>
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -356,20 +356,20 @@ export const JobsView: React.FC = () => {
         <Tabs
           value={activeTab}
           onChange={setActiveTab}
-          ariaLabel="Opportunities tabs"
+          ariaLabel={t('jobs.tabsLabel')}
           items={[
             {
               id: 'for_you',
-              label: 'For you',
+              label: t('jobs.tabForYou'),
               count: displayJobs.filter((j) => !shortlistedIds.has(j.id) && !skippedIds.has(j.id)).length,
             },
             {
               id: 'new',
-              label: 'All jobs',
+              label: t('jobs.tabAll'),
               count: displayJobs.length,
             },
-            { id: 'shortlisted', label: 'Kept', count: shortlistedIds.size },
-            { id: 'skipped', label: 'Skipped', count: skippedIds.size },
+            { id: 'shortlisted', label: t('jobs.tabKept'), count: shortlistedIds.size },
+            { id: 'skipped', label: t('jobs.tabSkipped'), count: skippedIds.size },
           ]}
         />
         {shortlistedIds.size > 0 && (
@@ -379,7 +379,12 @@ export const JobsView: React.FC = () => {
             loading={isPreparingShortlist}
             onClick={() => void handlePrepareShortlisted()}
           >
-            <span>Prepare {formatNumber(shortlistedIds.size, i18n.language)} shortlisted →</span>
+            <span>
+              {t('jobs.prepareShortlisted', {
+                count: shortlistedIds.size,
+                n: formatNumber(shortlistedIds.size, i18n.language),
+              })}
+            </span>
           </Button>
         )}
       </div>
@@ -430,10 +435,10 @@ export const JobsView: React.FC = () => {
           </span>
           {[
             { id: 'all', label: t('jobs.allRoles') },
-            { id: 'frontend', label: 'Frontend' },
+            { id: 'frontend', label: t('jobs.stackFrontend') },
             { id: 'typescript', label: 'TypeScript' },
-            { id: 'fullstack', label: 'Fullstack' },
-            { id: 'design', label: 'Design' },
+            { id: 'fullstack', label: t('jobs.stackFullstack') },
+            { id: 'design', label: t('jobs.stackDesign') },
           ].map((stack) => (
             <button
               key={stack.id}
@@ -478,7 +483,7 @@ export const JobsView: React.FC = () => {
 
             {/* ATS Provider Filter */}
             <div className="flex items-center gap-1 text-xs">
-              <span className="text-slate-500 me-1">ATS:</span>
+              <span className="text-slate-500 me-1">{t('jobs.atsFilterLabel')}</span>
               {(['all', 'greenhouse', 'lever', 'ashby', 'workable'] as const).map((ats) => (
                 <button
                   key={ats}
@@ -517,10 +522,10 @@ export const JobsView: React.FC = () => {
           const focusJob = filteredJobs[0];
           const reasons = [
             focusJob.requirements?.length
-              ? `Matches key skills: ${focusJob.requirements.slice(0, 3).join(', ')}`
-              : 'Matches your résumé background and core skills',
-            `${focusJob.remoteType === 'remote' ? 'Remote-friendly' : focusJob.location || 'Location listed'} · ${focusJob.company}`,
-            `Form supported (${focusJob.atsType}) — ready for browser review`,
+              ? t('jobs.reasonSkills', { skills: focusJob.requirements.slice(0, 3).join(', ') })
+              : t('jobs.reasonBackground'),
+            `${focusJob.remoteType === 'remote' ? t('jobs.remoteFriendly') : focusJob.location || t('jobs.locationListed')} · ${focusJob.company}`,
+            t('jobs.reasonForm', { ats: focusJob.atsType }),
           ];
           return (
             <div className="flex flex-col items-center gap-5 py-4">
@@ -574,7 +579,7 @@ export const JobsView: React.FC = () => {
                       onClick={() => setSelectedJob(focusJob)}
                       className="text-sm font-medium text-accent-text hover:underline cursor-pointer"
                     >
-                      See full job &amp; score details
+                      {t('jobs.seeDetails')}
                     </button>
                     <Badge tone="neutral">{focusJob.atsType}</Badge>
                   </div>
@@ -590,7 +595,7 @@ export const JobsView: React.FC = () => {
                       }}
                     >
                       <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                      <span>Skip</span>
+                      <span>{t('jobs.skip')}</span>
                       <KeyboardHint keys="←" />
                     </Button>
                     <Button
@@ -598,7 +603,7 @@ export const JobsView: React.FC = () => {
                       size="lg"
                       onClick={() => handleKeepFocusJob(focusJob)}
                     >
-                      <span>Keep &amp; prepare</span>
+                      <span>{t('jobs.keepAndPrepare')}</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       <KeyboardHint keys="→" />
                     </Button>
@@ -609,11 +614,11 @@ export const JobsView: React.FC = () => {
               {undoToast && (
                 <div className="flex items-center gap-3 px-4 py-2.5 rounded-[var(--radius-md)] bg-surface-2 border border-border-strong shadow-lg text-sm">
                   <span className="text-text-2">
-                    {undoToast.action === 'keep' ? 'Kept' : 'Skipped'}: {undoToast.title}
+                    {t(undoToast.action === 'keep' ? 'jobs.keptToast' : 'jobs.skippedToast', { title: undoToast.title })}
                   </span>
                   <Button variant="ghost" size="sm" onClick={handleUndo}>
                     <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Undo</span>
+                    <span>{t('jobs.undo')}</span>
                   </Button>
                 </div>
               )}
@@ -635,14 +640,14 @@ export const JobsView: React.FC = () => {
                   size="sm"
                   onClick={() => toggleShortlist(job.id)}
                 >
-                  <span>{shortlistedIds.has(job.id) ? 'Shortlisted' : 'Shortlist (S)'}</span>
+                  <span>{shortlistedIds.has(job.id) ? t('jobs.shortlisted') : t('jobs.shortlist')}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => void handleSkipJob(job.id)}
                 >
-                  <span>Not for me (X)</span>
+                  <span>{t('jobs.notForMe')}</span>
                 </Button>
               </div>
             </div>
@@ -664,7 +669,12 @@ export const JobsView: React.FC = () => {
           <Briefcase className="w-12 h-12 text-slate-600 mb-1" />
           <h3 className="text-base font-semibold text-slate-200">
             {displayJobs.length === 0
-              ? `No jobs matched '${profile?.targetTitles?.[0] || profile?.experiences?.[0]?.title || 'your target role'}' in ${settingsMap?.['pref.locations'] || profile?.contact?.location || 'your preferred location'}. Try remote, or add titles.`
+              ? t('jobs.noMatchFor', {
+                  role:
+                    profile?.targetTitles?.[0] || profile?.experiences?.[0]?.title || t('jobs.yourTargetRole'),
+                  location:
+                    settingsMap?.['pref.locations'] || profile?.contact?.location || t('jobs.yourPreferredLocation'),
+                })
               : t('jobs.noJobsFound')}
           </h3>
           <p className="text-xs text-slate-400 max-w-md">
@@ -679,12 +689,15 @@ export const JobsView: React.FC = () => {
             return (
               <div className="mt-2 w-full max-w-lg text-start rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
                 <div className="font-semibold mb-1">
-                  Some job sources failed ({failedSources.length}):
+                  {t('jobs.sourcesFailed', {
+                    count: failedSources.length,
+                    n: formatNumber(failedSources.length, i18n.language),
+                  })}
                 </div>
                 <ul className="space-y-0.5 max-h-28 overflow-y-auto text-[11px] text-amber-200/80">
                   {failedSources.slice(0, 8).map((s) => (
                     <li key={s.id}>
-                      <span className="font-mono">{s.id}</span>: {s.error || 'Request failed'}
+                      <span className="font-mono">{s.id}</span>: {s.error || t('jobs.requestFailed')}
                     </li>
                   ))}
                 </ul>

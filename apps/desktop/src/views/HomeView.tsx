@@ -47,62 +47,65 @@ export const HomeView: React.FC = () => {
       a.status === 'submitted'
   );
 
+  const lang = i18n.language;
+  const plural = (key: string, count: number) => t(key, { count, n: formatNumber(count, lang) });
+
   // Choose ONE hero card by priority order (v3 Today)
   const hero = !profile
     ? {
-        eyebrow: 'Your next step',
-        title: 'Upload your résumé to get started',
-        subtitle: 'Everything stays on your computer. Nothing is sent without your click.',
-        cta: 'Upload résumé',
+        eyebrow: t('home.nextStep'),
+        title: t('home.hero.upload.title'),
+        subtitle: t('home.hero.upload.subtitle'),
+        cta: t('home.hero.upload.cta'),
         tone: 'info' as const,
         icon: UploadCloud,
         onAction: () => setCurrentView('profile'),
       }
     : profileBlockers.length > 0
     ? {
-        eyebrow: 'Your next step',
-        title: `Fix ${formatNumber(profileBlockers.length, i18n.language)} things in your profile`,
-        subtitle: profileBlockers[0].suggestedAction,
-        cta: 'Check profile',
+        eyebrow: t('home.nextStep'),
+        title: plural('home.hero.fixProfile.title', profileBlockers.length),
+        subtitle: t(profileBlockers[0].messageKey, { defaultValue: profileBlockers[0].suggestedAction }),
+        cta: t('home.hero.fixProfile.cta'),
         tone: 'warn' as const,
         icon: AlertCircle,
         onAction: () => setCurrentView('profile'),
       }
     : needsYouApps.length > 0
     ? {
-        eyebrow: 'Your next step',
-        title: `${formatNumber(needsYouApps.length, i18n.language)} applications need you`,
+        eyebrow: t('home.nextStep'),
+        title: plural('home.hero.needsYou.title', needsYouApps.length),
         subtitle: `${needsYouApps[0].company} — ${needsYouApps[0].jobTitle}`,
-        cta: 'Open Applications',
+        cta: t('home.hero.needsYou.cta'),
         tone: 'bad' as const,
         icon: Inbox,
         onAction: () => setCurrentView('queue'),
       }
     : readyToSendApps.length > 0
     ? {
-        eyebrow: 'Your next step',
-        title: `${formatNumber(readyToSendApps.length, i18n.language)} applications ready to send`,
-        subtitle: 'Review each form and press Send when it looks right.',
-        cta: 'Review & send',
+        eyebrow: t('home.nextStep'),
+        title: plural('home.hero.readyToSend.title', readyToSendApps.length),
+        subtitle: t('home.hero.readyToSend.subtitle'),
+        cta: t('home.hero.readyToSend.cta'),
         tone: 'ok' as const,
         icon: Send,
         onAction: () => setCurrentView('queue'),
       }
     : jobs.length > 0
     ? {
-        eyebrow: 'Your next step',
-        title: `Look through ${formatNumber(jobs.length, i18n.language)} matching jobs`,
-        subtitle: 'One at a time — keep the ones you want and skip the rest.',
-        cta: 'Start reviewing jobs',
+        eyebrow: t('home.nextStep'),
+        title: plural('home.hero.reviewJobs.title', jobs.length),
+        subtitle: t('home.hero.reviewJobs.subtitle'),
+        cta: t('home.hero.reviewJobs.cta'),
         tone: 'info' as const,
         icon: Briefcase,
         onAction: () => setCurrentView('jobs'),
       }
     : {
-        eyebrow: 'All caught up',
-        title: 'Nothing waiting for you right now',
-        subtitle: 'Search for new jobs or adjust what you are looking for anytime.',
-        cta: 'Browse jobs',
+        eyebrow: t('home.allCaughtUp'),
+        title: t('home.hero.caughtUp.title'),
+        subtitle: t('home.hero.caughtUp.subtitle'),
+        cta: t('home.hero.caughtUp.cta'),
         tone: 'ok' as const,
         icon: CheckCircle2,
         onAction: () => setCurrentView('jobs'),
@@ -117,11 +120,14 @@ export const HomeView: React.FC = () => {
         {/* Greeting + one-line status */}
         <div className="flex flex-col gap-1">
           <h1 className="text-[30px] font-semibold tracking-tight text-text">
-            {firstName ? `Welcome back, ${firstName}` : t('nav.today', { defaultValue: 'Today' })}
+            {firstName ? t('home.welcomeBack', { name: firstName }) : t('home.today')}
           </h1>
           <p className="text-base text-text-2">
             {profile
-              ? `${formatNumber(readyToSendApps.length, i18n.language)} ready to send · ${formatNumber(sentApps.length, i18n.language)} sent`
+              ? t('home.statusLine', {
+                  ready: formatNumber(readyToSendApps.length, lang),
+                  sent: formatNumber(sentApps.length, lang),
+                })
               : t('app.tagline')}
           </p>
         </div>
@@ -178,7 +184,7 @@ export const HomeView: React.FC = () => {
                 className="p-4 rounded-[14px] bg-surface border border-border hover:border-border-strong transition-colors flex items-center justify-between gap-3 text-start cursor-pointer"
               >
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-sm text-muted">Ready to send</span>
+                  <span className="text-sm text-muted">{t('home.readyToSend')}</span>
                   <span className="text-[22px] font-bold font-mono tabular-nums text-text">
                     {formatNumber(readyToSendApps.length, i18n.language)}
                   </span>
@@ -192,7 +198,7 @@ export const HomeView: React.FC = () => {
                 className="p-4 rounded-[14px] bg-surface border border-border hover:border-border-strong transition-colors flex items-center justify-between gap-3 text-start cursor-pointer"
               >
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-sm text-muted">Sent applications</span>
+                  <span className="text-sm text-muted">{t('home.sentApps')}</span>
                   <span className="text-[22px] font-bold font-mono tabular-nums text-text">
                     {formatNumber(sentApps.length, i18n.language)}
                   </span>

@@ -6,7 +6,7 @@ import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { formatNumber } from '../../utils/formatters.js';
+import { formatNumber, formatPercent } from '../../utils/formatters.js';
 
 export interface IssuesFixCardProps {
   profile: UserProfileDto;
@@ -56,7 +56,7 @@ export const IssuesFixCard: React.FC<IssuesFixCardProps> = ({
         <CardContent className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-success text-sm font-medium">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('profile.readyToApply', { defaultValue: 'Ready for applications' })}</span>
+            <span>{t('profile.readyToApply')}</span>
           </div>
           <Badge tone="ok" className="tabular-nums">
             {formatNumber(readinessPercent, i18n.language)}%
@@ -70,20 +70,20 @@ export const IssuesFixCard: React.FC<IssuesFixCardProps> = ({
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2 flex-wrap">
-          <CardTitle>{t('profile.fixBeforeApply', { defaultValue: 'Fix before you can apply' })}</CardTitle>
+          <CardTitle>{t('profile.fixBeforeApply')}</CardTitle>
           {blockersCount > 0 && (
             <Badge tone="bad" className="tabular-nums">
-              {formatNumber(blockersCount, i18n.language)} blocker
+              {t('profile.blockerCount', { count: blockersCount, n: formatNumber(blockersCount, i18n.language) })}
             </Badge>
           )}
           {warningsCount > 0 && (
             <Badge tone="warn" className="tabular-nums">
-              {formatNumber(warningsCount, i18n.language)} warning
+              {t('profile.warningCount', { count: warningsCount, n: formatNumber(warningsCount, i18n.language) })}
             </Badge>
           )}
         </div>
         <span className="text-xs font-mono text-muted tabular-nums">
-          Ready: {formatNumber(readinessPercent, i18n.language)}%
+          {t('profile.readiness', { percent: formatPercent(readinessPercent, i18n.language) })}
         </span>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -106,7 +106,7 @@ export const IssuesFixCard: React.FC<IssuesFixCardProps> = ({
                     <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
                   )}
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-text">{issue.suggestedAction}</div>
+                    <div className="text-sm font-medium text-text">{t(issue.messageKey, { defaultValue: issue.suggestedAction })}</div>
                     <div className="text-xs text-muted font-mono" dir="ltr">
                       {issue.fieldPath}
                     </div>
@@ -129,7 +129,7 @@ export const IssuesFixCard: React.FC<IssuesFixCardProps> = ({
                       else if (isEmail) setEmailInput(e.target.value);
                       else setNameInput(e.target.value);
                     }}
-                    placeholder={isPhone ? '+1 555 010 0199' : isEmail ? 'name@example.com' : 'Full Name'}
+                    placeholder={isPhone ? '+1 555 010 0199' : isEmail ? 'name@example.com' : t('profile.fullNamePlaceholder')}
                     aria-label={issue.fieldPath}
                   />
                   <Button
