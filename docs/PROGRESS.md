@@ -23,6 +23,29 @@
 - **Bugs found and fixed:** (1) "Title" line + "Company | City | dates" layout put the company into `title`/`targetTitles` (experience extractor); (2) Persian titles had no role family, so the Persian PM got 0 jobs; (3) "MEAL Coordinator" was unclassified; (4) no score threshold existed in the real discovery path; added `DISCOVERY_MIN_SCORE = 55` in `pipeline_start_discovery`.
 - **Evidence:** `pnpm eval:ci` passes (all 10 profiles: 11-33 results, 100% top-10 family, 8-16 companies, 0% cross-family overlap); `pnpm test` 170/170; `pnpm lint` clean; `cargo test` 18/18.
 
+### 2026-11-29: Discovery supply for remote tech profiles
+- **Status:** COMPLETED & VERIFIED (live diagnostic + simulated job web).
+- **Problem:** remote searches got few role-specific postings. Of 4 remote boards added in `79d26b0`, only Remote OK returned anything: Remotive is refused by our robots.txt check (`remotive.com/robots.txt` disallows `/api/*`), Working Nomads' internal `/jobsapi/` answers 403, and Himalayas was read as the unfiltered "latest 20" feed. The 24 rotating directory boards mostly returned generic engineering roles.
+- **Changes:**
+  - `packages/adapters/src/adapters/remoteQuery.ts`: builds search terms from the query: Latin-script titles plus English phrases for each role family, so Persian titles still work. Also maps the role family to a Remotive category.
+  - Himalayas: uses the documented `GET /jobs/api/search?q=` (https://himalayas.app/api, OpenAPI at `/docs/openapi.json`) with up to 3 searches per run. It reads page 1 only, because robots.txt disallows `/jobs*&page=`. It parses the real fields (`locationRestrictions[]`, `guid`; there is no `id`, so the old adapter gave every job the id `hml_undefined`) and keeps `applicationLink` unchanged, as the terms require.
+  - Remotive: makes one request, using `category=<slug>` or a single-title `search=` (documented in `remotive-com/remote-jobs-api`). Rate limit is now 2/min and responses are cached for 6 h, following Remotive's guidance of at most 4 requests a day. Still blocked by robots.txt; we do not bypass it.
+  - Working Nomads: switched to the documented public feed `/api/exposed_jobs/` (linked from the site footer, about 36 latest jobs). Remote OK documents no filter parameters, so it stays a full feed with local title filtering.
+  - `packages/engine/src/sources/boardSelection.ts`: company boards are now picked by yield memory instead of a plain round-robin. Yield memory is a per-family moving score of in-family postings per board, stored in `kaarjoo-board-yield.json` in app data and written via temp file + rename. Boards that produced in-family postings get up to half the 24 slots. Untried boards come next, those whose industry hints at the family first. Boards tried without results go last, oldest first. The directory's industry/tags turned out to be spread evenly across boards (e.g. GitLab is listed as "Fintech"), so they serve only as a cold-start tie-break.
+  - Eval: `eval/fixtures/jobweb` adds Himalayas (search with relevance ranking), Remote OK and Working Nomads in their live response shapes, plus Remotive's and Himalayas' real robots rules. New assertions: remote front-end profiles get at least 50% of results from the remote boards, with results from each of Himalayas, Remote OK and Working Nomads; and no request goes to a robots-disallowed URL.
+- **Live diagnostic** (2026-11-29, synthetic `frontend_react_en.pdf`, title "Senior Frontend Engineer", remote only, `searchJobsWithStatus` + `rankAllJobsAsync`):
+
+  | run | fetched | front-end | front-end + design share | kept >= 55 (front-end) | by source |
+  |---|---|---|---|---|---|
+  | before (`fe28a8e`) | 110 | 7 | 6% | 50 (6) | WWR 29, Remote OK 12, company boards 69 (5 FE) |
+  | after, run 1 | 114 | 50 | 44% | 78 (48) | Himalayas 48 (48 FE), WWR 29, Remote OK 12, Working Nomads 9, boards 16 |
+  | after, run 2 | 98 | 50 | 51% | 66 (48) | same aggregators; the 24 newly explored boards returned nothing compatible |
+
+  The earlier owner-CV run reported 7 front-end + 9 design of 115. This profile has no design titles, so design stays 0 here.
+- **Simulated job web:** front-end profiles went from 33 to 75 and 71 results (56% / 54% from the remote boards); every profile still has 100% top-10 family and 0% cross-family overlap.
+- **Evidence:** `pnpm eval:ci`, `pnpm test` (185/185) and `pnpm lint` pass.
+- **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
+
 ---
 
 ## Detailed Phase Breakdown

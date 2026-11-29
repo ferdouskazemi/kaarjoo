@@ -22,6 +22,8 @@ import {
   AcbarAdapter,
   JobsAfAdapter,
   defaultAdapterRegistry,
+  clearRemotiveCache,
+  remoteSearchTerms,
 } from '../src/adapters/index.js';
 import type { PoliteHttpClient } from '../src/network/client.js';
 import type { AdapterContext } from '../src/types.js';
@@ -318,6 +320,7 @@ describe('Expanded ATS & Regional Job Adapters', () => {
 
   describe('Remote Feeds (Remotive, RemoteOK, Working Nomads, Himalayas)', () => {
     it('parses Remotive jobs feed', async () => {
+      clearRemotiveCache();
       const json = readFileSync(resolve(__dirname, 'fixtures/remotive.json'), 'utf-8');
       const adapter = new RemotiveAdapter();
       const ctx: AdapterContext = { httpClient: createMockClient(json) };
@@ -341,7 +344,7 @@ describe('Expanded ATS & Regional Job Adapters', () => {
       expect(stubs[0].remoteType).toBe('remote');
     });
 
-    it('parses Working Nomads ElasticSearch hits', async () => {
+    it('parses the Working Nomads exposed_jobs feed', async () => {
       const json = readFileSync(resolve(__dirname, 'fixtures/workingnomads.json'), 'utf-8');
       const adapter = new WorkingNomadsAdapter();
       const ctx: AdapterContext = { httpClient: createMockClient(json) };
@@ -362,6 +365,109 @@ describe('Expanded ATS & Regional Job Adapters', () => {
       expect(stubs).toHaveLength(1);
       expect(stubs[0].title).toBe('Senior React Native Mobile Engineer');
       expect(stubs[0].remoteType).toBe('remote');
+      // The live API has no `id`; the stable id comes from the guid path.
+      expect(stubs[0].id).toBe('hml_mobilefirst_senior-react-native-mobile-engineer');
+      expect(stubs[0].location).toBe('Remote (United States, Canada)');
+      expect(stubs[0].postedAt).toBe(new Date(1774084500 * 1000).toISOString());
+      expect(stubs[0].url).toContain('utm_source=api');
+    });
+  });
+
+  describe('Role-filtered remote searches', () => {
+    function recordingClient(body: (url: string) => unknown): { client: PoliteHttpClient; urls: string[] } {
+      const urls: string[] = [];
+      const client = {
+        fetch: async (url: string) => {
+          urls.push(url);
+          const text = JSON.stringify(body(url));
+          return { status: 200, text: async () => text, json: async <T>() => JSON.parse(text) as T, headers: new Headers(), fromCache: false };
+        },
+      } as unknown as PoliteHttpClient;
+      return { client, urls };
+    }
+
+    const himalayasJob = (slug: string, title: string) => ({
+      title,
+      companyName: 'Acme',
+      companySlug: 'acme',
+      locationRestrictions: [],
+      description: `<p>${title} working with React and TypeScript on our product.</p>`,
+      pubDate: 1774084500,
+      applicationLink: `https://himalayas.app/companies/acme/jobs/${slug}?utm_source=api`,
+      guid: `https://himalayas.app/companies/acme/jobs/${slug}`,
+    });
+
+    it('builds search terms from titles plus English family phrases, skipping non-Latin titles', () => {
+      expect(remoteSearchTerms({ titles: ['Senior Frontend Engineer'], limit: 50 }, 3)).toEqual([
+        'Senior Frontend Engineer',
+        'frontend developer',
+        'frontend engineer',
+      ]);
+      // Persian product-manager titles still get English, role-specific searches.
+      expect(remoteSearchTerms({ titles: ['مدیر محصول'], limit: 50 }, 3)).toEqual(['product manager', 'product owner']);
+      expect(remoteSearchTerms({ limit: 50 }, 3)).toEqual([]);
+    });
+
+    it('Himalayas queries the documented search endpoint per term, page 1 only, and de-duplicates', async () => {
+      const { client, urls } = recordingClient(() => ({
+        jobs: [himalayasJob('frontend-engineer', 'Frontend Engineer'), himalayasJob('backend-engineer', 'Backend Engineer')],
+      }));
+      const stubs = [];
+      for await (const s of new HimalayasAdapter().search({ titles: ['Senior Frontend Engineer'], remoteOnly: true, limit: 50 }, { httpClient: client })) {
+        stubs.push(s);
+      }
+      expect(urls).toEqual([
+        'https://himalayas.app/jobs/api/search?q=Senior%20Frontend%20Engineer',
+        'https://himalayas.app/jobs/api/search?q=frontend%20developer',
+        'https://himalayas.app/jobs/api/search?q=frontend%20engineer',
+      ]);
+      expect(urls.some((u) => u.includes('page='))).toBe(false);
+      // Same job in all three responses is yielded once; the backend role is filtered out locally.
+      expect(stubs.map((s) => s.title)).toEqual(['Frontend Engineer']);
+    });
+
+    it('Himalayas falls back to the browse feed without title terms', () => {
+      expect(new HimalayasAdapter().buildSearchUrls({ limit: 50 })).toEqual(['https://himalayas.app/jobs/api?limit=20']);
+    });
+
+    it('Remotive asks for the role category, or searches a single title', () => {
+      const adapter = new RemotiveAdapter();
+      expect(adapter.buildSearchUrl({ titles: ['Senior Frontend Engineer'], limit: 50 })).toBe(
+        'https://remotive.com/api/remote-jobs?category=software-development'
+      );
+      expect(adapter.buildSearchUrl({ titles: ['Product Designer'], limit: 50 })).toBe('https://remotive.com/api/remote-jobs?category=design');
+      expect(adapter.buildSearchUrl({ titles: ['Wildlife Photographer'], limit: 50 })).toBe(
+        'https://remotive.com/api/remote-jobs?search=Wildlife%20Photographer&limit=100'
+      );
+      expect(adapter.rateLimit.requestsPerMinute).toBeLessThanOrEqual(2);
+    });
+
+    it('Remotive reuses a response instead of re-fetching within its cache window', async () => {
+      clearRemotiveCache();
+      const { client, urls } = recordingClient(() => ({
+        jobs: [{ id: 1, url: 'https://remotive.com/remote-jobs/software-dev/frontend-1', title: 'Frontend Developer', company_name: 'Acme', candidate_required_location: 'Worldwide' }],
+      }));
+      const query = { titles: ['Frontend Developer'], remoteOnly: true, limit: 50 };
+      for (let i = 0; i < 2; i++) {
+        const stubs = [];
+        for await (const s of new RemotiveAdapter().search(query, { httpClient: client })) stubs.push(s);
+        expect(stubs).toHaveLength(1);
+      }
+      expect(urls).toHaveLength(1);
+      clearRemotiveCache();
+    });
+
+    it('Working Nomads reads the documented exposed_jobs feed and filters by title locally', async () => {
+      const { client, urls } = recordingClient(() => [
+        { url: 'https://www.workingnomads.com/job/go/101/', title: 'Senior Frontend Developer', company_name: 'Acme', category_name: 'Development', tags: 'react,typescript', location: 'Europe', description: '<p>React</p>' },
+        { url: 'https://www.workingnomads.com/job/go/102/', title: 'Appointment Setter', company_name: 'Acme', category_name: 'Sales', tags: 'sales', location: '', description: '<p>Calls</p>' },
+      ]);
+      const stubs = [];
+      for await (const s of new WorkingNomadsAdapter().search({ titles: ['Frontend Developer'], remoteOnly: true, limit: 50 }, { httpClient: client })) {
+        stubs.push(s);
+      }
+      expect(urls).toEqual(['https://www.workingnomads.com/api/exposed_jobs/']);
+      expect(stubs.map((s) => [s.id, s.title, s.location])).toEqual([['wn_101', 'Senior Frontend Developer', 'Remote (Europe)']]);
     });
   });
 

@@ -1,8 +1,6 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import {
   classifyRoleFamily,
+  sharesTargetTitleWord,
   type CompanyBoard,
   type JobPosting,
   type JobStub,
@@ -20,6 +18,7 @@ import {
   type DetectedAtsInfo,
   AssistJobAdapter,
 } from '@kaarjoo/adapters';
+import { BoardYieldStore, boardKeyOf, rankBoardsByYield, type BoardObservation } from './boardSelection.js';
 
 export interface SourceSearchStatus {
   id: string;
@@ -48,6 +47,8 @@ const PER_BOARD_CAP = 10;
 const DEFAULT_TOTAL_CAP = 200;
 const MAX_BOARDS_PER_SEARCH = 24;
 const MAX_DETAIL_HYDRATE = 40;
+/** Per-aggregator cap for the remote job boards (Himalayas returns up to 3 x 20 role-specific jobs). */
+const REMOTE_AGGREGATOR_CAP = 50;
 
 const NGO_HUMANITARIAN_FAMILIES = new Set<RoleFamily>(['ngo_programme', 'health', 'finance', 'education']);
 const TECH_FAMILIES = new Set<RoleFamily>(['frontend', 'backend', 'fullstack', 'devops', 'mobile', 'qa', 'engineering', 'data', 'design', 'product']);
@@ -97,14 +98,13 @@ async function runWithConcurrency<T>(
   return results;
 }
 
-function getCursorFilePath(): string {
-  const baseDir = process.env.KAARJOO_APP_DATA_DIR?.trim() || os.tmpdir();
-  return path.join(baseDir, 'kaarjoo-board-cursor.json');
-}
-
 export class JobSourcesManager {
   private customBoards: CompanyBoard[] = [];
-  private memoryCursor = new Map<string, number>();
+  private readonly boardYield: BoardYieldStore;
+
+  constructor(boardYield: BoardYieldStore = new BoardYieldStore()) {
+    this.boardYield = boardYield;
+  }
 
   public getCompanyBoards(): CompanyBoard[] {
     let directoryBoards: CompanyBoard[] = [];
@@ -150,43 +150,6 @@ export class JobSourcesManager {
   }): Promise<HydratedJobStub[]> {
     const res = await this.searchJobsWithStatus(params);
     return res.jobs;
-  }
-
-  private readCursor(cursorKey: string): number {
-    if (this.memoryCursor.has(cursorKey)) {
-      return this.memoryCursor.get(cursorKey)!;
-    }
-    try {
-      const file = getCursorFilePath();
-      if (fs.existsSync(file)) {
-        const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, number>;
-        if (typeof parsed[cursorKey] === 'number' && Number.isFinite(parsed[cursorKey])) {
-          this.memoryCursor.set(cursorKey, parsed[cursorKey]);
-          return parsed[cursorKey];
-        }
-      }
-    } catch (err) {
-      // Non-fatal: reset to 0 if the cursor file is unreadable or corrupt, while logging to sidecar stderr
-      console.warn('[JobSourcesManager] Failed to read board cursor:', err instanceof Error ? err.message : String(err));
-    }
-    return 0;
-  }
-
-  private writeCursor(cursorKey: string, nextValue: number): void {
-    this.memoryCursor.set(cursorKey, nextValue);
-    try {
-      const file = getCursorFilePath();
-      let existing: Record<string, number> = {};
-      if (fs.existsSync(file)) {
-        existing = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, number>;
-      }
-      existing[cursorKey] = nextValue;
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(existing, null, 2), 'utf-8');
-    } catch (err) {
-      // Non-fatal: in-memory cursor still advances even if disk persistence fails
-      console.warn('[JobSourcesManager] Failed to persist board cursor:', err instanceof Error ? err.message : String(err));
-    }
   }
 
   public selectBoardsForQuery(query: SearchQuery): CompanyBoard[] {
@@ -242,20 +205,25 @@ export class JobSourcesManager {
     });
 
     const pool = eligible.length > 0 ? eligible : allBoards.slice(0, MAX_BOARDS_PER_SEARCH);
-    const followed = pool.filter((b) => followedSet.has(`${b.atsType}:${b.boardSlug}`.toLowerCase()));
-    const rotatable = pool.filter((b) => !followedSet.has(`${b.atsType}:${b.boardSlug}`.toLowerCase()));
-
-    const cursorKey = `${Array.from(families).sort().join(',') || 'all'}::${wantsAfghanistan ? 'af' : 'global'}::${query.remoteOnly ? 'remote' : 'any'}`;
+    const followed = pool.filter((b) => followedSet.has(boardKeyOf(b)));
+    const rotatable = pool.filter((b) => !followedSet.has(boardKeyOf(b)));
     if (rotatable.length === 0) return followed;
 
-    const take = Math.min(rotatable.length, MAX_BOARDS_PER_SEARCH);
-    const start = this.readCursor(cursorKey) % rotatable.length;
-    const selected: CompanyBoard[] = [...followed];
-    for (let i = 0; i < take; i++) {
-      selected.push(rotatable[(start + i) % rotatable.length]);
-    }
-    this.writeCursor(cursorKey, (start + take) % rotatable.length);
-    return selected;
+    const picked = rankBoardsByYield(rotatable, {
+      familyKey: this.yieldKeyFor(query),
+      families: Array.from(families),
+      store: this.boardYield,
+      max: MAX_BOARDS_PER_SEARCH,
+    });
+    return [...followed, ...picked];
+  }
+
+  /** Yield memory is kept per role-family set and region, e.g. "frontend::global". */
+  private yieldKeyFor(query: SearchQuery): string {
+    const titleTerms = (query.titles && query.titles.length > 0 ? query.titles : query.keywords) || [];
+    const families = Array.from(new Set(titleTerms.map((t) => classifyRoleFamily(t)).filter((f) => f !== 'other'))).sort();
+    const wantsAfghanistan = (query.locations || []).some((loc) => /(afghanistan|kabul|herat|mazar|kandahar)/i.test(loc));
+    return `${families.join(',') || 'all'}::${wantsAfghanistan ? 'af' : 'global'}`;
   }
 
   public async searchJobsWithStatus(params: {
@@ -316,6 +284,11 @@ export class JobSourcesManager {
     }
     const sourceTasks: SourceTask[] = [];
 
+    const queryFamilies = new Set<RoleFamily>(families);
+    const isInFamily = (title: string) =>
+      queryFamilies.has(classifyRoleFamily(title)) || sharesTargetTitleWord(titleTerms, title);
+    const boardObservations: BoardObservation[] = [];
+
     const addAdapterTask = (sourceLabel: string, adapterId: string, q: SearchQuery, board?: CompanyBoard) => {
       const adapter = defaultAdapterRegistry.get(adapterId);
       if (!adapter) return;
@@ -351,6 +324,13 @@ export class JobSourcesManager {
             return [];
           } finally {
             clearTimeout(timer);
+            if (board) {
+              boardObservations.push({
+                boardKey: boardKeyOf(board),
+                total: collected.length,
+                inFamily: collected.filter((s) => isInFamily(s.title)).length,
+              });
+            }
           }
         },
       });
@@ -373,10 +353,11 @@ export class JobSourcesManager {
     }
 
     // Remote-first aggregators: one rotation of company boards rarely holds many openings for a
-    // given role at once, so remote searches also query the large remote job boards.
+    // given role at once, so remote searches also query the large remote job boards. Himalayas and
+    // Remotive filter server-side by the query's titles / role category (see remoteQuery.ts).
     if (query.remoteOnly && !isNgoOrHumanitarian) {
-      for (const id of ['remotive', 'remoteok', 'himalayas', 'workingnomads']) {
-        addAdapterTask(id, id, { ...query, limit: 30 });
+      for (const id of ['himalayas', 'remotive', 'remoteok', 'workingnomads']) {
+        addAdapterTask(id, id, { ...query, limit: REMOTE_AGGREGATOR_CAP });
       }
     }
 
@@ -394,6 +375,9 @@ export class JobSourcesManager {
       sourceTasks.map((t) => t.run),
       DEFAULT_MAX_CONCURRENCY
     );
+    if (families.size > 0) {
+      this.boardYield.record(this.yieldKeyFor(query), boardObservations);
+    }
 
     const seenKeys = new Set<string>();
     for (const batch of batches) {

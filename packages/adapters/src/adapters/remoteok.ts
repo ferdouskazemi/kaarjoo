@@ -23,8 +23,11 @@ export class RemoteOKAdapter implements SourceAdapter {
   public readonly homepage = 'https://remoteok.com';
   public readonly mode = 'link-only';
   public readonly termsReviewed = {
-    date: '2026-01-01',
-    notes: 'Remote OK provides a public unauthenticated JSON feed (/api) for personal and ecosystem job distribution.',
+    date: '2026-11-29',
+    notes:
+      'Public JSON feed at /api (latest ~100 jobs). Terms in the feed: link back to the Remote OK URL and name ' +
+      'Remote OK as the source. No filter parameters are documented, so the feed is read once and filtered ' +
+      'locally by title; robots.txt allows "/" for generic agents.',
   };
   public readonly rateLimit = {
     requestsPerMinute: 20,

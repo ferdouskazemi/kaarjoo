@@ -251,22 +251,150 @@ function jobsaf(url: URL): Response | null {
   return xml(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Jobs.af</title>${items}</channel></rss>`);
 }
 
-const HANDLERS = [greenhouse, lever, ashby, workable, smartrecruiters, weworkremotely, reliefweb, unjobs, acbar, jobsaf];
+const PUBLISHED_EPOCH = Math.floor(Date.parse(PUBLISHED_ISO) / 1000);
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+/** Himalayas category labels per fixture family, in the live API's "Title-Case-Dashed" style. */
+const HIMALAYAS_CATEGORIES: Record<string, string[]> = {
+  frontend: ['Frontend-Developer', 'Web-Developer', 'Software-Engineer'],
+  backend: ['Backend-Developer', 'Software-Engineer'],
+  devops: ['DevOps-Engineer', 'Cloud-Engineer'],
+  design: ['Product-Designer', 'UX-Designer'],
+  product: ['Product-Manager'],
+  ml: ['Machine-Learning-Engineer', 'AI-Engineer'],
+  data: ['Data-Scientist', 'Data-Analyst'],
+  sales: ['Account-Executive', 'Sales'],
+};
+
+/** Words that appear in most titles and so barely move Himalayas' relevance ranking. */
+const WEAK_QUERY_WORDS = new Set(['senior', 'junior', 'lead', 'staff', 'engineer', 'developer', 'manager', 'specialist']);
+
+function himalayas(url: URL): Response | null {
+  if (url.hostname !== 'himalayas.app' || !url.pathname.startsWith('/jobs/api')) return null;
+  const all = postingsFor('himalayas');
+  const toJob = (p: FixturePosting) => {
+    const guid = `https://himalayas.app/companies/${slugify(p.company)}/jobs/${slugify(p.title)}-${p.numericId}`;
+    return {
+      title: p.title,
+      excerpt: plain(p.descriptionHtml).slice(0, 160),
+      companyName: p.company,
+      companySlug: slugify(p.company),
+      companyLogo: '',
+      employmentType: 'Full Time',
+      minSalary: null,
+      maxSalary: null,
+      seniority: [/^senior|^staff/i.test(p.title) ? 'Senior' : 'Mid-level'],
+      currency: 'USD',
+      locationRestrictions: p.locationRestrictions ?? [],
+      timezoneRestrictions: [],
+      categories: HIMALAYAS_CATEGORIES[p.family] ?? ['Other'],
+      parentCategories: ['Developer'],
+      description: p.descriptionHtml,
+      pubDate: PUBLISHED_EPOCH,
+      expiryDate: PUBLISHED_EPOCH + 60 * 86400,
+      applicationLink: `${guid}?utm_source=api`,
+      guid,
+    };
+  };
+  const page = (jobs: FixturePosting[], total: number) =>
+    json({ comments: 'Search results come 20 to a page.', updatedAt: PUBLISHED_EPOCH, offset: 0, limit: 20, totalCount: total, jobs: jobs.map(toJob) });
+
+  if (url.pathname === '/jobs/api/search') {
+    // Relevance search over title + categories, 20 per page (page 1 only: robots.txt disallows "&page=").
+    const words = (url.searchParams.get('q') || '').toLowerCase().split(/[^a-z0-9.+#]+/).filter(Boolean);
+    const scored = all
+      .map((p, idx) => {
+        const title = p.title.toLowerCase();
+        const cats = (HIMALAYAS_CATEGORIES[p.family] ?? []).join(' ').toLowerCase();
+        let score = 0;
+        for (const w of words) {
+          const weight = WEAK_QUERY_WORDS.has(w) ? 0.25 : 1;
+          if (title.includes(w)) score += 2 * weight;
+          else if (cats.includes(w)) score += weight;
+        }
+        return { p, idx, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.idx - b.idx);
+    return page(scored.slice(0, 20).map((x) => x.p), scored.length);
+  }
+  if (url.pathname === '/jobs/api') return page(all.slice(0, 20), all.length);
+  return notFound();
+}
+
+function remoteok(url: URL): Response | null {
+  if (url.hostname !== 'remoteok.com' || url.pathname !== '/api') return null;
+  const legal = { last_updated: PUBLISHED_EPOCH, legal: 'API Terms of Service: Please link back to the URL on Remote OK and mention Remote OK as a source.' };
+  const jobs = postingsFor('remoteok').map((p) => {
+    const slug = `remote-${slugify(p.title)}-${slugify(p.company)}-${p.numericId}`;
+    return {
+      slug,
+      id: String(p.numericId),
+      epoch: PUBLISHED_EPOCH,
+      date: PUBLISHED_ISO,
+      company: p.company,
+      company_logo: '',
+      position: p.title,
+      tags: [p.family, 'full time'],
+      description: p.descriptionHtml,
+      location: '',
+      apply_url: `https://remoteOK.com/remote-jobs/${slug}`,
+      salary_min: 0,
+      salary_max: 0,
+      url: `https://remoteOK.com/remote-jobs/${slug}`,
+    };
+  });
+  return json([legal, ...jobs]);
+}
+
+function workingnomads(url: URL): Response | null {
+  if (url.hostname !== 'www.workingnomads.com') return null;
+  // The internal Elasticsearch endpoint refuses automated clients, as it does live.
+  if (url.pathname.startsWith('/jobsapi/')) return new Response('Forbidden', { status: 403 });
+  if (url.pathname !== '/api/exposed_jobs/') return notFound();
+  return json(
+    postingsFor('workingnomads').map((p) => ({
+      url: `https://www.workingnomads.com/job/go/${p.numericId}/`,
+      title: p.title,
+      company_name: p.company,
+      category_name: p.family === 'design' ? 'Design' : p.family === 'admin' ? 'Administration' : p.family === 'sales' ? 'Sales' : 'Development',
+      tags: `${p.family},remote`,
+      location: 'Anywhere',
+      pub_date: '2026-11-27T04:00:00-05:00',
+      description: p.descriptionHtml,
+    }))
+  );
+}
+
+/** robots.txt as served live (2026-11-29), trimmed to the rules that touch the endpoints Kaarjoo calls. */
+const ROBOTS: Record<string, string> = {
+  'remotive.com': ['User-agent: *', 'Disallow: /*search=', 'Disallow: /jobs/*', 'Disallow: /api/*', 'Disallow: /*category='].join('\n'),
+  'himalayas.app': ['User-Agent: *', 'Allow: /', 'Disallow: /apply', 'Disallow: /jobs?page=', 'Disallow: /jobs*&page=', 'Disallow: /jobs/*?page='].join('\n'),
+};
+
+const HANDLERS = [greenhouse, lever, ashby, workable, smartrecruiters, weworkremotely, reliefweb, unjobs, acbar, jobsaf, himalayas, remoteok, workingnomads];
 
 export interface MockFetchStats {
   requests: number;
   byHost: Map<string, number>;
+  /** Every URL requested, in order (robots.txt included). */
+  urls: string[];
 }
 
 export function installJobWebFetch(): MockFetchStats {
-  const stats: MockFetchStats = { requests: 0, byHost: new Map() };
+  const stats: MockFetchStats = { requests: 0, byHost: new Map(), urls: [] };
   globalThis.fetch = (async (input: string | URL | Request) => {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(raw);
     stats.requests++;
+    stats.urls.push(raw);
     stats.byHost.set(url.hostname, (stats.byHost.get(url.hostname) ?? 0) + 1);
     if (url.pathname === '/robots.txt') {
-      return new Response('User-agent: *\nAllow: /\n', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+      const body = ROBOTS[url.hostname] ?? 'User-agent: *\nAllow: /\n';
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain' } });
     }
     for (const handler of HANDLERS) {
       const res = handler(url);

@@ -27,6 +27,10 @@ const MIN_RESULTS = 5;
 const MIN_TOP10_FAMILY = 0.8;
 const MIN_COMPANIES = 5;
 const MAX_OVERLAP = 0.2;
+/** Remote job boards queried for remote searches (packages/engine/src/sources/handler.ts). */
+const REMOTE_BOARDS = new Set(['himalayas', 'remotive', 'remoteok', 'workingnomads']);
+/** A remote front-end profile must get most of its results from the remote job boards. */
+const MIN_REMOTE_BOARD_SHARE = 0.5;
 
 // Isolate the board-rotation cursor file from the developer's real app data.
 const APP_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kaarjoo-discovery-eval-'));
@@ -42,6 +46,7 @@ interface ScenarioResult {
   scores: Map<string, number>;
   top10Family: number;
   companies: number;
+  remoteBoardShare: number;
   failedSources: string[];
 }
 
@@ -130,6 +135,8 @@ async function main() {
     const top10Family = top10.length ? top10.filter((j) => inFamily(spec, j.title)).length / top10.length : 0;
     const companies = new Set(kept.map((j) => j.company)).size;
     const failedSources = search.sources.filter((s) => s.status === 'failed').map((s) => `${s.id}: ${s.error}`);
+    const fromRemoteBoards = kept.filter((j) => REMOTE_BOARDS.has(j.sourceId));
+    const remoteBoardShare = kept.length ? fromRemoteBoards.length / kept.length : 0;
 
     const r: ScenarioResult = {
       spec,
@@ -141,6 +148,7 @@ async function main() {
       scores,
       top10Family,
       companies,
+      remoteBoardShare,
       failedSources,
     };
     results.push(r);
@@ -152,6 +160,15 @@ async function main() {
       failures.push(`${tag} top-10 role-family ${pct(top10Family)} < ${pct(MIN_TOP10_FAMILY)}; off-family: ${off.join(', ')}`);
     }
     if (companies < MIN_COMPANIES) failures.push(`${tag} ${companies} distinct companies (need ${MIN_COMPANIES})`);
+    // Supply: remote front-end searches must be fed mainly by the role-filtered remote job boards.
+    if (query.remoteOnly && spec.label.startsWith('frontend')) {
+      if (remoteBoardShare < MIN_REMOTE_BOARD_SHARE) {
+        failures.push(`${tag} only ${pct(remoteBoardShare)} of results come from remote job boards (need ${pct(MIN_REMOTE_BOARD_SHARE)})`);
+      }
+      for (const board of ['himalayas', 'remoteok', 'workingnomads']) {
+        if (!fromRemoteBoards.some((j) => j.sourceId === board)) failures.push(`${tag} no results from ${board}`);
+      }
+    }
     for (const j of kept) {
       if ((j.descriptionMarkdown ?? '').trim().length < j.title.length * 3) {
         failures.push(`${tag} "${j.title}" from ${j.sourceId} has no real description (${(j.descriptionMarkdown ?? '').length} chars)`);
@@ -168,6 +185,15 @@ async function main() {
       }
     }
   }
+
+  // Politeness: Remotive's robots.txt disallows /api/*, and Himalayas' disallows "/jobs*&page=".
+  const robotsViolations = stats.urls.filter((u) => {
+    const url = new URL(u);
+    if (url.pathname === '/robots.txt') return false;
+    if (url.hostname === 'remotive.com') return true;
+    return url.hostname === 'himalayas.app' && url.searchParams.has('page');
+  });
+  if (robotsViolations.length) failures.push(`requests disallowed by robots.txt: ${robotsViolations.slice(0, 5).join(', ')}`);
 
   // Cross-profile overlap: share of the smaller result set found in the other one.
   // Profiles in the same role family (e.g. the two frontend résumés) are expected to overlap.
@@ -202,11 +228,11 @@ async function main() {
 
   // Report
   console.log('\nDiscovery eval (simulated job web: %d postings, %d fixture boards)\n', JOB_WEB.length, FIXTURE_BOARDS.length);
-  console.log('| profile | file | extracted titles | skills | fetched | results | top-10 family | companies | max overlap |');
-  console.log('|---|---|---|---|---|---|---|---|---|');
+  console.log('| profile | file | extracted titles | skills | fetched | results | top-10 family | companies | remote boards | max overlap |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|');
   for (const r of results) {
     console.log(
-      `| ${r.spec.label} | ${r.spec.file} | ${r.extractedTitles.join('; ') || '(none)'} | ${r.extractedSkills} | ${r.fetched} | ${r.results.length} | ${pct(r.top10Family)} | ${r.companies} | ${pct(overlapOf.get(r.spec.label) ?? 0)} |`
+      `| ${r.spec.label} | ${r.spec.file} | ${r.extractedTitles.join('; ') || '(none)'} | ${r.extractedSkills} | ${r.fetched} | ${r.results.length} | ${pct(r.top10Family)} | ${r.companies} | ${pct(r.remoteBoardShare)} | ${pct(overlapOf.get(r.spec.label) ?? 0)} |`
     );
   }
   for (const r of results) {
