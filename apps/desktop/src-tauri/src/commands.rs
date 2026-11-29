@@ -11,6 +11,9 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 const MAX_RESUME_BYTES: u64 = 25 * 1024 * 1024; // 25 MB
+/// Minimum match score a discovered job needs before the pipeline shows it.
+/// eval/scripts/run-discovery-eval.ts asserts against the same value.
+pub(crate) const DISCOVERY_MIN_SCORE: f64 = 55.0;
 
 // -----------------------------------------------------------------------------
 // System
@@ -459,6 +462,24 @@ pub(crate) fn apply_matches_to_search_jobs(
     });
 
     jobs
+}
+
+/// Keeps only jobs that cleared the discovery threshold. If ranking failed for the whole
+/// search (no job has a score), the unranked list is returned so the user still sees the
+/// role-filtered results instead of an empty drawer.
+pub(crate) fn filter_discovery_results(jobs: Vec<JobPostingDto>) -> Vec<JobPostingDto> {
+    if jobs.iter().all(|j| j.match_score.is_none()) {
+        if !jobs.is_empty() {
+            tracing::warn!(
+                count = jobs.len(),
+                "Discovery results are unranked; returning them without the score threshold"
+            );
+        }
+        return jobs;
+    }
+    jobs.into_iter()
+        .filter(|j| j.match_score.is_some_and(|s| s >= DISCOVERY_MIN_SCORE))
+        .collect()
 }
 
 pub(crate) async fn persist_search_results_and_matches(
@@ -1046,7 +1067,7 @@ pub async fn pipeline_start_discovery(
         "task:progress",
         json!({ "taskId": task_id, "stage": "discover", "pct": 100, "message": "Discovery complete" }),
     );
-    Ok(search_res.jobs)
+    Ok(filter_discovery_results(search_res.jobs))
 }
 
 pub(crate) fn extract_export_pdf_path(pdf_val: &serde_json::Value) -> Option<String> {
@@ -1879,6 +1900,52 @@ fn chrono_lite_iso() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn discovery_job(id: &str, score: Option<f64>) -> JobPostingDto {
+        JobPostingDto {
+            id: id.to_string(),
+            source_id: "greenhouse".to_string(),
+            source_name: "Acme".to_string(),
+            canonical_url: format!("https://example.com/{}", id),
+            apply_url: format!("https://example.com/{}", id),
+            title: format!("Job {}", id),
+            company: "Acme".to_string(),
+            location: Some("Remote".to_string()),
+            remote_type: "remote".to_string(),
+            employment_type: None,
+            salary: None,
+            description_markdown: "Full description".to_string(),
+            requirements: vec![],
+            posted_at: None,
+            expires_at: None,
+            ats_type: "greenhouse".to_string(),
+            content_hash: format!("hash_{}", id),
+            sim_hash: None,
+            match_score: score,
+        }
+    }
+
+    #[test]
+    fn test_filter_discovery_results_applies_threshold() {
+        let jobs = vec![
+            discovery_job("high", Some(81.0)),
+            discovery_job("edge", Some(DISCOVERY_MIN_SCORE)),
+            discovery_job("low", Some(54.9)),
+            discovery_job("unscored", None),
+        ];
+        let ids: Vec<String> = filter_discovery_results(jobs)
+            .into_iter()
+            .map(|j| j.id)
+            .collect();
+        assert_eq!(ids, vec!["high".to_string(), "edge".to_string()]);
+    }
+
+    #[test]
+    fn test_filter_discovery_results_keeps_unranked_search() {
+        let jobs = vec![discovery_job("a", None), discovery_job("b", None)];
+        assert_eq!(filter_discovery_results(jobs).len(), 2);
+        assert!(filter_discovery_results(vec![]).is_empty());
+    }
 
     #[test]
     fn test_map_execute_status_never_fabricates_needs_review() {

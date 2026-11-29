@@ -132,6 +132,34 @@ function resolveHeaderLines(pendingLines: string[]): { title?: string; company?:
   return { title: first, company: second };
 }
 
+/**
+ * Handles the common layout where the job title sits on its own line and the next line
+ * carries "Company | City | 2021 - Present" (or "Company, City • 2021 - Present").
+ * Without this, the company is read as the title and the city as the company.
+ */
+function titleLineAboveCompanyDateLine(
+  pendingLines: string[],
+  cleanedDateLine: string
+): { title: string; company?: string; location?: string } | null {
+  const above = pendingLines[pendingLines.length - 1];
+  if (!above || !cleanedDateLine) return null;
+  if (isDateLikeCandidate(above) || /[.!?:]$/.test(above) || above.split(/\s+/).length > 10) return null;
+  if (ROLE_HINT_REGEX.test(cleanedDateLine)) return null;
+
+  const parts = cleanedDateLine
+    .split(/\s*[|•·]\s*|\s+[—–-]\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const hasSeparator = parts.length >= 2;
+  if (!ROLE_HINT_REGEX.test(above) && !hasSeparator) return null;
+
+  if (parts.length === 1 && parts[0].includes(',')) {
+    const [company, ...loc] = parts[0].split(',').map((p) => p.trim()).filter(Boolean);
+    return { title: above, company, location: loc.join(', ') || undefined };
+  }
+  return { title: above, company: parts[0], location: parts.slice(1).join(', ') || undefined };
+}
+
 export function extractExperiences(sectionText: string): ExperienceItem[] {
   if (!sectionText.trim()) return [];
 
@@ -176,10 +204,19 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
 
     if (isDateLine && !isBullet) {
       const cleaned = stripDates(line);
-      const header = cleaned
+      const titleAbove = titleLineAboveCompanyDateLine(pendingLines, cleaned);
+      const header = titleAbove
+        ? titleAbove
+        : cleaned
         ? splitInlineTitleAndCompany(cleaned)
         : resolveHeaderLines(pendingLines);
       pendingLines = [];
+
+      if (titleAbove) {
+        flushCurrent();
+        currentItem = { ...titleAbove, startDate, endDate, isCurrent };
+        continue;
+      }
 
       // Two-line company-first header:
       // e.g. "INOLITIX, CA, United States • 2022 – Present"

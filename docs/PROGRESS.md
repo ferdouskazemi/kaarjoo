@@ -16,6 +16,13 @@
 * **Phase 8: Localization (i18n) & Automated Character Guards** — **COMPLETED & ENFORCED** (100% key parity across English and Persian dictionaries, zero hardcoded Persian/Arabic characters outside `src/i18n`, automated Vitest parity and character guard tests, pseudo-locale `en-XA` generator, date-fns-jalali and localized number/currency formatting)
 * **Phase 9: Scaled Job Discovery & 5,000+ Company Directory (FTS5 Search)** — **COMPLETED & VERIFIED** (25 source adapters implemented & tested, offline data pipeline with 5,650 validated companies, 228 KB compressed snapshot with SHA-256 manifest, SQLite FTS5 synchronized full-text search achieving 16.8ms latency on 100,000 jobs, directory browser UI with follow/unfollow)
 
+
+### 2026-11-29: Discovery test bench rebuilt (master prompt Step 0) + bugs it exposed
+- **Status:** COMPLETED & VERIFIED for the simulated job web. PARTIAL overall: the A6 "why no results" UI copy and the real-app screen recording are not done.
+- **Bench:** `eval/fixtures/jobweb/` serves 449 synthetic postings (16 company ATS boards x 20 + ReliefWeb, UNjobs, ACBAR, Jobs.af, WeWorkRemotely) in each source's real response shape, with "Go vs Chicago/Google" and "NGO Data Scientist" traps. `eval/fixtures/discovery-resumes/` holds 10 synthetic PDF/DOCX résumés (incl. Persian PM, bilingual ML, Angular/Vue) run through the real ingestion pipeline, then the Rust query logic, `jobs.search`, `matching.rankAllJobsAsync` and the 55 threshold. It checks result count, top-10 family, company spread, cross-family overlap, A->B bleed and traps.
+- **Bugs found and fixed:** (1) "Title" line + "Company | City | dates" layout put the company into `title`/`targetTitles` (experience extractor); (2) Persian titles had no role family, so the Persian PM got 0 jobs; (3) "MEAL Coordinator" was unclassified; (4) no score threshold existed in the real discovery path; added `DISCOVERY_MIN_SCORE = 55` in `pipeline_start_discovery`.
+- **Evidence:** `pnpm eval:ci` passes (all 10 profiles: 11-33 results, 100% top-10 family, 8-16 companies, 0% cross-family overlap); `pnpm test` 170/170; `pnpm lint` clean; `cargo test` 18/18.
+
 ---
 
 ## Detailed Phase Breakdown

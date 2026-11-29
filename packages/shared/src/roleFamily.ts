@@ -44,7 +44,7 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   {
     family: 'ngo_programme',
     pattern:
-      /\b(programme officer|program officer|program coordinator|programme coordinator|program manager|programme manager|ngo|humanitarian|grant manager|m&e|monitoring and evaluation|field coordinator|protection officer|livelihood)\b/i,
+      /\b(programme officer|program officer|program coordinator|programme coordinator|program manager|programme manager|ngo|humanitarian|grant manager|m&e|meal|monitoring(?:,| and)? evaluation|field coordinator|protection officer|livelihood)\b/i,
   },
   {
     family: 'legal',
@@ -105,11 +105,58 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   },
 ];
 
+/**
+ * Persian/Dari job titles. JS `\b` does not treat Persian letters as word characters, so these
+ * patterns match on normalized phrases (ZWNJ -> space, Arabic yeh/kaf -> Persian) instead.
+ * Order matters: specific phrases come before generic ones.
+ */
+const PERSIAN_FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
+  { family: 'health', pattern: /(پرستار|پزشک|داکتر|دکتر|ماما|قابله|دندان ?پزشک|داروساز|فیزیوتراپ)/ },
+  { family: 'finance', pattern: /(حسابدار|حسابرس|مدیر مالی|کارشناس مالی|مسئول مالی|افسر مالی|امور مالی|خزانه دار)/ },
+  { family: 'ngo_programme', pattern: /(مسئول برنامه|افسر برنامه|هماهنگ کننده برنامه|مدیر برنامه|نظارت و ارزیابی|بشردوستانه|مسئول پروژه های انکشافی)/ },
+  { family: 'education', pattern: /(معلم|آموزگار|استاد|مدرس|مربی آموزشی)/ },
+  { family: 'design', pattern: /(طراح (رابط|تجربه|محصول|گرافیک|ui|ux)|طراح وب)/i },
+  { family: 'product', pattern: /(مدیر محصول|مالک محصول|مدیریت محصول|اسکرام مستر)/ },
+  { family: 'data', pattern: /(دانشمند داده|تحلیلگر داده|مهندس داده|یادگیری ماشین|هوش مصنوعی)/ },
+  { family: 'devops', pattern: /(دواپس|دوآپس|مهندس زیرساخت|مهندس ابری)/ },
+  { family: 'frontend', pattern: /(فرانت ?اند|فرانت ?ند|رابط کاربری)/ },
+  { family: 'backend', pattern: /(بک ?اند|بک ?ند)/ },
+  { family: 'fullstack', pattern: /(فول ?استک)/ },
+  { family: 'mobile', pattern: /(اندروید|موبایل|آی ?او ?اس)/ },
+  { family: 'sales', pattern: /(فروش|توسعه بازار|توسعه کسب و کار)/ },
+  { family: 'marketing', pattern: /(بازاریابی|مارکتینگ|تبلیغات)/ },
+  { family: 'hr', pattern: /(منابع انسانی|کارگزینی|جذب و استخدام)/ },
+  { family: 'legal', pattern: /(حقوقی|وکیل|مشاور حقوقی)/ },
+  { family: 'operations', pattern: /(لجستیک|تدارکات|عملیات|انبار)/ },
+  { family: 'engineering', pattern: /(مهندس نرم افزار|برنامه نویس|توسعه دهنده|مهندس کامپیوتر)/ },
+];
+
+const PERSIAN_CHAR_REGEX = /[؀-ۿ]/;
+
+function normalizePersianTitle(title: string): string {
+  return title
+    .replace(/‌/g, ' ')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[ً-ْ]/g, '')
+    .replace(/[-‌]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function classifyRoleFamily(title: string): RoleFamily {
   if (!title) return 'other';
   for (const rule of FAMILY_RULES) {
     if (rule.pattern.test(title)) {
       return rule.family;
+    }
+  }
+  if (PERSIAN_CHAR_REGEX.test(title)) {
+    const normalized = normalizePersianTitle(title);
+    for (const rule of PERSIAN_FAMILY_RULES) {
+      if (rule.pattern.test(normalized)) {
+        return rule.family;
+      }
     }
   }
   return 'other';
