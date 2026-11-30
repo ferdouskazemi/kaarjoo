@@ -8,6 +8,7 @@ import { resolveAllowedEnginePath, resolveExportPath } from './utils/pathGuard.j
 import {
   getModelManifestWithStatus,
   downloadModelWithResume,
+  type DownloadProgressEvent,
 } from './ai/modelManifest.js';
 import { defaultLlamaRuntime } from './ai/llamaRuntime.js';
 import {
@@ -80,6 +81,13 @@ server.register('system.discoverBrowsers', {
   handler: () => discoverSystemBrowsers(),
 });
 
+interface ActiveModelDownload {
+  controller: AbortController;
+  last?: DownloadProgressEvent;
+}
+/** Model downloads running in the background, keyed by model id (one at most per model). */
+const activeModelDownloads = new Map<string, ActiveModelDownload>();
+
 server.register('models.getStatus', {
   inputSchema: z.unknown().optional(),
   handler: () => getModelManifestWithStatus(),
@@ -107,11 +115,56 @@ server.register('models.download', {
   inputSchema: z.object({
     modelId: z.string().min(1),
   }),
+  // Starts (or joins) a background download and returns the model's status right away, so a
+  // multi-gigabyte file is never cut off by the RPC timeout. Progress, pause, completion and
+  // errors arrive as 'models.downloadProgress' notifications.
   handler: async ({ modelId }) => {
-    return downloadModelWithResume(modelId, (ev) => {
-      server.sendNotification('models.downloadProgress', ev);
-    });
+    const status = getModelManifestWithStatus().find((m) => m.id === modelId);
+    if (!status) throw new Error(`Unknown model id '${modelId}' in manifest`);
+    if (!status.installed && !activeModelDownloads.has(modelId)) {
+      const job: ActiveModelDownload = { controller: new AbortController() };
+      activeModelDownloads.set(modelId, job);
+      void downloadModelWithResume(
+        modelId,
+        (ev) => {
+          job.last = ev;
+          server.sendNotification('models.downloadProgress', ev);
+        },
+        job.controller.signal
+      )
+        .catch((err) => {
+          // The failure (or pause) was already sent as a progress event with its message.
+          console.warn(`[models] download ${modelId} stopped:`, err instanceof Error ? err.message : String(err));
+        })
+        .finally(() => activeModelDownloads.delete(modelId));
+    }
+    return status;
   },
+});
+
+server.register('models.downloadCancel', {
+  inputSchema: z.object({ modelId: z.string().min(1) }),
+  handler: async ({ modelId }) => {
+    const job = activeModelDownloads.get(modelId);
+    job?.controller.abort();
+    return { cancelled: Boolean(job) };
+  },
+});
+
+server.register('models.activeDownloads', {
+  inputSchema: z.unknown().optional(),
+  handler: () =>
+    Array.from(activeModelDownloads.entries()).map(([modelId, job]) => ({
+      modelId,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      bytesPerSec: 0,
+      etaSec: null,
+      connections: 0,
+      status: 'downloading',
+      ...job.last,
+    })),
 });
 
 server.register('system.getHardwareSpecs', {

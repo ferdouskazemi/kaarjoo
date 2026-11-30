@@ -2008,6 +2008,36 @@ pub async fn models_download(
         .map_err(|e| format!("Failed to parse model download response: {}", e))
 }
 
+/// Pauses a background model download; the next "Download" resumes from the saved chunks.
+#[tauri::command]
+#[specta::specta]
+pub async fn models_download_cancel(
+    state: State<'_, AppState>,
+    model_id: String,
+) -> Result<bool, String> {
+    let res = state
+        .engine
+        .request("models.downloadCancel", json!({ "modelId": model_id }))
+        .await?;
+    Ok(res
+        .get("cancelled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false))
+}
+
+/// Downloads still running in the engine, so the UI can show them after navigating away.
+#[tauri::command]
+#[specta::specta]
+pub async fn models_active_downloads(
+    state: State<'_, AppState>,
+) -> Result<Vec<ModelDownloadProgressDto>, String> {
+    let res = state
+        .engine
+        .request("models.activeDownloads", json!({}))
+        .await?;
+    serde_json::from_value(res).map_err(|e| format!("Failed to parse active downloads: {}", e))
+}
+
 /// Most recent `max_lines` lines of the newest daily log file (app + engine stderr).
 pub(crate) fn read_recent_log_lines(
     logs_dir: &std::path::Path,

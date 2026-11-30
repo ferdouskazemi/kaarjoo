@@ -62,6 +62,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         commands::models_get_status,
         commands::models_detect_hardware,
         commands::models_download,
+        commands::models_download_cancel,
+        commands::models_active_downloads,
         commands::logs_get_recent,
         commands::applications_skip_review,
     ])

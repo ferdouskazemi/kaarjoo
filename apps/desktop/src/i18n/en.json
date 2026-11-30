@@ -449,7 +449,10 @@
     "clearSelection": "Clear",
     "batchAlreadyRunning": "A batch is already running. Wait for it or stop it first.",
     "prepareAndApply_one": "Prepare & apply ({{n}})",
-    "prepareAndApply_other": "Prepare & apply ({{n}})"
+    "prepareAndApply_other": "Prepare & apply ({{n}})",
+    "showManual_one": "Show {{n}} manual-only job",
+    "showManual_other": "Show {{n}} manual-only jobs",
+    "hideManual": "Hide manual-only jobs"
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -759,7 +762,27 @@
     "noFolders": "none",
     "tierLiteName": "Lite (3B–4B)",
     "tierStandardName": "Standard (7B–9B)",
-    "tierProName": "Pro (14B+)"
+    "tierProName": "Pro (14B+)",
+    "download": {
+      "connecting": "Connecting…",
+      "ofTotal": "{{done}} of {{total}}",
+      "speed": "{{speed}}/s",
+      "connections": "{{n}} connections",
+      "verifying": "Checking the file is complete and untampered… {{percent}}%",
+      "pausedAt": "Paused at {{percent}}% ({{done}} of {{total}}). Resume any time; nothing is lost.",
+      "etaSeconds": "about {{n}} s left",
+      "etaMinutes": "about {{n}} min left",
+      "etaHours": "about {{h}} h {{m}} min left",
+      "recommended": "Recommended for this computer",
+      "roleEmbedding": "Better job matching",
+      "roleInstruct": "Writing and reasoning",
+      "pause": "Pause",
+      "resume": "Resume",
+      "retry": "Retry",
+      "checking": "Checking…",
+      "oneAtATime": "One download at a time, so each gets your full connection speed.",
+      "progressLabel": "Download progress for {{name}}"
+    }
   },
   "errors": {
     "engineDisconnected": "Local engine is disconnected. Please check that the background service is running.",

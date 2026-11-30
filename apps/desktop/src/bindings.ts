@@ -317,6 +317,28 @@ async modelsDownload(modelId: string) : Promise<Result<ModelStatusDto, string>> 
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Pauses a background model download; the next "Download" resumes from the saved chunks.
+ */
+async modelsDownloadCancel(modelId: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("models_download_cancel", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Downloads still running in the engine, so the UI can show them after navigating away.
+ */
+async modelsActiveDownloads() : Promise<Result<ModelDownloadProgressDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("models_active_downloads") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async logsGetRecent(maxLines: number | null) : Promise<Result<LogsSnapshotDto, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("logs_get_recent", { maxLines }) };
@@ -382,6 +404,11 @@ lines: string[];
 setupWarning: string | null }
 export type MatchBreakdownDto = { hardFilter: number; semantic: number; skillCoverage: number; rerank: number }
 export type MatchResultDto = { jobId: string; profileId: string; score: number; breakdown: MatchBreakdownDto; topReasons: string[]; matchedSkills: string[]; missingSkills: string[]; whyNotHigher: string | null; userFeedback: string | null }
+export type ModelDownloadProgressDto = { modelId: string; downloadedBytes: number; totalBytes: number; percent: number; bytesPerSec: number; etaSec: number | null; connections: number | null; 
+/**
+ * downloading | verifying | completed | error | paused
+ */
+status: string; error: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
 export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string }
 export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey: string; suggestedAction: string }

@@ -449,7 +449,10 @@
     "clearSelection": "پاک کردن",
     "batchAlreadyRunning": "یک اجرای گروهی در جریان است. منتظر بمانید یا اول آن را متوقف کنید.",
     "prepareAndApply_one": "آماده‌سازی و اپلای ({{n}})",
-    "prepareAndApply_other": "آماده‌سازی و اپلای ({{n}})"
+    "prepareAndApply_other": "آماده‌سازی و اپلای ({{n}})",
+    "showManual_one": "نمایش {{n}} شغل فقط‌دستی",
+    "showManual_other": "نمایش {{n}} شغل فقط‌دستی",
+    "hideManual": "پنهان کردن شغل‌های فقط‌دستی"
   },
   "matching": {
     "overallScore": "درصد تطابق کلی",
@@ -759,7 +762,27 @@
     "noFolders": "هیچ‌کدام",
     "tierLiteName": "سبک (3B–4B)",
     "tierStandardName": "استاندارد (7B–9B)",
-    "tierProName": "پیشرفته (14B+)"
+    "tierProName": "پیشرفته (14B+)",
+    "download": {
+      "connecting": "در حال اتصال…",
+      "ofTotal": "{{done}} از {{total}}",
+      "speed": "{{speed}} در ثانیه",
+      "connections": "{{n}} اتصال",
+      "verifying": "بررسی کامل و سالم بودن فایل… {{percent}}٪",
+      "pausedAt": "در {{percent}}٪ متوقف شد ({{done}} از {{total}}). هر وقت خواستید ادامه دهید؛ چیزی از دست نمی‌رود.",
+      "etaSeconds": "حدود {{n}} ثانیه مانده",
+      "etaMinutes": "حدود {{n}} دقیقه مانده",
+      "etaHours": "حدود {{h}} ساعت و {{m}} دقیقه مانده",
+      "recommended": "پیشنهادی برای این کامپیوتر",
+      "roleEmbedding": "تطبیق بهتر شغل‌ها",
+      "roleInstruct": "نوشتن و استدلال",
+      "pause": "توقف موقت",
+      "resume": "ادامه",
+      "retry": "تلاش مجدد",
+      "checking": "در حال بررسی…",
+      "oneAtATime": "هر بار یک دانلود، تا از تمام سرعت اینترنت شما استفاده کند.",
+      "progressLabel": "پیشرفت دانلود {{name}}"
+    }
   },
   "errors": {
     "engineDisconnected": "ارتباط با موتور محلی قطع است. لطفاً از فعال بودن پروسه پس‌زمینه اطمینان حاصل فرمایید.",

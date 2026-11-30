@@ -475,3 +475,18 @@ pub struct LogsSnapshotDto {
     /// Problems recorded while setting up logging, if any.
     pub setup_warning: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDownloadProgressDto {
+    pub model_id: String,
+    pub downloaded_bytes: f64,
+    pub total_bytes: f64,
+    pub percent: f64,
+    pub bytes_per_sec: f64,
+    pub eta_sec: Option<f64>,
+    pub connections: Option<u32>,
+    /// downloading | verifying | completed | error | paused
+    pub status: String,
+    pub error: Option<String>,
+}

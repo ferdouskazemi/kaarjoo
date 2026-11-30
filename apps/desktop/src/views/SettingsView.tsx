@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../stores/appStore.js';
 import { useWipeAllData } from '../queries/index.js';
+import { useModelDownloadStore } from '../stores/modelDownloadStore.js';
+import { ModelDownloadRow } from '../components/settings/ModelDownloadRow.js';
 import { LANGUAGE_NAMES } from '../i18n/constants.js';
 import { commands, type AiHardwareReportDto, type ModelStatusDto } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
@@ -48,12 +50,10 @@ export const SettingsView: React.FC = () => {
   const [directoryUpdateStatus, setDirectoryUpdateStatus] = useState<string | null>(null);
   const [models, setModels] = useState<ModelStatusDto[]>([]);
   const [hardware, setHardware] = useState<AiHardwareReportDto | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
-  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const downloads = useModelDownloadStore();
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
     (async () => {
       try {
         const [mRes, hRes] = await Promise.all([commands.modelsGetStatus(), commands.modelsDetectHardware()]);
@@ -62,51 +62,28 @@ export const SettingsView: React.FC = () => {
       } catch {
         // Running in Vite browser preview without Tauri sidecar
       }
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        unlisten = await listen<{ modelId: string; percent: number; status: string; error?: string }>(
-          'engine:models:downloadProgress',
-          (ev) => {
-            setDownloadProgress((prev) => ({ ...prev, [ev.payload.modelId]: ev.payload.percent }));
-            if (ev.payload.status === 'error' && ev.payload.error) {
-              setDownloadError(ev.payload.error);
-            }
-            if (ev.payload.status === 'completed') {
-              setDownloadError(null);
-              setDownloadingModelId(null);
-              void commands.modelsGetStatus().then((r) => {
-                if (r.status === 'ok') setModels(r.data);
-              });
-            }
-          }
-        );
-      } catch {
-        // Ignore in web preview
-      }
+      void downloads.ensureListening();
     })();
-    return () => {
-      unlisten?.();
-    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Refresh installed/partial sizes whenever a download finishes, pauses or fails.
+  const downloadStatuses = Object.values(downloads.progress)
+    .map((p) => `${p.modelId}:${p.status}`)
+    .join(',');
+  useEffect(() => {
+    void commands
+      .modelsGetStatus()
+      .then((r) => {
+        if (r.status === 'ok') setModels(r.data);
+      })
+      .catch(() => {});
+  }, [downloads.completedTick, downloadStatuses]);
 
   const handleDownloadModel = async (modelId: string) => {
     setDownloadError(null);
-    setDownloadingModelId(modelId);
-    setDownloadProgress((prev) => ({ ...prev, [modelId]: 0 }));
-    try {
-      const res = await commands.modelsDownload(modelId);
-      if (res.status === 'error') {
-        setDownloadError(res.error || t('settings.downloadFailed'));
-      }
-      const mRes = await commands.modelsGetStatus();
-      if (mRes.status === 'ok') setModels(mRes.data);
-    } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : t('settings.downloadFailed'));
-      const mRes = await commands.modelsGetStatus();
-      if (mRes.status === 'ok') setModels(mRes.data);
-    } finally {
-      setDownloadingModelId(null);
-    }
+    const err = await downloads.start(modelId);
+    if (err) setDownloadError(err);
   };
 
   const handleCheckUpdates = async () => {
@@ -327,46 +304,23 @@ export const SettingsView: React.FC = () => {
           )}
 
           {models.length > 0 && (
-            <div className="grid grid-cols-1 gap-2">
+            <div className="grid grid-cols-1 gap-2.5">
               {models.map((m) => {
-                const isDownloading = downloadingModelId === m.id;
-                const pct = downloadProgress[m.id] ?? 0;
-                const sizeGb = (m.sizeBytes / (1024 * 1024 * 1024)).toFixed(2);
+                const busyIds = Object.values(downloads.progress)
+                  .filter((p) => p.status === 'downloading' || p.status === 'verifying')
+                  .map((p) => p.modelId)
+                  .concat(Object.entries(downloads.starting).filter(([, v]) => v).map(([k]) => k));
                 return (
-                  <div
+                  <ModelDownloadRow
                     key={m.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-800 bg-slate-950/40 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-slate-200 flex items-center gap-2 flex-wrap">
-                        <span>{m.name}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
-                          {m.license}
-                        </span>
-                        <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                          {t('settings.sizeGb', { gb: formatNumber(Number(sizeGb), i18n.language) })}
-                        </span>
-                      </div>
-                      <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                        {t('settings.sha256', { hash: m.sha256.slice(0, 16) })}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleDownloadModel(m.id)}
-                      disabled={m.installed || isDownloading}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-[11px] font-semibold text-slate-200 border border-slate-700 cursor-pointer shrink-0"
-                    >
-                      {m.installed
-                        ? t('settings.modelInstalled')
-                        : isDownloading
-                          ? t('settings.downloadingModel', { percent: pct })
-                          : m.partialBytes > 0
-                            ? t('settings.resumeDownload', {
-                                percent: Math.round((m.partialBytes / Math.max(1, m.sizeBytes)) * 100),
-                              })
-                            : t('settings.downloadModel')}
-                    </button>
-                  </div>
+                    model={m}
+                    progress={downloads.progress[m.id]}
+                    starting={Boolean(downloads.starting[m.id])}
+                    recommended={m.role !== 'embedding' && !!hardware && m.tier === hardware.recommendedTier}
+                    otherBusy={busyIds.some((id) => id !== m.id)}
+                    onStart={() => void handleDownloadModel(m.id)}
+                    onPause={() => void downloads.pause(m.id)}
+                  />
                 );
               })}
             </div>

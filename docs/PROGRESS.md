@@ -71,6 +71,13 @@
 - **Evidence:** `pnpm eval:ci`, `pnpm test` (185/185) and `pnpm lint` pass.
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
+
+### 2026-11-30: One flow from résumé to batch apply; per-site fillability audit; faster model downloads
+- **Status:** COMPLETED & VERIFIED (unit/UI tests, live audit, live download benchmark). PARTIAL: Workable, SmartRecruiters and the Afghan/humanitarian boards (ACBAR, Jobs.af, ReliefWeb, UNjobs) returned no postings in the audit run, so their badges are not yet verified live.
+- **Flow:** Jobs page lists saved, scored jobs (Good matches >=55 / All / Selected) with an apply-method badge; select one, several or all; "Prepare & apply" tailors documents, then opens one review window at a time. Filled forms wait for Submit/Skip; anything else is closed with its reason and the next job opens (queue never stalls). Discovery links to this page instead of showing only 5 jobs.
+- **Fillability audit** (`pnpm audit:fillability`, read-only, 3 live postings per source, 2026-11-30): Greenhouse 3/3 forms, Lever 3/3 via Apply link, Ashby 3/3 (with its Apply tab) -> Auto-fill. Himalayas 3/3 Cloudflare, Remote OK 3/3 no form, Working Nomads 3/3 no form, We Work Remotely 3/3 sign-in -> Manual only (hidden from the list by default, never batched). Report: `eval/fillability-report.json`.
+- **Model downloads:** 6 parallel range connections with per-chunk resume state (adopts old single-stream `.part` files), background job so multi-GB files are not cut by the 1 h RPC timeout, pause/resume, verify-with-progress. Live benchmark on the owner's connection (96 MB of Qwen2.5-1.5B from Hugging Face): 0.36 MB/s single vs 0.84 MB/s parallel (x2.3).
+
 ---
 
 ## Detailed Phase Breakdown

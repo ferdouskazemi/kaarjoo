@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { getLlama, type Llama } from 'node-llama-cpp';
 import manifestJson from './modelManifest.json' with { type: 'json' };
+import { DEFAULT_CONNECTIONS, RangeUnsupportedError, SpeedMeter, downloadSegmented } from './modelDownloader.js';
 
 export type ModelRole = 'instruct' | 'embedding';
 export type ModelTier = 'lite' | 'standard' | 'pro';
@@ -51,7 +52,11 @@ export interface DownloadProgressEvent {
   totalBytes: number;
   percent: number;
   bytesPerSec: number;
-  status: 'downloading' | 'verifying' | 'completed' | 'error';
+  status: 'downloading' | 'verifying' | 'completed' | 'error' | 'paused';
+  /** Seconds left at the current speed; null while unknown. */
+  etaSec?: number | null;
+  /** Parallel connections in use (1 when the server does not support ranges). */
+  connections?: number;
   error?: string;
 }
 
@@ -151,11 +156,24 @@ export async function detectAiHardware(existingLlama?: Llama): Promise<AiHardwar
   };
 }
 
-export async function computeFileSha256(filePath: string): Promise<string> {
+export async function computeFileSha256(
+  filePath: string,
+  onProgress?: (hashedBytes: number) => void
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha256');
-    const stream = fs.createReadStream(filePath);
-    stream.on('data', (chunk) => hash.update(chunk));
+    const stream = fs.createReadStream(filePath, { highWaterMark: 4 * 1024 * 1024 });
+    let hashed = 0;
+    let lastEmit = 0;
+    stream.on('data', (chunk) => {
+      hash.update(chunk);
+      hashed += chunk.length;
+      const now = Date.now();
+      if (onProgress && now - lastEmit > 250) {
+        lastEmit = now;
+        onProgress(hashed);
+      }
+    });
     stream.on('end', () => resolve(hash.digest('hex').toLowerCase()));
     stream.on('error', reject);
   });
@@ -203,7 +221,57 @@ export async function downloadModelWithResume(
     fs.unlinkSync(finalPath);
   }
 
-  const maxAttempts = 5;
+  // Fast path: several parallel range requests. Falls back to the single-connection loop below
+  // only when the server ignores Range headers.
+  const meter = new SpeedMeter();
+  let lastReported = -1;
+  const reportSegmented = (downloadedBytes: number) => {
+    if (lastReported >= 0) meter.add(Math.max(0, downloadedBytes - lastReported));
+    lastReported = downloadedBytes;
+    const bytesPerSec = meter.bytesPerSec();
+    onProgress?.({
+      modelId,
+      downloadedBytes,
+      totalBytes: entry.sizeBytes,
+      percent: Math.min(100, Math.round((downloadedBytes / entry.sizeBytes) * 1000) / 10),
+      bytesPerSec,
+      etaSec: bytesPerSec > 0 ? Math.round((entry.sizeBytes - downloadedBytes) / bytesPerSec) : null,
+      connections: DEFAULT_CONNECTIONS,
+      status: 'downloading',
+    });
+  };
+  let useSequential = false;
+  try {
+    await downloadSegmented({
+      url: entry.downloadUrl,
+      partPath,
+      totalBytes: entry.sizeBytes,
+      signal,
+      onProgress: reportSegmented,
+    });
+  } catch (err) {
+    if (err instanceof RangeUnsupportedError) {
+      useSequential = true;
+      fs.rmSync(partPath, { force: true });
+      fs.rmSync(`${partPath}.json`, { force: true });
+    } else {
+      const onDisk = Math.max(0, lastReported);
+      const paused = signal?.aborted === true;
+      onProgress?.({
+        modelId,
+        downloadedBytes: onDisk,
+        totalBytes: entry.sizeBytes,
+        percent: Math.round((onDisk / entry.sizeBytes) * 1000) / 10,
+        bytesPerSec: 0,
+        etaSec: null,
+        status: paused ? 'paused' : 'error',
+        error: paused ? undefined : err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+  }
+
+  const maxAttempts = useSequential ? 5 : 0;
   let lastError: unknown = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -321,7 +389,17 @@ export async function downloadModelWithResume(
     status: 'verifying',
   });
 
-  const actualSha = await computeFileSha256(partPath);
+  const actualSha = await computeFileSha256(partPath, (hashedBytes) =>
+    onProgress?.({
+      modelId,
+      downloadedBytes: entry.sizeBytes,
+      totalBytes: entry.sizeBytes,
+      percent: Math.min(100, Math.round((hashedBytes / entry.sizeBytes) * 1000) / 10),
+      bytesPerSec: 0,
+      etaSec: null,
+      status: 'verifying',
+    })
+  );
   if (actualSha !== entry.sha256.toLowerCase()) {
     fs.unlinkSync(partPath);
     const errMsg = `SHA-256 mismatch for ${entry.fileName}: expected ${entry.sha256}, got ${actualSha}`;
