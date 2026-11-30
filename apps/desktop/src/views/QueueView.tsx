@@ -28,6 +28,7 @@ import { commands } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatStopReason, formatUserFriendlyError } from '../utils/errorMessages.js';
 import { resolveSnapshotSrc } from '../utils/media.js';
+import { describeApplication, findReviewWindowHolder } from '../utils/reviewWindow.js';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
 import type { ApplicationRecord, AtsType, ReviewChecklistItem } from '@kaarjoo/shared';
@@ -135,6 +136,8 @@ export const QueueView: React.FC = () => {
       }
     : undefined;
 
+  const [queuedBehind, setQueuedBehind] = React.useState<{ appId: string; holder: string } | null>(null);
+
   React.useEffect(() => {
     setActionError(null);
   }, [activeApp?.id]);
@@ -154,13 +157,32 @@ export const QueueView: React.FC = () => {
 
   const handleExecute = async (id: string) => {
     setActionError(null);
+    setQueuedBehind(null);
     try {
       if (isUsingDb) {
-        await executeReviewMutation.mutateAsync(id);
+        const record = await executeReviewMutation.mutateAsync(id);
         await refetchApps();
+        if (record?.status === 'ready_to_fill') {
+          // Queued behind another open review window: say so instead of a silent refresh.
+          setQueuedBehind({ appId: id, holder: describeApplication(findReviewWindowHolder(applications, id)) });
+        }
       } else {
         await executeApplication(id);
       }
+    } catch (err) {
+      setActionError(formatUserFriendlyError(err, t));
+    }
+  };
+
+  const handleSwitchToApplication = async (id: string) => {
+    setQueuedBehind(null);
+    setActionError(null);
+    try {
+      // Closing via closeAll does not auto-promote another queued application, so the
+      // window that opens next is the one the user chose.
+      const closed = await commands.applicationsCloseAll();
+      if (closed.status === 'error') throw new Error(closed.error);
+      await handleExecute(id);
     } catch (err) {
       setActionError(formatUserFriendlyError(err, t));
     }
@@ -495,6 +517,29 @@ export const QueueView: React.FC = () => {
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
+                </div>
+              )}
+
+              {queuedBehind && queuedBehind.appId === activeApp.id && activeApp.status === 'ready_to_fill' && (
+                <div
+                  role="status"
+                  className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200"
+                >
+                  <div className="flex items-start gap-2">
+                    <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      {queuedBehind.holder
+                        ? t('queue.queuedBehindNamed', { holder: queuedBehind.holder })
+                        : t('queue.queuedBehind')}
+                    </span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleSwitchToApplication(activeApp.id)}
+                  >
+                    <span>{t('queue.switchToThis')}</span>
+                  </Button>
                 </div>
               )}
 
