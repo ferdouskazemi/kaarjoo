@@ -316,6 +316,14 @@ async modelsDownload(modelId: string) : Promise<Result<ModelStatusDto, string>> 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async logsGetRecent(maxLines: number | null) : Promise<Result<LogsSnapshotDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("logs_get_recent", { maxLines }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -343,8 +351,24 @@ export type FactProvenanceDto = { sourceFileId: string; page: number; textSpan: 
 export type FilledFieldDto = { fieldId: string; label: string; value: string; displayValue: string; confidence: number; isRequired: boolean }
 export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null }
 export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
-export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
 export type JobsSearchResponseDto = { jobs: JobPostingDto[]; sources: SourceSearchStatusDto[] }
+export type LogsSnapshotDto = { 
+/**
+ * Full path of the log file the lines were read from (None when no log exists yet).
+ */
+filePath: string | null; 
+/**
+ * Folder holding all daily log files.
+ */
+logsDir: string; 
+/**
+ * Most recent lines, oldest first.
+ */
+lines: string[]; 
+/**
+ * Problems recorded while setting up logging, if any.
+ */
+setupWarning: string | null }
 export type MatchBreakdownDto = { hardFilter: number; semantic: number; skillCoverage: number; rerank: number }
 export type MatchResultDto = { jobId: string; profileId: string; score: number; breakdown: MatchBreakdownDto; topReasons: string[]; matchedSkills: string[]; missingSkills: string[]; whyNotHigher: string | null; userFeedback: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
@@ -353,6 +377,7 @@ export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey:
 export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category: string }
 export type SalaryRangeDto = { min: number | null; max: number | null; currency: string; period: string }
 export type SkillItemDto = { id: string; name: string; escoId: string | null; category: string | null; yearsOfExperience: number | null; level: string | null; confidence: number | null; provenance: FactProvenanceDto | null }
+export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
 export type SystemStatus = { app_version: string; os: string; is_ready: boolean }
 export type TailoredDocumentResultDto = { jobId: string; templateId: string; language: string; resumeHtml: string; coverLetterText: string; truthfulnessScore: number; truthfulnessPassed: boolean; warnings: string[] }
 export type TimelineEventDto = { id: string; status: string; timestamp: string; title: string; note: string | null }

@@ -19,6 +19,7 @@ import {
   Settings,
   Languages,
   Command,
+  ScrollText,
 } from 'lucide-react';
 
 interface RailItem {
@@ -193,6 +194,15 @@ export const Sidebar: React.FC = () => {
               >
                 <Settings className="w-4 h-4 text-muted" aria-hidden="true" />
                 <span>{t('nav.settings')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => navigate('logs')}
+                className="min-h-[40px] px-3 py-2 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-sm text-text-2 hover:text-text hover:bg-surface-2 cursor-pointer text-start"
+              >
+                <ScrollText className="w-4 h-4 text-muted" aria-hidden="true" />
+                <span>{t('nav.logs')}</span>
               </button>
 
               <div className="my-1 border-t border-border" />

@@ -14,6 +14,7 @@ const ProfileView = lazy(() => import('../../views/ProfileView.js').then((m) => 
 const JobsView = lazy(() => import('../../views/JobsView.js').then((m) => ({ default: m.JobsView })));
 const QueueView = lazy(() => import('../../views/QueueView.js').then((m) => ({ default: m.QueueView })));
 const ApplicationsView = lazy(() => import('../../views/ApplicationsView.js').then((m) => ({ default: m.ApplicationsView })));
+const LogsView = lazy(() => import('../../views/LogsView.js').then((m) => ({ default: m.LogsView })));
 const SettingsView = lazy(() => import('../../views/SettingsView.js').then((m) => ({ default: m.SettingsView })));
 const PreferencesPanel = lazy(() => import('../profile/PreferencesPanel.js').then((m) => ({ default: m.PreferencesPanel })));
 
@@ -26,6 +27,7 @@ const G_SHORTCUTS: Record<string, AppView> = {
   r: 'queue',
   a: 'applications',
   s: 'settings',
+  l: 'logs',
 };
 
 export const AppShell: React.FC = () => {
@@ -108,6 +110,8 @@ export const AppShell: React.FC = () => {
         return <QueueView />;
       case 'applications':
         return <ApplicationsView />;
+      case 'logs':
+        return <LogsView />;
       case 'settings':
         return <SettingsView />;
       default:

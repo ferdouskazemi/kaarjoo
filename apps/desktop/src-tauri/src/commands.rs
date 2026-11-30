@@ -1891,6 +1891,54 @@ pub async fn models_download(
         .map_err(|e| format!("Failed to parse model download response: {}", e))
 }
 
+/// Most recent `max_lines` lines of the newest daily log file (app + engine stderr).
+pub(crate) fn read_recent_log_lines(
+    logs_dir: &std::path::Path,
+    max_lines: usize,
+) -> (Option<std::path::PathBuf>, Vec<String>) {
+    let newest = std::fs::read_dir(logs_dir).ok().and_then(|entries| {
+        entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("log"))
+            .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+    });
+    let Some(path) = newest else {
+        return (None, Vec::new());
+    };
+    let text = std::fs::read(&path)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    let start = all.len().saturating_sub(max_lines);
+    let lines = all[start..].iter().map(|l| l.to_string()).collect();
+    (Some(path), lines)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn logs_get_recent(
+    app_handle: tauri::AppHandle,
+    max_lines: Option<u32>,
+) -> Result<LogsSnapshotDto, String> {
+    let logs_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("App data dir unavailable: {}", e))?
+        .join("logs");
+    let max = max_lines.unwrap_or(500).clamp(1, 5000) as usize;
+    let (file, lines) = read_recent_log_lines(&logs_dir, max);
+    let setup_warning = std::fs::read_to_string(logs_dir.join("logging-setup-warning.txt"))
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    Ok(LogsSnapshotDto {
+        file_path: file.map(|p| p.to_string_lossy().to_string()),
+        logs_dir: logs_dir.to_string_lossy().to_string(),
+        lines,
+        setup_warning,
+    })
+}
+
 fn chrono_lite_iso() -> String {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
@@ -1923,6 +1971,38 @@ mod tests {
             sim_hash: None,
             match_score: score,
         }
+    }
+
+    #[test]
+    fn test_read_recent_log_lines_takes_tail_of_newest_file() {
+        let dir =
+            std::env::temp_dir().join(format!("kaarjoo_logs_{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("kaarjoo.2026-11-29.log"),
+            "old line
+",
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(
+            dir.join("kaarjoo.2026-11-30.log"),
+            "a
+b
+c
+d
+",
+        )
+        .unwrap();
+        std::fs::write(dir.join("logging-setup-warning.txt"), "ignored by reader").unwrap();
+
+        let (file, lines) = read_recent_log_lines(&dir, 2);
+        assert!(file.unwrap().ends_with("kaarjoo.2026-11-30.log"));
+        assert_eq!(lines, vec!["c".to_string(), "d".to_string()]);
+
+        let (none, empty) = read_recent_log_lines(&dir.join("missing"), 10);
+        assert!(none.is_none() && empty.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

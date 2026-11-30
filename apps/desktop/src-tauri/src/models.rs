@@ -462,3 +462,16 @@ pub struct AiHardwareReportDto {
     #[serde(rename = "recommendedTier")]
     pub recommended_tier: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LogsSnapshotDto {
+    /// Full path of the log file the lines were read from (None when no log exists yet).
+    pub file_path: Option<String>,
+    /// Folder holding all daily log files.
+    pub logs_dir: String,
+    /// Most recent lines, oldest first.
+    pub lines: Vec<String>,
+    /// Problems recorded while setting up logging, if any.
+    pub setup_warning: Option<String>,
+}

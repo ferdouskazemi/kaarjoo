@@ -62,6 +62,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         commands::models_get_status,
         commands::models_detect_hardware,
         commands::models_download,
+        commands::logs_get_recent,
     ])
 }
 
@@ -139,10 +140,7 @@ pub fn run() {
                 .build(&logs_dir)
                 .expect("Failed to initialize log appender");
             let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
-            let _ = tracing_subscriber::fmt()
-                .with_writer(non_blocking)
-                .with_ansi(false)
-                .try_init();
+            init_file_logging(non_blocking, &logs_dir);
             std::mem::forget(_guard);
 
             // Initialize SQLite DB with WAL mode & embedded migrations
@@ -195,6 +193,43 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// Installs the file subscriber as the global tracing dispatcher.
+///
+/// `fmt().try_init()` first installs a `log` -> `tracing` bridge and returns early (without
+/// installing the subscriber) if any dependency already registered a `log` logger. That made
+/// log files appear but stay empty. Here the subscriber is installed first and the bridge is
+/// optional; any failure is written into the logs folder instead of being swallowed.
+fn init_file_logging(
+    writer: tracing_appender::non_blocking::NonBlocking,
+    logs_dir: &std::path::Path,
+) {
+    let filter = tracing_subscriber::EnvFilter::try_from_env("KAARJOO_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(writer)
+        .with_ansi(false)
+        .with_env_filter(filter)
+        .finish();
+    let mut problems = Vec::new();
+    if let Err(e) = tracing::subscriber::set_global_default(subscriber) {
+        problems.push(format!("tracing subscriber not installed: {e}"));
+    }
+    if let Err(e) = tracing_log::LogTracer::init() {
+        // Non-fatal: tracing events are still written; only `log`-crate records are skipped.
+        problems.push(format!(
+            "log bridge not installed (another log logger exists): {e}"
+        ));
+    }
+    if !problems.is_empty() {
+        let note = format!("{}\n", problems.join("\n"));
+        let _ = std::fs::write(logs_dir.join("logging-setup-warning.txt"), note);
+    }
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        "Kaarjoo started; file logging active"
+    );
 }
 
 fn dirs_or_temp_panic_path() -> std::path::PathBuf {

@@ -9,7 +9,8 @@ export type AppView =
   | 'queue'
   | 'applications'
   | 'answers'
-  | 'settings';
+  | 'settings'
+  | 'logs';
 export type AppTheme = 'dark' | 'light' | 'system';
 export type AppLanguage = 'fa' | 'en';
 
