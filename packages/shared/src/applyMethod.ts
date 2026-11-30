@@ -28,20 +28,28 @@ const DEDICATED_FILLER_HOSTS = [
 ];
 const DEDICATED_FILLER_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable']);
 
-const AGGREGATOR_SOURCES = new Set([
+/**
+ * Aggregators whose listing links to the employer's form (followed by packages/ats applyLink).
+ * Not yet sampled live by the fillability audit; reclassify if it shows otherwise.
+ */
+const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf']);
+
+/**
+ * Sources where automation is not allowed, needs the user's own account, or never reached an
+ * application form in the live audit (eval/scripts/audit-fillability.ts, 2026-11-30):
+ * Himalayas (Cloudflare check), Remote OK and Working Nomads (no form), We Work Remotely (sign-in).
+ */
+const MANUAL_SOURCES = new Set([
+  'workday',
+  'linkedin',
+  'indeed',
+  'assist',
   'himalayas',
   'remoteok',
   'remotive',
   'workingnomads',
   'weworkremotely',
-  'reliefweb',
-  'unjobs',
-  'acbar',
-  'jobsaf',
 ]);
-
-/** Sources where automation is not allowed or needs the user's own account. */
-const MANUAL_SOURCES = new Set(['workday', 'linkedin', 'indeed', 'assist']);
 const MANUAL_HOSTS = [/(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
 
 function hostOf(url?: string | null): string | null {
@@ -60,10 +68,10 @@ export function classifyApplyMethod(job: ApplyMethodInput): ApplyMethod {
   const host = hostOf(url);
 
   if (/^mailto:/i.test(url)) return 'manual';
-  if (MANUAL_SOURCES.has(ats) || MANUAL_SOURCES.has(source)) return 'manual';
   if (host && MANUAL_HOSTS.some((rx) => rx.test(host))) return 'manual';
-
+  // A known form host wins over the board it was found on (e.g. Remote OK linking to Greenhouse).
   if (host && DEDICATED_FILLER_HOSTS.some((rx) => rx.test(host))) return 'auto';
+  if (MANUAL_SOURCES.has(ats) || MANUAL_SOURCES.has(source)) return 'manual';
   if (AGGREGATOR_SOURCES.has(ats) || AGGREGATOR_SOURCES.has(source)) return 'company_site';
   if (DEDICATED_FILLER_ATS.has(ats)) return 'auto';
   if (!host) return 'manual';

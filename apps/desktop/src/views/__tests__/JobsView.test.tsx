@@ -117,19 +117,27 @@ describe('JobsView: choose jobs and start a batch', () => {
     await flush();
   };
 
-  it('lists good matches only, with a manual-only job that cannot be selected', async () => {
+  it('lists good matches and hides manual-only jobs until asked, which then cannot be selected', async () => {
     await render();
-    const text = container.textContent ?? '';
+    let text = container.textContent ?? '';
     expect(text).toContain('Senior Frontend Engineer');
-    expect(text).toContain('React Developer');
+    expect(text).not.toContain('React Developer'); // manual-only (LinkedIn): hidden by default
     expect(text).not.toContain('Office Manager'); // below 55%: only on the "All" tab
-    expect(text).toContain('Manual only');
+    expect(jobsSearchMock).not.toHaveBeenCalled(); // saved jobs exist, so no automatic search
 
+    const showManual = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Show 1 manual-only job')
+    );
+    expect(showManual).toBeTruthy();
+    await act(async () => showManual!.click());
+
+    text = container.textContent ?? '';
+    expect(text).toContain('React Developer');
+    expect(text).toContain('Manual only');
     const manualBox = container.querySelector(
       'input[aria-label="Select React Developer at Company j_manual"]'
     ) as HTMLInputElement;
     expect(manualBox.disabled).toBe(true);
-    expect(jobsSearchMock).not.toHaveBeenCalled(); // saved jobs exist, so no automatic search
   });
 
   it('selects every applicable job and starts the batch best match first', async () => {

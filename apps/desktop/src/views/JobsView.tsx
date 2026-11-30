@@ -50,6 +50,8 @@ export const JobsView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [methodFilter, setMethodFilter] = useState<MethodFilter>('any');
+  // Manual-only jobs (sites Kaarjoo cannot fill) stay out of the way unless asked for.
+  const [showManual, setShowManual] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [detailJob, setDetailJob] = useState<DisplayJob | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -88,12 +90,19 @@ export const JobsView: React.FC = () => {
       if (tab === 'selected' && !selected.has(j.id)) return false;
       if (remoteOnly && j.remoteType !== 'remote') return false;
       if (methodFilter !== 'any' && j.method !== methodFilter) return false;
+      if (!showManual && methodFilter !== 'manual' && j.method === 'manual') return false;
       if (q && !`${j.title} ${j.company} ${j.location ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [jobs, tab, selected, remoteOnly, methodFilter, query]);
+  }, [jobs, tab, selected, remoteOnly, methodFilter, showManual, query]);
 
   const visibleApplicable = applicableJobIds(visible);
+  const hiddenManualCount =
+    showManual || methodFilter === 'manual'
+      ? 0
+      : jobs.filter(
+          (j) => j.method === 'manual' && (tab !== 'good' || (j.matchScore ?? 0) >= GOOD_MATCH_SCORE)
+        ).length;
   const allVisibleSelected = visibleApplicable.length > 0 && visibleApplicable.every((id) => selected.has(id));
   const batchBusy = batch.phase === 'preparing' || batch.phase === 'filling';
 
@@ -241,6 +250,21 @@ export const JobsView: React.FC = () => {
           >
             {t('jobs.remoteOnly')}
           </button>
+          {(hiddenManualCount > 0 || showManual) && (
+            <button
+              type="button"
+              aria-pressed={showManual}
+              onClick={() => setShowManual((v) => !v)}
+              title={t('jobs.methodHint.manual')}
+              className={`min-h-[40px] px-3.5 rounded-full border text-sm cursor-pointer transition-colors whitespace-nowrap ${
+                showManual ? 'bg-surface-3 border-border-strong text-text' : 'bg-surface border-border text-text-2 hover:border-border-strong'
+              }`}
+            >
+              {showManual
+                ? t('jobs.hideManual')
+                : t('jobs.showManual', { count: hiddenManualCount, n: n(hiddenManualCount) })}
+            </button>
+          )}
           <select
             value={methodFilter}
             onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
