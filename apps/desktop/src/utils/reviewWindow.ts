@@ -1,5 +1,8 @@
-/** Statuses whose application still holds the single review browser window. */
-const WINDOW_HOLDING_STATUSES = new Set(['filling', 'needs_user', 'needs_review']);
+/**
+ * Statuses whose application still holds the single review browser window. 'needs_user'
+ * windows are closed automatically by the queue, so only these two keep one open.
+ */
+const WINDOW_HOLDING_STATUSES = new Set(['filling', 'needs_review']);
 
 export interface WindowHolderCandidate {
   id: string;

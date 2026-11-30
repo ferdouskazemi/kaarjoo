@@ -89,6 +89,9 @@ export function formatStopReason(
   if (stopReason === 'unknown_required_field') {
     return t('queue.stopReasons.unknown_required_field');
   }
+  if (stopReason === 'browser_error') {
+    return t('queue.stopReasons.browser_error');
+  }
   if (stopMessage) {
     const friendly = formatUserFriendlyError(stopMessage, t);
     if (friendly !== stripTechnicalNoise(stopMessage)) {

@@ -533,7 +533,8 @@
       "unknown_required_field": "Some required fields need your input before the application can be sent.",
       "unrecognized_page": "Could not detect a standard application form on this page. Check the link or fill it manually in Chrome.",
       "review_window_closed": "You closed the browser window. Click Reopen to continue.",
-      "default": "Action paused and needs your attention."
+      "default": "Action paused and needs your attention.",
+      "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it."
     },
     "closeAllWindows": "Close all browser windows",
     "queuedBehindNamed": "Another application's browser window is still open ({{holder}}). Only one window opens at a time, so this one is queued and will open when you finish or close that window.",

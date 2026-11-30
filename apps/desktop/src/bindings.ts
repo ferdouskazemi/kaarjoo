@@ -324,6 +324,17 @@ async logsGetRecent(maxLines: number | null) : Promise<Result<LogsSnapshotDto, s
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * User chose "Skip" on a filled form: close its window, keep it for later, open the next.
+ */
+async applicationsSkipReview(id: string) : Promise<Result<ApplicationRecordDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("applications_skip_review", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

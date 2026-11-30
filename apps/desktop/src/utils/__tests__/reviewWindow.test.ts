@@ -3,7 +3,8 @@ import { describeApplication, findReviewWindowHolder } from '../reviewWindow.js'
 
 const apps = [
   { id: 'a1', status: 'ready_to_fill', jobTitle: 'Front End Developer', company: 'Brixio' },
-  { id: 'a2', status: 'needs_user', jobTitle: 'Front-end Developer', company: 'Ethereum Community Fund' },
+  { id: 'a2', status: 'needs_review', jobTitle: 'Front-end Developer', company: 'Ethereum Community Fund' },
+  { id: 'a4', status: 'needs_user', jobTitle: 'Closed window', company: 'Y' },
   { id: 'a3', status: 'withdrawn', jobTitle: 'Old', company: 'X' },
 ];
 

@@ -1415,6 +1415,32 @@ pub(crate) async fn execute_review_internal(
         Ok(v) => v,
         Err(e) => {
             let _ = db::update_task_status(&pool, &task_id, "failed", None, Some(&e)).await;
+            // Never leave the row in 'filling' (it would look like an open window and stall
+            // the queue): record the skip, close any half-open window, and move on.
+            tracing::warn!(app_id = %app.id, error = %e, "application.execute failed; skipping to next");
+            if let Err(cancel_err) = engine
+                .request("application.cancel", json!({ "id": app.id }))
+                .await
+            {
+                tracing::debug!(app_id = %app.id, error = %cancel_err, "No engine session to close after failure");
+            }
+            let skip_message = format!("Skipped automatically: {}", e);
+            if let Err(db_err) = db::update_application_review_outcome(
+                &pool,
+                &app.id,
+                "failed",
+                Some("browser_error"),
+                Some(&skip_message),
+                "[]",
+            )
+            .await
+            {
+                tracing::warn!(app_id = %app.id, error = %db_err, "Failed to record skipped application");
+            }
+            if let Ok(Some(row)) = db::get_application_by_id(&pool, &app.id).await {
+                let _ = app_handle.emit("app:application-updated", &row);
+            }
+            spawn_promote_next_unless_stopped(&app_handle, &pool, &engine);
             return Err(e);
         }
     };
@@ -1475,10 +1501,28 @@ pub(crate) async fn execute_review_internal(
     .await
     .map_err(|e| format!("DB error recording step: {}", e))?;
 
+    let step = batch_step_after_fill(mapped_status);
+    if step == BatchStep::CloseAndAdvance {
+        // The engine keeps a 'needs_user' window open; in a batch that would block every
+        // queued application, so close it and keep the reason for a later Retry.
+        if let Err(e) = engine
+            .request("application.cancel", json!({ "id": app.id }))
+            .await
+        {
+            tracing::warn!(app_id = %app.id, error = %e, "Failed to close review window before skipping");
+        }
+    }
+    let stored_status = if step == BatchStep::CloseAndAdvance {
+        "failed"
+    } else {
+        mapped_status
+    };
+    tracing::info!(app_id = %app.id, status = stored_status, reason = ?stop_reason, "Fill attempt finished");
+
     db::update_application_review_outcome(
         &pool,
         &app.id,
-        mapped_status,
+        stored_status,
         stop_reason,
         stop_message,
         &missing_fields_json,
@@ -1492,6 +1536,84 @@ pub(crate) async fn execute_review_internal(
         .ok_or_else(|| "Failed to reload updated application".to_string())?;
     let _ = app_handle.emit("app:application-updated", &updated);
 
+    if matches!(step, BatchStep::CloseAndAdvance | BatchStep::Advance) {
+        spawn_promote_next_unless_stopped(&app_handle, &pool, &engine);
+    }
+
+    Ok(updated)
+}
+
+/// What the review queue does after one fill attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BatchStep {
+    /// A filled form is waiting for the user's Submit or Skip; keep its window open.
+    WaitForUser,
+    /// Queued behind another open window; nothing to do until that one finishes.
+    Queued,
+    /// The engine left a window open that cannot be completed automatically (no form,
+    /// sign-in page, unknown required answers): close it, keep the reason, open the next.
+    CloseAndAdvance,
+    /// The engine already closed the window (failed or submitted): open the next.
+    Advance,
+}
+
+pub(crate) fn batch_step_after_fill(mapped_status: &str) -> BatchStep {
+    match mapped_status {
+        "needs_review" => BatchStep::WaitForUser,
+        "ready_to_fill" => BatchStep::Queued,
+        "needs_user" => BatchStep::CloseAndAdvance,
+        _ => BatchStep::Advance,
+    }
+}
+
+/// Opens the next queued application in the background unless the user pressed Stop.
+pub(crate) fn spawn_promote_next_unless_stopped(
+    app_handle: &tauri::AppHandle,
+    pool: &db::DbPool,
+    engine: &std::sync::Arc<crate::engine::EngineClient>,
+) {
+    let stopped = app_handle
+        .try_state::<AppState>()
+        .map(|s| {
+            s.pipeline_cancelled
+                .load(std::sync::atomic::Ordering::SeqCst)
+        })
+        .unwrap_or(false);
+    if stopped {
+        tracing::info!("Batch stopped by user; not opening the next queued application");
+        return;
+    }
+    let (handle, pool, engine) = (app_handle.clone(), pool.clone(), engine.clone());
+    tauri::async_runtime::spawn(async move {
+        promote_next_ready_to_fill(handle, pool, engine).await;
+    });
+}
+
+/// User chose "Skip" on a filled form: close its window, keep it for later, open the next.
+#[tauri::command]
+#[specta::specta]
+pub async fn applications_skip_review(
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<ApplicationRecordDto, String> {
+    if let Err(e) = state
+        .engine
+        .request("application.cancel", json!({ "id": id }))
+        .await
+    {
+        tracing::debug!(app_id = %id, error = %e, "No engine session to close on skip");
+    }
+    db::update_application_review_outcome(&state.pool, &id, "saved", None, None, "[]")
+        .await
+        .map_err(|e| format!("DB error skipping application: {}", e))?;
+    let updated = db::get_application_by_id(&state.pool, &id)
+        .await
+        .map_err(|e| format!("DB error: {}", e))?
+        .ok_or_else(|| format!("Application '{}' not found", id))?;
+    let _ = app_handle.emit("app:application-updated", &updated);
+    tracing::info!(app_id = %id, "User skipped review; opening next queued application");
+    spawn_promote_next_unless_stopped(&app_handle, &state.pool, &state.engine);
     Ok(updated)
 }
 
@@ -2003,6 +2125,24 @@ d
         let (none, empty) = read_recent_log_lines(&dir.join("missing"), 10);
         assert!(none.is_none() && empty.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_batch_step_after_fill_never_stalls_the_queue() {
+        assert_eq!(
+            batch_step_after_fill("needs_review"),
+            BatchStep::WaitForUser
+        );
+        assert_eq!(batch_step_after_fill("ready_to_fill"), BatchStep::Queued);
+        assert_eq!(
+            batch_step_after_fill("needs_user"),
+            BatchStep::CloseAndAdvance
+        );
+        assert_eq!(batch_step_after_fill("failed"), BatchStep::Advance);
+        assert_eq!(
+            batch_step_after_fill("submitted_unverified"),
+            BatchStep::Advance
+        );
     }
 
     #[test]
