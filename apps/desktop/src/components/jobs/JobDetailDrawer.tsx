@@ -1,5 +1,5 @@
-import React from "react";
-import { useTranslation } from "react-i18next";
+import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   X,
   ExternalLink,
@@ -14,36 +14,30 @@ import {
   HelpCircle,
   ThumbsUp,
   ThumbsDown,
-} from "lucide-react";
-import type { DisplayJob } from "./JobCard.js";
-import { formatNumber } from "../../utils/formatters.js";
+} from 'lucide-react';
+import type { DisplayJob } from './JobCard.js';
+import { formatNumber } from '../../utils/formatters.js';
 
 interface JobDetailDrawerProps {
   job: DisplayJob | null;
   onClose: () => void;
   onApply: (job: DisplayJob) => void;
-  onFeedback?: (jobId: string, feedback: "relevant" | "irrelevant") => void;
+  onFeedback?: (jobId: string, feedback: 'relevant' | 'irrelevant') => void;
   /** 'manual' when Kaarjoo cannot fill this job's form: the main action opens the posting instead. */
-  applyMode?: "auto" | "manual";
+  applyMode?: 'auto' | 'manual';
 }
 
-export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
-  job,
-  onClose,
-  onApply,
-  onFeedback,
-  applyMode = "auto",
-}) => {
+export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto' }) => {
   const { t, i18n } = useTranslation();
   if (!job) return null;
 
   // Only real match data is shown; a job that has not been scored yet says so instead of a made-up number.
-  const score = typeof job.matchScore === "number" ? job.matchScore : null;
+  const score = typeof job.matchScore === 'number' ? job.matchScore : null;
   const matchedSkills = job.matchedSkills ?? [];
   const missingSkills = job.missingSkills ?? [];
   const topReasons = job.topReasons ?? [];
   const breakdown = job.breakdown ?? null;
-  const manualOnly = applyMode === "manual";
+  const manualOnly = applyMode === 'manual';
   const postingUrl = job.canonicalUrl || job.applyUrl;
 
   return (
@@ -62,19 +56,13 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-800/50">
-                {job.remoteType === "remote"
-                  ? t("jobs.remoteOnly")
-                  : job.remoteType === "hybrid"
-                    ? t("jobs.hybrid")
-                    : t("jobs.onSite")}
+                {job.remoteType === 'remote' ? t('jobs.remoteOnly') : job.remoteType === 'hybrid' ? t('jobs.hybrid') : t('jobs.onSite')}
               </span>
               <span className="text-xs px-2 py-0.5 rounded font-mono uppercase text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
-                {t("jobs.atsFilterLabel")} {job.atsType}
+                {t('jobs.atsFilterLabel')} {job.atsType}
               </span>
             </div>
-            <h2 className="text-xl font-bold text-slate-100 leading-snug">
-              {job.title}
-            </h2>
+            <h2 className="text-xl font-bold text-slate-100 leading-snug">{job.title}</h2>
             <div className="flex items-center gap-3 text-xs text-slate-400 mt-2 flex-wrap">
               <span className="flex items-center gap-1 text-slate-200 font-medium">
                 <Building2 className="w-4 h-4 text-slate-400" />
@@ -83,14 +71,14 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
               <span>•</span>
               <span className="flex items-center gap-1">
                 <MapPin className="w-4 h-4 text-slate-400" />
-                {job.location || t("jobs.worldwide")}
+                {job.location || t('jobs.worldwide')}
               </span>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            aria-label={t("jobs.closeDetails")}
+            aria-label={t('jobs.closeDetails')}
             className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -104,33 +92,27 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-emerald-400" />
-                <h4 className="font-semibold text-slate-200 text-sm">
-                  {t("jobs.matchScore")}
-                </h4>
+                <h4 className="font-semibold text-slate-200 text-sm">{t('jobs.matchScore')}</h4>
               </div>
               <div className="flex items-center gap-3">
                 {onFeedback && (
                   <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1">
                     <button
                       type="button"
-                      title={t("jobs.feedbackRelevant")}
-                      onClick={() => onFeedback(job.id, "relevant")}
+                      title={t('jobs.feedbackRelevant')}
+                      onClick={() => onFeedback(job.id, 'relevant')}
                       className={`p-1.5 rounded transition-colors cursor-pointer ${
-                        job.userFeedback === "relevant"
-                          ? "bg-emerald-950 text-emerald-400"
-                          : "text-slate-500 hover:text-slate-300"
+                        job.userFeedback === 'relevant' ? 'bg-emerald-950 text-emerald-400' : 'text-slate-500 hover:text-slate-300'
                       }`}
                     >
                       <ThumbsUp className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
-                      title={t("jobs.feedbackNotRelevant")}
-                      onClick={() => onFeedback(job.id, "irrelevant")}
+                      title={t('jobs.feedbackNotRelevant')}
+                      onClick={() => onFeedback(job.id, 'irrelevant')}
                       className={`p-1.5 rounded transition-colors cursor-pointer ${
-                        job.userFeedback === "irrelevant"
-                          ? "bg-red-950 text-red-400"
-                          : "text-slate-500 hover:text-slate-300"
+                        job.userFeedback === 'irrelevant' ? 'bg-red-950 text-red-400' : 'text-slate-500 hover:text-slate-300'
                       }`}
                     >
                       <ThumbsDown className="w-3.5 h-3.5" />
@@ -139,13 +121,9 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
                 )}
                 <div className="flex items-center gap-2">
                   {score === null ? (
-                    <span className="text-sm text-slate-400">
-                      {t("jobs.notScoredYet")}
-                    </span>
+                    <span className="text-sm text-slate-400">{t('jobs.notScoredYet')}</span>
                   ) : (
-                    <span className="text-2xl font-bold text-emerald-400">
-                      {formatNumber(score, i18n.language)}%
-                    </span>
+                    <span className="text-2xl font-bold text-emerald-400">{formatNumber(score, i18n.language)}%</span>
                   )}
                 </div>
               </div>
@@ -156,73 +134,41 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">
-                      {t("matching.requirementsScore")}
-                    </span>
-                    <span className="text-slate-200 font-mono font-semibold">
-                      {formatNumber(breakdown.hardFilterScore, i18n.language)}%
-                    </span>
+                    <span className="text-slate-400">{t('matching.requirementsScore')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.hardFilterScore, i18n.language)}%</span>
                   </div>
                   <div className="w-full bg-slate-800 rounded-full h-1.5">
-                    <div
-                      className="bg-emerald-500 h-1.5 rounded-full"
-                      style={{ width: `${breakdown.hardFilterScore}%` }}
-                    />
+                    <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${breakdown.hardFilterScore}%` }} />
                   </div>
                 </div>
 
                 <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">
-                      {t("matching.titleScore")}
-                    </span>
-                    <span className="text-slate-200 font-mono font-semibold">
-                      {formatNumber(breakdown.semanticScore, i18n.language)}%
-                    </span>
+                    <span className="text-slate-400">{t('matching.titleScore')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.semanticScore, i18n.language)}%</span>
                   </div>
                   <div className="w-full bg-slate-800 rounded-full h-1.5">
-                    <div
-                      className="bg-sky-500 h-1.5 rounded-full"
-                      style={{ width: `${breakdown.semanticScore}%` }}
-                    />
+                    <div className="bg-sky-500 h-1.5 rounded-full" style={{ width: `${breakdown.semanticScore}%` }} />
                   </div>
                 </div>
 
                 <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">
-                      {t("matching.skillCoverage")}
-                    </span>
-                    <span className="text-slate-200 font-mono font-semibold">
-                      {formatNumber(
-                        breakdown.skillCoverageScore,
-                        i18n.language,
-                      )}
-                      %
-                    </span>
+                    <span className="text-slate-400">{t('matching.skillCoverage')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.skillCoverageScore, i18n.language)}%</span>
                   </div>
                   <div className="w-full bg-slate-800 rounded-full h-1.5">
-                    <div
-                      className="bg-purple-500 h-1.5 rounded-full"
-                      style={{ width: `${breakdown.skillCoverageScore}%` }}
-                    />
+                    <div className="bg-purple-500 h-1.5 rounded-full" style={{ width: `${breakdown.skillCoverageScore}%` }} />
                   </div>
                 </div>
 
                 <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">
-                      {t("matching.overallScore")}
-                    </span>
-                    <span className="text-slate-200 font-mono font-semibold">
-                      {formatNumber(breakdown.llmRerankScore, i18n.language)}%
-                    </span>
+                    <span className="text-slate-400">{t('matching.overallScore')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.llmRerankScore, i18n.language)}%</span>
                   </div>
                   <div className="w-full bg-slate-800 rounded-full h-1.5">
-                    <div
-                      className="bg-amber-500 h-1.5 rounded-full"
-                      style={{ width: `${breakdown.llmRerankScore}%` }}
-                    />
+                    <div className="bg-amber-500 h-1.5 rounded-full" style={{ width: `${breakdown.llmRerankScore}%` }} />
                   </div>
                 </div>
               </div>
@@ -231,15 +177,10 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
             {/* Top 3 Reasons */}
             {topReasons.length > 0 && (
               <div className="pt-3 border-t border-slate-800/60 flex flex-col gap-2">
-                <span className="text-xs font-semibold text-slate-300 block">
-                  {t("matching.topReasons")}:
-                </span>
+                <span className="text-xs font-semibold text-slate-300 block">{t('matching.topReasons')}:</span>
                 <ul className="space-y-1.5">
                   {topReasons.map((reason, idx) => (
-                    <li
-                      key={idx}
-                      className="flex items-start gap-2 text-xs text-slate-300"
-                    >
+                    <li key={idx} className="flex items-start gap-2 text-xs text-slate-300">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                       <span>{reason}</span>
                     </li>
@@ -252,12 +193,8 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
               <div className="rounded-lg bg-slate-900/40 p-3 border border-slate-800/80 flex items-start gap-2.5 text-xs text-slate-300">
                 <HelpCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-sky-300 block mb-0.5">
-                    {t("matching.whyNotHigher")}
-                  </span>
-                  <span className="text-slate-400 text-[11px] leading-relaxed">
-                    {job.whyNotHigher}
-                  </span>
+                  <span className="font-semibold text-sky-300 block mb-0.5">{t('matching.whyNotHigher')}</span>
+                  <span className="text-slate-400 text-[11px] leading-relaxed">{job.whyNotHigher}</span>
                 </div>
               </div>
             )}
@@ -267,9 +204,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
               <div className="flex flex-col gap-3 pt-3 border-t border-slate-800/60">
                 {matchedSkills.length > 0 && (
                   <div>
-                    <span className="text-xs font-medium text-slate-400 mb-2 block">
-                      {t("jobs.matchedSkills")}:
-                    </span>
+                    <span className="text-xs font-medium text-slate-400 mb-2 block">{t('jobs.matchedSkills')}:</span>
                     <div className="flex flex-wrap gap-1.5">
                       {matchedSkills.map((s, i) => (
                         <span
@@ -286,9 +221,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
 
                 {missingSkills.length > 0 && (
                   <div>
-                    <span className="text-xs font-medium text-slate-400 mb-2 block">
-                      {t("jobs.missingSkills")}:
-                    </span>
+                    <span className="text-xs font-medium text-slate-400 mb-2 block">{t('jobs.missingSkills')}:</span>
                     <div className="flex flex-wrap gap-1.5">
                       {missingSkills.map((s, i) => (
                         <span
@@ -311,12 +244,8 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
             <div className="rounded-xl border border-amber-900/30 bg-amber-950/20 p-4 flex items-center gap-3">
               <DollarSign className="w-5 h-5 text-amber-400 shrink-0" />
               <div>
-                <span className="text-xs text-amber-400/80 font-medium block">
-                  {t("jobs.salary")}
-                </span>
-                <span className="text-sm font-semibold text-amber-200">
-                  {job.salaryText}
-                </span>
+                <span className="text-xs text-amber-400/80 font-medium block">{t('jobs.salary')}</span>
+                <span className="text-sm font-semibold text-amber-200">{job.salaryText}</span>
               </div>
             </div>
           )}
@@ -325,10 +254,10 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
           <div className="flex flex-col gap-3">
             <h4 className="font-semibold text-slate-200 text-sm flex items-center gap-2">
               <FileText className="w-4 h-4 text-slate-400" />
-              {t("jobs.description")}
+              {t('jobs.description')}
             </h4>
             <div className="prose prose-invert prose-sm max-w-none text-slate-300 text-xs leading-relaxed space-y-4 whitespace-pre-line rounded-xl border border-slate-800/60 bg-slate-950/30 p-5 font-sans">
-              {job.descriptionMarkdown || t("common.loading")}
+              {job.descriptionMarkdown || t('common.loading')}
             </div>
           </div>
         </div>
@@ -341,7 +270,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/80 text-xs font-medium text-slate-200 transition-colors"
           >
-            <span>{t("jobs.viewPosting")}</span>
+            <span>{t('jobs.viewPosting')}</span>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </a>
 
@@ -350,11 +279,11 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
               href={postingUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title={t("jobs.manualOnlyHint")}
+              title={t('jobs.manualOnlyHint')}
               className="flex items-center gap-2 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-all shadow-md"
             >
               <ExternalLink className="w-4 h-4" />
-              <span>{t("jobs.applyYourself")}</span>
+              <span>{t('jobs.applyYourself')}</span>
             </a>
           ) : (
             <button
@@ -362,7 +291,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({
               className="flex items-center gap-2 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-all shadow-md hover:shadow-sky-900/30 cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>{t("jobs.applyReview")}</span>
+              <span>{t('jobs.applyReview')}</span>
             </button>
           )}
         </div>
