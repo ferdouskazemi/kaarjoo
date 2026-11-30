@@ -17,6 +17,8 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       '**/target/**',
+      // Agent worktrees are full repo copies; including them runs every suite twice.
+      '.claude/**',
       'apps/desktop/src-tauri/resources/**',
     ],
   },
