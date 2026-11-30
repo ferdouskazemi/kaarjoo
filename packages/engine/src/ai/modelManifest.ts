@@ -185,7 +185,8 @@ export async function computeFileSha256(
 export async function downloadModelWithResume(
   modelId: string,
   onProgress?: (ev: DownloadProgressEvent) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { isRetryAfterMismatch?: boolean } = {}
 ): Promise<ModelRuntimeStatus> {
   const entry = MODEL_MANIFEST.find((m) => m.id === modelId);
   if (!entry) {
@@ -402,6 +403,13 @@ export async function downloadModelWithResume(
   );
   if (actualSha !== entry.sha256.toLowerCase()) {
     fs.unlinkSync(partPath);
+    fs.rmSync(`${partPath}.json`, { force: true });
+    if (!options.isRetryAfterMismatch) {
+      // A resumed download can carry damaged bytes from an earlier interrupted run; start once
+      // more from nothing before reporting an error.
+      console.warn(`[models] ${entry.fileName}: SHA-256 mismatch after download, downloading again from scratch`);
+      return downloadModelWithResume(modelId, onProgress, signal, { ...options, isRetryAfterMismatch: true });
+    }
     const errMsg = `SHA-256 mismatch for ${entry.fileName}: expected ${entry.sha256}, got ${actualSha}`;
     onProgress?.({
       modelId,

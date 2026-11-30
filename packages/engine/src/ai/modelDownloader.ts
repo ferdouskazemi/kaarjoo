@@ -43,8 +43,13 @@ export function planChunks(totalBytes: number, chunkSize: number): ChunkPlan[] {
   return chunks;
 }
 
-/** Chunks fully covered by a contiguous `.part` written by the old sequential downloader. */
-export function chunksCoveredByPrefix(prefixBytes: number, chunkSize: number): number[] {
+/**
+ * Chunks fully covered by a contiguous `.part` written by the old sequential downloader. A file
+ * that is already full size (or larger) is never adopted: without a state file it may be one
+ * this downloader pre-sized and was interrupted on (mostly zeros), not a finished download.
+ */
+export function chunksCoveredByPrefix(prefixBytes: number, chunkSize: number, totalBytes = Infinity): number[] {
+  if (prefixBytes >= totalBytes) return [];
   const full = Math.floor(Math.max(0, prefixBytes) / chunkSize);
   return Array.from({ length: full }, (_, i) => i);
 }
@@ -112,12 +117,15 @@ export async function downloadSegmented(opts: SegmentedDownloadOptions): Promise
       version: 1,
       totalBytes: opts.totalBytes,
       chunkSize,
-      done: legacyPrefix <= opts.totalBytes ? chunksCoveredByPrefix(legacyPrefix, chunkSize) : [],
+      done: chunksCoveredByPrefix(legacyPrefix, chunkSize, opts.totalBytes),
     };
   }
   const done = new Set(state.done);
 
   if (!fs.existsSync(opts.partPath)) fs.writeFileSync(opts.partPath, '');
+  // Record the state before the file is pre-sized, so an interrupted run never leaves a
+  // full-size .part without it (which a later run could mistake for finished data).
+  writeState(statePath, { ...state, done: [...done].sort((a, b) => a - b) });
   const handle = await fs.promises.open(opts.partPath, 'r+');
   try {
     const { size } = await handle.stat();
@@ -153,6 +161,12 @@ export async function downloadSegmented(opts: SegmentedDownloadOptions): Promise
           });
           if (res.status === 200) throw new RangeUnsupportedError();
           if (res.status !== 206 || !res.body) throw new Error(`HTTP ${res.status} for bytes ${chunk.start}-${chunk.end}`);
+          // The bytes must be exactly the range asked for, or they would land at the wrong offset.
+          const contentRange = res.headers.get('content-range');
+          const served = contentRange ? /bytes\s+(\d+)-(\d+)\/(\d+|\*)/i.exec(contentRange) : null;
+          if (contentRange && (!served || Number(served[1]) !== chunk.start || Number(served[2]) !== chunk.end)) {
+            throw new Error(`Server sent ${contentRange} for bytes ${chunk.start}-${chunk.end}`);
+          }
           const reader = res.body.getReader();
           while (true) {
             const { done: finished, value } = await reader.read();

@@ -113,4 +113,30 @@ describe('modelDownloader', () => {
     meter.add(1_000_000, 9000);
     expect(meter.bytesPerSec(9000)).toBeLessThan(2_000_000);
   });
+
+  it('does not mistake a pre-sized .part left by an interrupted run for a finished download', async () => {
+    // An interrupted run had already enlarged the file to full size (zeros) but saved no state.
+    fs.writeFileSync(part, Buffer.alloc(TOTAL));
+    const log: string[] = [];
+    await downloadSegmented({ url: 'https://example.test/m.gguf', partPath: part, totalBytes: TOTAL, chunkSize: CHUNK, connections: 3, fetchImpl: makeFetch({ log }) });
+    expect(log).toHaveLength(planChunks(TOTAL, CHUNK).length);
+    expect(fs.readFileSync(part).equals(SOURCE)).toBe(true);
+    expect(chunksCoveredByPrefix(TOTAL, CHUNK, TOTAL)).toEqual([]);
+  });
+
+  it('rejects bytes for a different range than requested and fetches the chunk again', async () => {
+    let lied = false;
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      const m = /bytes=(\d+)-(\d+)/.exec(String((init?.headers as Record<string, string>).Range))!;
+      const [start, end] = [Number(m[1]), Number(m[2])];
+      if (start === 384 && !lied) {
+        lied = true; // a CDN answering with the start of the file instead
+        return new Response(SOURCE.subarray(0, end - start + 1), { status: 206, headers: { 'Content-Range': `bytes 0-${end - start}/${TOTAL}` } });
+      }
+      return new Response(SOURCE.subarray(start, end + 1), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${TOTAL}` } });
+    }) as unknown as typeof fetch;
+    await downloadSegmented({ url: 'https://example.test/m.gguf', partPath: part, totalBytes: TOTAL, chunkSize: CHUNK, connections: 2, fetchImpl });
+    expect(lied).toBe(true);
+    expect(fs.readFileSync(part).equals(SOURCE)).toBe(true);
+  });
 });
