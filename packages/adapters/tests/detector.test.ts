@@ -1,22 +1,49 @@
 import { describe, expect, it } from 'vitest';
+import { CompanyBoardSchema } from '@kaarjoo/shared';
 import { detectAtsFromUrl, SEEDED_COMPANY_BOARDS, loadBundledDirectory, loadBundledManifest } from '../src/companies/index.js';
 
 describe('Company Directory & ATS Detector', () => {
   describe('Bundled Directory & Integrity', () => {
-    it('loads and validates bundled directory exceeding 5,000 companies with SHA-256 match', () => {
-      const manifest = loadBundledManifest();
-      expect(manifest.companyCount).toBeGreaterThanOrEqual(5000);
-      expect(manifest.sha256).toBeDefined();
+    // Built by scripts/directory/build-directory.ts from boards that answered their ATS's public API.
+    const ACCOUNT_FREE_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable']);
+    const BOARD_HOST: Record<string, string> = {
+      greenhouse: 'boards.greenhouse.io',
+      lever: 'jobs.lever.co',
+      ashby: 'jobs.ashbyhq.com',
+      workable: 'apply.workable.com',
+    };
 
+    it('matches its manifest (count and SHA-256) and every entry is a valid board', () => {
+      const manifest = loadBundledManifest();
       const companies = loadBundledDirectory();
       expect(companies.length).toBe(manifest.companyCount);
-      expect(companies.length).toBeGreaterThanOrEqual(5000);
+      expect(companies.length).toBeGreaterThanOrEqual(500);
+      for (const c of companies) expect(CompanyBoardSchema.safeParse(c).success).toBe(true);
+      expect(new Set(companies.map((c) => `${c.atsType}:${c.boardSlug}`)).size).toBe(companies.length);
+    });
 
-      const greenhouseCompanies = companies.filter(c => c.atsType === 'greenhouse');
-      expect(greenhouseCompanies.length).toBeGreaterThanOrEqual(500);
+    it('only lists verified, account-free boards with real openings', () => {
+      for (const c of loadBundledDirectory()) {
+        expect(ACCOUNT_FREE_ATS.has(c.atsType)).toBe(true);
+        expect(new URL(c.boardUrl).host).toBe(BOARD_HOST[c.atsType]);
+        expect(c.tags).toContain('verified-board');
+        expect(c.verifiedAt).toBeTruthy();
+        expect(c.jobCount).toBeGreaterThanOrEqual(5);
+        expect(c.roleFamilies && Object.keys(c.roleFamilies).length).toBeGreaterThan(0);
+      }
+    });
 
-      const remoteFirstCompanies = companies.filter(c => c.remotePolicy === 'remote-first');
-      expect(remoteFirstCompanies.length).toBeGreaterThanOrEqual(1000);
+    it('is mostly US employers', () => {
+      const companies = loadBundledDirectory();
+      const us = companies.filter((c) => c.country === 'US').length;
+      expect(us / companies.length).toBeGreaterThanOrEqual(0.88);
+    });
+
+    it('contains none of the word-list slugs the old generator invented', () => {
+      // e.g. "sync-chain-23", "cyber-io-4": prefix-suffix-number names that never existed.
+      const invented =
+        /^(hyper|meta|omni|cyber|data|cloud|next|flow|apex|core|pulse|prime|deep|nova|vector|scale|sync|quant|zen|aura|stride|beacon|atlas|prism|vivid|strata|synthet|orbit|flux|vertex|lumina|solaris|axiom|nexus|crest|drift|forge|kinetic|arc|helix)-[a-z]+-\d+$/;
+      expect(loadBundledDirectory().filter((c) => invented.test(c.boardSlug))).toEqual([]);
     });
   });
 
@@ -53,19 +80,20 @@ describe('Company Directory & ATS Detector', () => {
 
   describe('Seeded Company Directory', () => {
     it('contains top US & European companies', () => {
-      expect(SEEDED_COMPANY_BOARDS.length).toBeGreaterThanOrEqual(15);
-      const usCompanies = SEEDED_COMPANY_BOARDS.filter(c => c.country === 'US');
-      const euCompanies = SEEDED_COMPANY_BOARDS.filter(c => c.country !== 'US');
+      expect(SEEDED_COMPANY_BOARDS.length).toBeGreaterThanOrEqual(10);
+      for (const c of SEEDED_COMPANY_BOARDS) expect(['greenhouse', 'lever', 'ashby', 'workable']).toContain(c.atsType);
+      const usCompanies = SEEDED_COMPANY_BOARDS.filter((c) => c.country === 'US');
+      const euCompanies = SEEDED_COMPANY_BOARDS.filter((c) => c.country !== 'US');
 
       expect(usCompanies.length).toBeGreaterThan(0);
       expect(euCompanies.length).toBeGreaterThan(0);
 
       // Verify specific notable companies
-      expect(SEEDED_COMPANY_BOARDS.some(c => c.name === 'Stripe')).toBe(true);
-      expect(SEEDED_COMPANY_BOARDS.some(c => c.name === 'Spotify')).toBe(true);
-      expect(SEEDED_COMPANY_BOARDS.some(c => c.name === 'OpenAI')).toBe(true);
-      expect(SEEDED_COMPANY_BOARDS.some(c => c.name === 'Figma')).toBe(true);
-      expect(SEEDED_COMPANY_BOARDS.some(c => c.name === 'DeepL')).toBe(true);
+      expect(SEEDED_COMPANY_BOARDS.some((c) => c.name === 'Stripe')).toBe(true);
+      expect(SEEDED_COMPANY_BOARDS.some((c) => c.name === 'Spotify')).toBe(true);
+      expect(SEEDED_COMPANY_BOARDS.some((c) => c.name === 'OpenAI')).toBe(true);
+      expect(SEEDED_COMPANY_BOARDS.some((c) => c.name === 'Figma')).toBe(true);
+      expect(SEEDED_COMPANY_BOARDS.some((c) => c.name === 'DeepL')).toBe(true);
     });
   });
 });

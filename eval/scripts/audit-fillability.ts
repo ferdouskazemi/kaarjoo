@@ -2,6 +2,7 @@
  * Per-source fillability audit (live network, manual run):
  *
  *   pnpm tsx eval/scripts/audit-fillability.ts [--per-source 3]
+ *   pnpm tsx eval/scripts/audit-fillability.ts --directory 10   # sample boards of the bundled directory
  *
  * Samples real postings from every job source, opens each apply URL in a hidden system
  * Chrome/Edge window, follows a single clear Apply link when the page is a listing, and records
@@ -15,8 +16,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPORT_PATH = path.resolve(__dirname, '../fillability-report.json');
-const PER_SOURCE = Number(process.argv[process.argv.indexOf('--per-source') + 1]) || 3;
+const argNumber = (flag: string) => (process.argv.includes(flag) ? Number(process.argv[process.argv.indexOf(flag) + 1]) || 0 : 0);
+/** --directory N: instead of searching every source, open one posting from N boards per ATS of the bundled directory. */
+const DIRECTORY_PER_ATS = argNumber('--directory');
+const REPORT_PATH = path.resolve(__dirname, DIRECTORY_PER_ATS ? '../directory-form-check.json' : '../fillability-report.json');
+const PER_SOURCE = argNumber('--per-source') || 3;
 const PAGE_TIMEOUT_MS = 25_000;
 
 process.env.KAARJOO_APP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kaarjoo-fillability-'));
@@ -143,7 +147,27 @@ async function main() {
 
   // 1. Sample postings per source
   const bySource = new Map<string, Array<ReturnType<typeof toJobPostingDto>>>();
-  for (const q of QUERIES) {
+  if (DIRECTORY_PER_ATS) {
+    const { loadBundledDirectory } = await import('../../packages/adapters/src/index.js');
+    const directory = loadBundledDirectory();
+    for (const atsType of ['greenhouse', 'lever', 'ashby', 'workable']) {
+      const boards = directory.filter((b) => b.atsType === atsType);
+      // Evenly spread over the list (largest boards first), so big and small employers are both checked.
+      const step = Math.max(1, Math.floor(boards.length / DIRECTORY_PER_ATS));
+      const list: Array<ReturnType<typeof toJobPostingDto>> = [];
+      for (let i = 0; i < boards.length && list.length < DIRECTORY_PER_ATS; i += step) {
+        const res = await defaultJobSourcesManager.searchJobsWithStatus({
+          adapterId: atsType,
+          companySlug: boards[i].boardSlug,
+          query: { keywords: [], skills: [], limit: 1 } as never,
+        });
+        const job = res.jobs.map(toJobPostingDto)[0];
+        if (job) list.push({ ...job, company: boards[i].name });
+      }
+      bySource.set(atsType, list);
+    }
+  }
+  for (const q of DIRECTORY_PER_ATS ? [] : QUERIES) {
     const res = await defaultJobSourcesManager.searchJobsWithStatus({ query: { keywords: [], skills: [], limit: 200, ...q } as never });
     for (const job of res.jobs.map(toJobPostingDto)) {
       const key = String(job.atsType || job.sourceId || 'unknown');
@@ -199,7 +223,11 @@ async function main() {
 
   fs.writeFileSync(
     REPORT_PATH,
-    JSON.stringify({ generatedAt: new Date().toISOString(), perSource: PER_SOURCE, summary, samples }, null, 2)
+    JSON.stringify(
+      { generatedAt: new Date().toISOString(), mode: DIRECTORY_PER_ATS ? 'directory' : 'sources', perSource: DIRECTORY_PER_ATS || PER_SOURCE, summary, samples },
+      null,
+      2
+    )
   );
   console.log(`\nReport: ${path.relative(process.cwd(), REPORT_PATH)}`);
   fs.rmSync(process.env.KAARJOO_APP_DATA_DIR!, { recursive: true, force: true });

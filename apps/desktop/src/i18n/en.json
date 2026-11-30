@@ -737,7 +737,7 @@
     "tierStandardDesc": "Default; ideal for 16GB RAM or Apple Silicon",
     "tierProDesc": "Max accuracy for 32GB+ RAM with dedicated GPU",
     "updatesTitle": "Signed App & Directory Updates",
-    "updatesDesc": "Application binaries and the 5,650+ company directory verify cryptographic signatures (Minisign & SHA-256) against GitHub Releases.",
+    "updatesDesc": "Application binaries and the verified company directory are checked against cryptographic signatures (Minisign & SHA-256) from GitHub Releases.",
     "checkUpdates": "Check for Updates",
     "checkingUpdates": "Checking...",
     "appUpToDate": "Application is up to date",

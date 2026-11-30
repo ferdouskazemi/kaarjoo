@@ -9,7 +9,7 @@ Implemented in [`eval/scripts/smoke-test.ts`](../eval/scripts/smoke-test.ts). Us
 | Check | Windows (`win32 / x64`) Status | macOS CI (`macos-14`) Status |
 | --- | --- | --- |
 | Sidecar spawn & JSON-RPC `system.ping` | **PASSED** (`ok`, `uptimeSeconds`) | Configured in `.github/workflows/ci.yml` (runs on PR/push) |
-| Offline directory load (`5,650+` companies) | **PASSED** (`5,650` loaded) | Configured in CI |
+| Offline directory load (verified boards, see `docs/DIRECTORY.md`) | Asserts `>= 1,000` boards | Configured in CI |
 | SQLite DB create & reopen persistence across quit | **PASSED** (job/profile/app persisted across restart) | Configured in CI |
 | Paths with spaces + non-Latin Persian characters (`لیلا حیدری`) | **PASSED** (SQLite + DOCX + Playwright artifacts) | Configured in CI |
 | Résumé ingestion & contact/skill/experience extraction | **PASSED** | Configured in CI |
@@ -43,6 +43,6 @@ Captured automatically with Playwright against the built desktop production bund
 1. Run `Kaarjoo_*_x64-setup.exe` (Windows) or mount `Kaarjoo_*_universal.dmg` (macOS; right-click -> **Open** if unsigned).
 2. Confirm first-run home dashboard opens with `0` console errors and Local Engine indicator shows ready.
 3. Upload a PDF/DOCX/image résumé in Profile -> Résumé -> verify extracted fields and save.
-4. Search Open Opportunities (filterable across 5,650+ synced companies) -> Tailor Resume -> export `.docx`.
+4. Search Open Opportunities (across the verified company directory) -> Tailor Resume -> export `.docx`.
 5. Trigger Review Mode on a mock/live ATS form -> verify browser pauses with Review screenshot before submit.
 6. Quit Kaarjoo completely -> reopen -> verify profile, saved jobs, applications, and downloaded AI models remain intact.

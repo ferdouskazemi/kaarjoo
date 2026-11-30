@@ -63,10 +63,41 @@ export function boardKeyOf(board: Pick<CompanyBoard, 'atsType' | 'boardSlug'>): 
   return `${board.atsType}:${board.boardSlug}`.toLowerCase();
 }
 
+/** Families whose openings usually come with the asked-for one (a frontend search also wants fullstack roles). */
+const RELATED_FAMILIES: Partial<Record<RoleFamily, RoleFamily[]>> = {
+  frontend: ['fullstack', 'engineering'],
+  backend: ['fullstack', 'engineering'],
+  fullstack: ['frontend', 'backend', 'engineering'],
+  mobile: ['engineering', 'frontend'],
+  devops: ['engineering', 'backend'],
+  qa: ['engineering'],
+  data: ['engineering'],
+  design: ['product'],
+  product: ['design'],
+};
+
+/**
+ * Cold-start ranking for a board never tried for these families. Directory boards carry the
+ * role families of their open postings at build time (scripts/directory/build-directory.ts), so
+ * the number of matching openings is used directly; boards without that data (custom or seeded
+ * boards) fall back to name / industry hints. A board with recorded postings but none in these
+ * families scores 0.
+ */
 export function boardAffinity(board: CompanyBoard, families: Iterable<RoleFamily>): number {
+  const wanted = Array.from(families);
+  if (board.roleFamilies && Object.keys(board.roleFamilies).length > 0) {
+    let score = 0;
+    for (const family of wanted) {
+      score += board.roleFamilies[family] ?? 0;
+      for (const related of RELATED_FAMILIES[family] ?? []) {
+        if (!wanted.includes(related)) score += 0.25 * (board.roleFamilies[related] ?? 0);
+      }
+    }
+    return score;
+  }
   const meta = `${board.name} ${board.industry || ''} ${(board.tags || []).join(' ')}`;
   let score = 0;
-  for (const family of families) {
+  for (const family of wanted) {
     const rx = FAMILY_AFFINITY[family];
     if (rx && rx.test(meta)) score++;
   }
@@ -163,7 +194,12 @@ export class BoardYieldStore {
  */
 export function rankBoardsByYield(
   pool: CompanyBoard[],
-  opts: { familyKey: string; families: RoleFamily[]; store: BoardYieldStore; max: number }
+  opts: {
+    familyKey: string;
+    families: RoleFamily[];
+    store: BoardYieldStore;
+    max: number;
+  }
 ): CompanyBoard[] {
   const { familyKey, families, store, max } = opts;
   if (pool.length <= max) return pool.slice();
@@ -171,7 +207,11 @@ export function rankBoardsByYield(
 
   const proven: Array<{ board: CompanyBoard; entry: BoardYieldEntry }> = [];
   const untried: Array<{ board: CompanyBoard; affinity: number; idx: number }> = [];
-  const tried: Array<{ board: CompanyBoard; entry: BoardYieldEntry; idx: number }> = [];
+  const tried: Array<{
+    board: CompanyBoard;
+    entry: BoardYieldEntry;
+    idx: number;
+  }> = [];
 
   pool.forEach((board, idx) => {
     const entry = entries[boardKeyOf(board)];

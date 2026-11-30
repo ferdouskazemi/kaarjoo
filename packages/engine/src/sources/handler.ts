@@ -41,11 +41,12 @@ export interface SearchJobsWithStatusResult {
   sources: SourceSearchStatus[];
 }
 
-const DEFAULT_MAX_CONCURRENCY = 4;
+const DEFAULT_MAX_CONCURRENCY = 6;
 const PER_SOURCE_TIMEOUT_MS = 15_000;
 const PER_BOARD_CAP = 10;
 const DEFAULT_TOTAL_CAP = 200;
-const MAX_BOARDS_PER_SEARCH = 24;
+/** Directory boards are ranked by their open postings in the query's role families, so more of them pay off. */
+const MAX_BOARDS_PER_SEARCH = 40;
 const MAX_DETAIL_HYDRATE = 40;
 /** Per-aggregator cap for the remote job boards (Himalayas returns up to 3 x 20 role-specific jobs). */
 const REMOTE_AGGREGATOR_CAP = 50;
@@ -189,6 +190,7 @@ export class JobSourcesManager {
       if (query.remoteOnly) {
         return (
           board.remotePolicy === 'remote-first' ||
+          board.remotePolicy === 'flexible' ||
           /\b(remote|distributed|global|worldwide)\b/i.test(meta) ||
           SEEDED_COMPANY_BOARDS.some((s) => s.boardSlug === board.boardSlug)
         );
@@ -222,7 +224,7 @@ export class JobSourcesManager {
   private yieldKeyFor(query: SearchQuery): string {
     const titleTerms = (query.titles && query.titles.length > 0 ? query.titles : query.keywords) || [];
     const families = Array.from(new Set(titleTerms.map((t) => classifyRoleFamily(t)).filter((f) => f !== 'other'))).sort();
-    const wantsAfghanistan = (query.locations || []).some((loc) => /(afghanistan|kabul|herat|mazar|kandahar)/i.test(loc));
+    const wantsAfghanistan = (query.locations || []).some((loc) => /\b(afghanistan|kabul|herat|mazar|kandahar)\b/i.test(loc));
     return `${families.join(',') || 'all'}::${wantsAfghanistan ? 'af' : 'global'}`;
   }
 

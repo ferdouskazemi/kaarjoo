@@ -72,6 +72,19 @@ describe('rankBoardsByYield', () => {
     expect(picked.map((b) => b.boardSlug)).toEqual(['studio', 'shop']);
   });
 
+  it('ranks untried directory boards by their open postings in the family and related families', () => {
+    const withRoles = (slug: string, roleFamilies: Record<string, number>) => ({ ...board(slug), roleFamilies });
+    const boards = [
+      withRoles('sales-heavy', { sales: 120, engineering: 2 }),
+      withRoles('frontend-hiring', { frontend: 6, backend: 3 }),
+      withRoles('fullstack-only', { fullstack: 8 }),
+      withRoles('no-postings-in-family', { finance: 20 }),
+    ];
+    const picked = rankBoardsByYield(boards, { familyKey: 'frontend::global', families: ['frontend'], store, max: 3 });
+    // frontend 6 > fullstack 8 x 0.25 = 2 > engineering 2 x 0.25 = 0.5
+    expect(picked.map((b) => b.boardSlug)).toEqual(['frontend-hiring', 'fullstack-only', 'sales-heavy']);
+  });
+
   it('keeps yield per family, so one role does not bias another', () => {
     store.record('backend::global', [{ boardKey: boardKeyOf(pool[39]), total: 8, inFamily: 8 }]);
     expect(rank()).not.toContain('b39');
@@ -102,7 +115,7 @@ describe('JobSourcesManager.selectBoardsForQuery', () => {
       const picked = manager.selectBoardsForQuery({ titles: ['Senior Frontend Engineer'], remoteOnly: true, limit: 50 });
       expect(picked[0].boardSlug).toBe('followed');
       expect(picked[1].boardSlug).toBe('d50');
-      expect(picked).toHaveLength(25);
+      expect(picked).toHaveLength(41);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

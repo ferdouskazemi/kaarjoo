@@ -17,6 +17,7 @@
     "eval": "tsx eval/scripts/run-eval.ts",
     "eval:matching": "tsx eval/scripts/run-matching-eval.ts",
     "audit:fillability": "pnpm --filter shared build && pnpm --filter adapters build && tsx eval/scripts/audit-fillability.ts",
+    "directory:build": "tsx scripts/directory/build-directory.ts",
     "eval:ci": "pnpm --filter shared build && pnpm --filter adapters build && tsx eval/scripts/run-all-evals.mts && tsx eval/scripts/run-discovery-eval.ts"
   },
   "devDependencies": {

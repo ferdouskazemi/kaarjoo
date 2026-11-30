@@ -243,7 +243,7 @@ TypeScript, Rust, React, Node.js, PostgreSQL, SQLite, Playwright, Docker
   assert.ok(models.every((m: any) => m.bundledInApp === false), 'Models must not be bundled in app');
 
   const directory = await engine.call('directory.loadBundled');
-  assert.ok(Array.isArray(directory) && directory.length >= 5000, `Expected >=5000 companies, got ${directory?.length}`);
+  assert.ok(Array.isArray(directory) && directory.length >= 1000, `Expected >=1000 verified companies, got ${directory?.length}`);
   console.log(`[2/7] First run OK: ping OK, models unbundled (${models.length} specs), directory loaded (${directory.length} companies)`);
 
   // 3. Upload & parse résumé from Unicode + spaces path, persist to SQLite

@@ -131,6 +131,14 @@ export const CompanyBoardSchema = z.object({
   tags: z.array(z.string()).optional(),
   remotePolicy: z.enum(['remote-first', 'hybrid', 'on-site', 'flexible']).optional(),
   isFollowed: z.boolean().optional(),
+  /** Share (0-1) of the board's located postings that were in the US when the directory was built. */
+  usShare: z.number().min(0).max(1).optional(),
+  /** Share (0-1) of the board's postings that were remote when the directory was built. */
+  remoteShare: z.number().min(0).max(1).optional(),
+  /** Open postings per role family (classifyRoleFamily) when the directory was built. */
+  roleFamilies: z.record(z.number()).optional(),
+  /** When the board last answered its ATS's public API with open postings. */
+  verifiedAt: z.string().optional(),
 });
 export type CompanyBoard = z.infer<typeof CompanyBoardSchema>;
 

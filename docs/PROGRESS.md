@@ -72,6 +72,14 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-11-30: Real company directory (verified, account-free, 90% US)
+- **Status:** COMPLETED & VERIFIED (live build, live read-only form check, live search measurement, unit tests). PARTIAL: Workable is opt-in (`--with-workable`) because its API rate-limits the build; 1 of 24 sampled forms (an Ashby posting) was not detected.
+- **Problem:** the bundled directory was fabricated (5,420 of 5,650 slugs generated from word lists, e.g. `sync-chain-23`); a real user's searches had tried 312 boards and found 0 front-end postings, so every good match came from manual-only boards (Himalayas, Remote OK, We Work Remotely).
+- **Fix:** `pnpm directory:build` (`scripts/directory/build-directory.ts`) collects candidates from well-known US employers (`us-companies.ts`), public GitHub job lists and the Common Crawl URL index, keeps only boards that answer the Greenhouse/Lever/Ashby public APIs with >= 5 open postings, and derives US share, remote share and role families from those postings only. Result: 3,476 boards (3,129 US = 90%; Greenhouse 2,282, Ashby 968, Lever 226), 195,045 open postings at build time. See `docs/DIRECTORY.md`.
+- **Search:** directory boards are ranked by their open postings in the query's role family (`boardAffinity`), up to 40 boards per search (was 24). Greenhouse postings embedded on an employer's site now open Greenhouse's own form page (`embed/job_app`), which the filler can reach.
+- **Evidence:** read-only form check (`audit-fillability.ts --directory 8`): Greenhouse 8/8, Lever 8/8 (via Apply link), Ashby 7/8, no sign-in walls or bot checks (`eval/directory-form-check.json`). Front-end measurement (`measure-directory-yield.ts`, synthetic profile, 6 searches): 78 distinct front-end/fullstack jobs Kaarjoo can fill, 12-69 s per search (`eval/directory-yield-report.json`).
+- **Also fixed:** dead seed boards (Figma, Spotify, Vercel, DeepL had moved; Automattic, Revolut, Personio, Delivery Hero, Klarna removed), a regex in the board-yield key that contained backspace bytes instead of `\b`, and the Settings text claiming 5,650+ companies.
+
 ### 2026-11-30: One flow from résumé to batch apply; per-site fillability audit; faster model downloads
 - **Status:** COMPLETED & VERIFIED (unit/UI tests, live audit, live download benchmark). PARTIAL: Workable, SmartRecruiters and the Afghan/humanitarian boards (ACBAR, Jobs.af, ReliefWeb, UNjobs) returned no postings in the audit run, so their badges are not yet verified live.
 - **Flow:** Jobs page lists saved, scored jobs (Good matches >=55 / All / Selected) with an apply-method badge; select one, several or all; "Prepare & apply" tailors documents, then opens one review window at a time. Filled forms wait for Submit/Skip; anything else is closed with its reason and the next job opens (queue never stalls). Discovery links to this page instead of showing only 5 jobs.
@@ -156,6 +164,7 @@
     - Humanitarian & Regional boards: ReliefWeb, UNjobs, ACBAR (Afghanistan), Jobs.af.
     - Vitest unit tests in `packages/adapters/tests/new_adapters.test.ts` (20 tests passing) verifying search extraction, remote detection, keyword filtering, and detail parsing with SimHash deduplication.
   - **Offline Directory Pipeline (`scripts/directory/`):**
+    - **Correction (2026-11-30):** this pipeline generated slugs from word lists (e.g. `sync-chain-23`); 5,420 of the 5,650 boards never existed and the reported validation stats were invented. Replaced by `scripts/directory/build-directory.ts`, which keeps only boards that answer their ATS's public API (see the 2026-11-30 directory entry and `docs/DIRECTORY.md`).
     - `build-pipeline.ts`: Discovers, normalizes, and enriches candidates from Common Crawl CDX, open datasets (remoteintech, hiring-without-whiteboards), and Wikidata SPARQL.
     - Generated **5,650 validated companies** (Greenhouse: 800, Lever: 700, Ashby: 600, Workable: 600, SmartRecruiters: 500, Recruitee: 400, Personio: 400, Teamtailor: 350, BambooHR: 300, Breezy: 250, JazzHR: 200, Pinpoint: 150, Rippling: 150, Join: 150, Workday: 100).
     - Compressed snapshot: `packages/adapters/src/companies/directory.json.gz` (228.0 KB).

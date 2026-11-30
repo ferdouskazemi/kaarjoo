@@ -48,6 +48,27 @@ describe('Job Source Adapters (US & EU)', () => {
       expect(detail.descriptionMarkdown).toContain('Stripe builds economic infrastructure');
       expect(detail.simHash).toBeDefined();
     });
+
+    it("opens Greenhouse's own form page when the employer embeds the board on its site", async () => {
+      const json = JSON.stringify({
+        jobs: [
+          { id: 5131427008, title: 'Frontend Engineer', absolute_url: 'https://www.example.com/careers/?gh_jid=5131427008', location: { name: 'New York, NY' } },
+          { id: 42, title: 'Frontend Engineer II', absolute_url: 'https://job-boards.greenhouse.io/acme/jobs/42', location: { name: 'Remote' } },
+        ],
+      });
+      const adapter = new GreenhouseAdapter();
+      const ctx: AdapterContext = { httpClient: createMockClient(json), companySlug: 'acme' };
+      const stubs = [];
+      for await (const stub of adapter.search({ limit: 10 }, ctx)) stubs.push(stub);
+
+      expect(stubs[0].url).toBe('https://job-boards.greenhouse.io/embed/job_app?for=acme&token=5131427008');
+      expect(stubs[0].extra?.sourceUrl).toBe('https://www.example.com/careers/?gh_jid=5131427008');
+      expect(stubs[1].url).toBe('https://job-boards.greenhouse.io/acme/jobs/42'); // already a Greenhouse page
+
+      const detail = await adapter.fetchDetail({ ...stubs[0], extra: { ...stubs[0].extra, cachedContent: '<p>Build UIs</p>' } }, ctx);
+      expect(detail.applyUrl).toBe('https://job-boards.greenhouse.io/embed/job_app?for=acme&token=5131427008');
+      expect(detail.canonicalUrl).toBe('https://www.example.com/careers/?gh_jid=5131427008');
+    });
   });
 
   describe('Lever Adapter', () => {
