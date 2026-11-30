@@ -9,4 +9,5 @@ export * from './fillers/lever.js';
 export * from './fillers/ashby.js';
 export * from './fillers/workable.js';
 export * from './fillers/generic.js';
+export * from './applyLink.js';
 export * from './engine.js';

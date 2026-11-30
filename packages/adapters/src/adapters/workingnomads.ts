@@ -71,6 +71,7 @@ export class WorkingNomadsAdapter implements SourceAdapter {
         const stub: JobStub = {
           id: `wn_${rawId}`,
           sourceId: this.id,
+          // `/job/go/<id>/` redirects to the employer's own apply page (checked live 2026-11-30).
           url: item.url,
           title,
           company,

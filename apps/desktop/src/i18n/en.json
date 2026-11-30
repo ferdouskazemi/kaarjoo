@@ -325,6 +325,7 @@
     "viewDetails": "View Details",
     "applyReview": "Review Mode Apply",
     "viewOriginal": "View on Company Site",
+    "viewPosting": "View posting",
     "noJobsFound": "No matching job opportunities found.",
     "directoryTab": "Global Directory (5,000+)",
     "monitoredTab": "Followed Boards",
@@ -566,7 +567,11 @@
     "missingRequired": "Please complete all required fields in the form before sending.",
     "engineUnavailable": "The local automation engine is still starting or unavailable. Please wait a few seconds and try again.",
     "invalidParams": "Some required profile or job details are missing. Please check your profile and job link.",
-    "fallback": "Could not complete the form action. Please check the job link and try again."
+    "fallback": "Could not complete the form action. Please check the job link and try again.",
+    "listingNoApply": "This link opens a job listing, not an application form, and the listing has no clear Apply button. Open the employer's application form in the browser window, then click Resume in Chrome.",
+    "listingAmbiguousApply": "This job listing has several different Apply buttons. Click the right one in the browser window, then click Resume in Chrome.",
+    "applyLinkNoForm": "Kaarjoo opened the listing's Apply button, but the next page has no application form either. Finish the steps in the browser window, then click Resume in Chrome.",
+    "applyNeedsAccount": "The listing's Apply button leads to a sign-in or sign-up page. Kaarjoo never signs in for you. Sign in yourself in the browser window, open the application form, then click Resume in Chrome."
   },
   "tracker": {
     "title": "Application Tracker",

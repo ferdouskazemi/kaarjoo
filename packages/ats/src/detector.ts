@@ -32,11 +32,19 @@ export async function detectCaptchaInPage(page: Page): Promise<CaptchaCheckResul
 
   // Text-based bot check heuristics
   try {
-    const textContent = await page.evaluate(() => document.body?.innerText || '');
+    const { textContent, title } = await page.evaluate(() => ({
+      textContent: document.body?.innerText || '',
+      title: document.title || '',
+    }));
     if (
       /verify you are human|prove you are not a robot|security check to proceed|cloudflare ray id/i.test(
         textContent
-      )
+      ) ||
+      // Cloudflare's interstitial ("Just a moment..."), seen on Himalayas listing pages.
+      /performing security verification|verif(?:y|ies) you are not a bot|checking if the site connection is secure/i.test(
+        textContent
+      ) ||
+      /^just a moment\.{0,3}$/i.test(title.trim())
     ) {
       return { detected: true, type: 'generic' };
     }

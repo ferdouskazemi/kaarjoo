@@ -20,6 +20,14 @@ import { discoverSystemBrowsers } from './discovery.js';
 import { seedChromiumProfile } from './utils/chromiumProfile.js';
 import { detectCaptchaInPage, detectLoginWall } from './detector.js';
 import { mapFields, type MappedFieldInfo } from './mapper.js';
+import {
+  APPLY_CANDIDATE_ATTR,
+  APPLY_LINK_MESSAGES,
+  findApplyTarget,
+  looksLikeApplicationForm,
+  looksLikeAuthUrl,
+  type ApplyTarget,
+} from './applyLink.js';
 
 export function sanitizeAutomationError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? 'Unknown automation error');
@@ -74,6 +82,8 @@ interface ActiveBrowserSession {
   userEditedSelectors: Set<string>;
   mappedValues?: Map<string, MappedFieldInfo>;
   fillContext?: FormFillerContext;
+  /** Filler chosen for the page that was actually filled (it may differ from the listing's). */
+  filler?: AtsFiller;
 }
 
 export class ApplicationEngine {
@@ -199,6 +209,138 @@ export class ApplicationEngine {
     return this.fillers[this.fillers.length - 1]; // Generic fallback
   }
 
+  /**
+   * Chooses the filler for the page that is open now: by URL first (boards.greenhouse.io,
+   * jobs.lever.co, ...), then by the page's markup when the URL says nothing (custom domains).
+   */
+  private async getFillerForPage(page: Page, fallbackUrl: string): Promise<AtsFiller> {
+    const url = page.url() && page.url() !== 'about:blank' ? page.url() : fallbackUrl;
+    const byUrl = this.getFiller(url);
+    if (byUrl.atsType !== 'generic') return byUrl;
+    const html = await page.content().catch(() => undefined);
+    return this.getFiller(url, html);
+  }
+
+  /**
+   * Fills the application on the session's page.
+   *
+   * Aggregator boards (Himalayas, Remote OK, ...) give us their listing page, not the employer's
+   * form. When the page is not an application form, this follows one clear "Apply" link or button
+   * once, in the same tab of the user's visible review window, and re-detects the ATS there.
+   * It never signs in, solves a CAPTCHA or passes a paywall: those stop with `needs_user`.
+   */
+  private async runFill(
+    id: string,
+    session: ActiveBrowserSession,
+    record: ApplicationRecord,
+    fillContext: FormFillerContext
+  ): Promise<FillResult> {
+    const page = session.page;
+    let followed = false;
+
+    for (;;) {
+      const filler = await this.getFillerForPage(page, record.applyUrl);
+      session.filler = filler;
+      record.atsType = filler.atsType;
+
+      // CAPTCHA and login walls are reported by the filler itself (never bypassed).
+      const blocked =
+        (await detectCaptchaInPage(page)).detected || (await detectLoginWall(page)).detected;
+      const detectedFields = blocked ? [] : await filler.detectFields(page);
+
+      if (blocked || looksLikeApplicationForm(detectedFields)) {
+        const { mappedValues } = mapFields(detectedFields, fillContext);
+        session.mappedValues = mappedValues;
+        return filler.fillForm(page, fillContext);
+      }
+
+      if (followed) {
+        if (looksLikeAuthUrl(page.url())) {
+          return this.stopResult(page, 'login_wall', APPLY_LINK_MESSAGES.authTarget(hostOf(page.url())));
+        }
+        return this.stopResult(page, 'unrecognized_page', APPLY_LINK_MESSAGES.followedNoForm);
+      }
+
+      const target = await findApplyTarget(page);
+      if (target.kind === 'none') {
+        return this.stopResult(page, 'unrecognized_page', APPLY_LINK_MESSAGES.noApplyLink);
+      }
+      if (target.kind === 'ambiguous') {
+        return this.stopResult(page, 'unrecognized_page', APPLY_LINK_MESSAGES.ambiguous(target.labels));
+      }
+      if (target.kind === 'link' && looksLikeAuthUrl(target.href)) {
+        return this.stopResult(page, 'login_wall', APPLY_LINK_MESSAGES.authTarget(hostOf(target.href)));
+      }
+
+      await this.followApplyTarget(page, target);
+      followed = true;
+      record.timeline.push({
+        id: `tl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        status: 'filling',
+        timestamp: new Date().toISOString(),
+        title: `Followed the listing's "${target.label}" button to ${hostOf(page.url())}`,
+      });
+      await this.attachFieldWatchers(id, page);
+    }
+  }
+
+  /**
+   * Opens the Apply target in the same tab. Links are loaded directly (so `target="_blank"` does not
+   * spawn a second window); a button is clicked, and if the site opens a popup anyway, its URL is
+   * loaded in the review tab and the popup is closed.
+   */
+  private async followApplyTarget(page: Page, target: Exclude<ApplyTarget, { kind: 'none' | 'ambiguous' }>): Promise<void> {
+    if (target.kind === 'link') {
+      await page.goto(target.href, { waitUntil: 'load', timeout: 30000 });
+      return;
+    }
+
+    const context = page.context();
+    const before = page.url();
+    const popupPromise = context.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+    await page.locator(`[${APPLY_CANDIDATE_ATTR}="${target.index}"]`).first().click({ timeout: 5000 });
+
+    const popup = await Promise.race([
+      popupPromise,
+      page.waitForURL((u) => u.toString() !== before, { timeout: 5000 }).then(() => null).catch(() => null),
+    ]);
+    if (popup) {
+      await popup.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+      const popupUrl = popup.url();
+      await popup.close().catch(() => {});
+      if (popupUrl && popupUrl !== 'about:blank') {
+        await page.goto(popupUrl, { waitUntil: 'load', timeout: 30000 });
+        return;
+      }
+    }
+    // Same-tab navigation or an in-page form (modal): wait for the page to settle.
+    await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
+  }
+
+  private async stopResult(
+    page: Page,
+    stopReason: FillResult['stopReason'],
+    stopMessage: string
+  ): Promise<FillResult> {
+    let screenshot = '';
+    try {
+      const buffer = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 75 });
+      screenshot = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+    } catch {
+      // A missing screenshot never blocks the stop result.
+    }
+    return {
+      success: false,
+      status: 'needs_user',
+      stopReason,
+      stopMessage,
+      filledFields: [],
+      reviewChecklist: [],
+      screenshotBeforeSubmit: screenshot,
+      missingRequiredFields: [],
+    };
+  }
+
   queueApplication(params: {
     id?: string;
     job: JobPosting;
@@ -285,13 +427,7 @@ export class ApplicationEngine {
           };
           existingSession.fillContext = fillContext;
 
-          const filler = this.getFiller(record.applyUrl);
-          record.atsType = filler.atsType;
-          const detectedFields = await filler.detectFields(existingSession.page);
-          const { mappedValues } = mapFields(detectedFields, fillContext);
-          existingSession.mappedValues = mappedValues;
-
-          const result: FillResult = await filler.fillForm(existingSession.page, fillContext);
+          const result: FillResult = await this.runFill(id, existingSession, record, fillContext);
           record.status = result.status;
           record.stopReason = result.stopReason;
           record.stopMessage = result.stopMessage;
@@ -393,16 +529,9 @@ export class ApplicationEngine {
       await page.goto(record.applyUrl, { waitUntil: 'load', timeout: 30000 });
       await this.attachFieldWatchers(id, page);
 
-      // Determine ATS Filler
-      const filler = this.getFiller(record.applyUrl);
-      record.atsType = filler.atsType;
-
-      const detectedFields = await filler.detectFields(page);
-      const { mappedValues } = mapFields(detectedFields, fillContext);
-      const sessionObj = this.contexts.get(id);
-      if (sessionObj) sessionObj.mappedValues = mappedValues;
-
-      const result: FillResult = await filler.fillForm(page, fillContext);
+      const session = this.contexts.get(id);
+      if (!session) throw new Error('The browser window was closed before form filling completed.');
+      const result: FillResult = await this.runFill(id, session, record, fillContext);
 
       record.status = result.status;
       record.stopReason = result.stopReason;
@@ -442,7 +571,7 @@ export class ApplicationEngine {
         const record = this.applications.get(appId);
         if (!session || !record) return;
         session.userEditedSelectors.add(selector);
-        const filler = this.getFiller(record.applyUrl);
+        const filler = session.filler ?? this.getFiller(record.applyUrl);
         const fields = await filler.detectFields(session.page);
         const { reviewChecklist } = await filler.readBackChecklist(
           session.page,
@@ -519,7 +648,6 @@ export class ApplicationEngine {
       return record;
     }
 
-    const filler = this.getFiller(record.applyUrl);
     const fillContext: FormFillerContext = {
       profile: contextParams?.profile ?? session.fillContext!.profile,
       tailoredResumePath:
@@ -533,11 +661,7 @@ export class ApplicationEngine {
     session.fillContext = fillContext;
     await this.attachFieldWatchers(id, session.page);
 
-    const detectedFields = await filler.detectFields(session.page);
-    const { mappedValues } = mapFields(detectedFields, fillContext);
-    session.mappedValues = mappedValues;
-
-    const result = await filler.fillForm(session.page, fillContext);
+    const result = await this.runFill(id, session, record, fillContext);
     record.status = result.status;
     record.stopReason = result.stopReason;
     record.stopMessage = result.stopMessage;
@@ -604,7 +728,7 @@ export class ApplicationEngine {
       throw new Error(`Active browser session for application ${id} expired or closed`);
     }
 
-    const filler = this.getFiller(record.applyUrl);
+    const filler = session.filler ?? this.getFiller(record.applyUrl);
 
     // Re-read all fields from live DOM before submitting
     const fields = await filler.detectFields(session.page);
@@ -708,5 +832,13 @@ export class ApplicationEngine {
     const edge = browsers.find((b) => b.name === 'msedge');
     if (edge) return edge.executablePath;
     return browsers[0]?.executablePath;
+  }
+}
+
+function hostOf(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).host || rawUrl;
+  } catch {
+    return rawUrl;
   }
 }

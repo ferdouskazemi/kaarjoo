@@ -269,12 +269,12 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
         {/* Footer CTAs */}
         <div className="p-4 border-t border-slate-800 bg-slate-900/90 flex items-center justify-between gap-3">
           <a
-            href={job.applyUrl}
+            href={job.canonicalUrl || job.applyUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/80 text-xs font-medium text-slate-200 transition-colors"
           >
-            <span>{t('jobs.viewOriginal')}</span>
+            <span>{t('jobs.viewPosting')}</span>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </a>
 

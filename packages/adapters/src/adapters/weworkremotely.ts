@@ -112,6 +112,8 @@ export class WeWorkRemotelyAdapter implements SourceAdapter {
           const stub: JobStub = {
             id: `wwr_${encodeURIComponent(link)}`,
             sourceId: this.id,
+            // The RSS item only has the listing link (checked live 2026-11-30). Its Apply button asks
+            // job seekers to create an account first, so the review window stops with `login_wall`.
             url: link,
             title,
             company,

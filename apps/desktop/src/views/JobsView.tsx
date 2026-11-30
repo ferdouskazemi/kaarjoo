@@ -195,6 +195,7 @@ export const JobsView: React.FC = () => {
         remoteType: (j.remoteType as any) ?? 'remote',
         atsType: (j.atsType as AtsType) ?? 'generic',
         applyUrl: j.applyUrl,
+        canonicalUrl: j.canonicalUrl,
         postedAt: j.postedAt ?? undefined,
         descriptionMarkdown: j.descriptionMarkdown,
         requirements: j.requirements,
