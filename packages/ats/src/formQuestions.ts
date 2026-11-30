@@ -360,6 +360,56 @@ export async function detectQuestionsFromPage(page: Page, identify: (field: Form
 }
 
 /**
+ * The options currently offered by an open dropdown, read from ITS OWN list: the listbox named
+ * by aria-controls / aria-owns, else the dropdown's container. Other option lists on the page
+ * (e.g. the 244-country list of a phone-number picker) are never mixed in. `index` is the
+ * option's position in `scope`, for clicking it.
+ */
+export async function openComboboxOptions(page: Page, selector: string): Promise<{ scope: string; options: Array<{ index: number; label: string }> }> {
+  return page.evaluate((sel) => {
+    const input = document.querySelector(sel);
+    if (!input) return { scope: '', options: [] };
+    const cssq = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
+    let scope = '';
+    let root: Element | null = listId ? document.getElementById(listId) : null;
+    if (root) scope = `[id="${cssq(listId!)}"]`;
+    if (!root) {
+      let node: Element | null = input.parentElement;
+      for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
+        if (node.querySelector('[role="option"]')) {
+          root = node;
+          break;
+        }
+      }
+      if (root) {
+        if (!root.getAttribute('data-kaarjoo-listscope')) root.setAttribute('data-kaarjoo-listscope', String(Date.now()));
+        scope = `[data-kaarjoo-listscope="${root.getAttribute('data-kaarjoo-listscope')}"]`;
+      }
+    }
+    if (!root) return { scope: '', options: [] };
+    const options = Array.from(root.querySelectorAll('[role="option"]'))
+      .map((o, index) => {
+        const r = (o as HTMLElement).getBoundingClientRect();
+        return { index, label: ((o as HTMLElement).innerText || o.textContent || '').replace(/\s+/g, ' ').trim(), shown: r.width > 0 && r.height > 0 };
+      })
+      .filter((o) => o.shown && o.label)
+      .map(({ index, label }) => ({ index, label }));
+    return { scope, options };
+  }, selector);
+}
+
+/** Closes an open dropdown without choosing anything. */
+export async function closeCombobox(page: Page, selector: string): Promise<void> {
+  await page.keyboard.press('Escape').catch(() => {});
+  await page
+    .locator(selector)
+    .first()
+    .evaluate((el) => (el as HTMLElement).blur())
+    .catch(() => {});
+}
+
+/**
  * Opens each custom dropdown briefly to read its options (nothing is selected), so answers can
  * be matched to one of them before filling. Not used by the live-edit watchers.
  */
@@ -367,20 +417,11 @@ export async function readComboboxOptions(page: Page, fields: FormField[]): Prom
   for (const field of fields) {
     if (field.type !== 'combobox' || (field.options && field.options.length > 0)) continue;
     try {
-      const el = page.locator(field.selector).first();
-      await el.click({ timeout: 2000 });
+      await page.locator(field.selector).first().click({ timeout: 2000 });
       await page.waitForTimeout(250);
-      const labels = await page.evaluate(() =>
-        Array.from(document.querySelectorAll('[role="option"]'))
-          .filter((o) => {
-            const r = (o as HTMLElement).getBoundingClientRect();
-            return r.width > 0 && r.height > 0;
-          })
-          .map((o) => ((o as HTMLElement).innerText || o.textContent || '').replace(/\s+/g, ' ').trim())
-          .filter(Boolean)
-      );
-      await page.keyboard.press('Escape').catch(() => {});
-      if (labels.length > 0 && labels.length <= 300) field.options = labels.map((label) => ({ label, value: label }));
+      const { options } = await openComboboxOptions(page, field.selector);
+      await closeCombobox(page, field.selector);
+      if (options.length > 0 && options.length <= 300) field.options = options.map((o) => ({ label: o.label, value: o.label }));
     } catch {
       // Not openable (async search box such as "School"); it is filled by typing instead.
     }

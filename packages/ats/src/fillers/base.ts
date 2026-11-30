@@ -11,7 +11,7 @@ import { FormFillerContext, FillResult, SubmitFormResult } from '../types.js';
 import { detectCaptchaInPage, detectLoginWall, detectFieldsFromPage } from '../detector.js';
 import { mapFields, type MappedFieldInfo } from '../mapper.js';
 import { matchOption } from '../matcher.js';
-import { readComboboxOptions } from '../formQuestions.js';
+import { readComboboxOptions, openComboboxOptions, closeCombobox } from '../formQuestions.js';
 import { assistUnansweredQuestions } from '../assistant.js';
 
 export interface BaseFillerOptions {
@@ -28,6 +28,8 @@ export abstract class BaseAtsFiller {
   readonly submitButtonSelectors: string[];
   readonly confirmationSelectors: string[];
   readonly confirmationTexts: string[];
+  /** File name uploaded per selector, to recognise it when the form replaces the input. */
+  protected lastUploadedFiles = new Map<string, string>();
 
   constructor(options: BaseFillerOptions) {
     this.atsType = options.atsType;
@@ -218,6 +220,7 @@ export abstract class BaseAtsFiller {
       const filePath = String(mapping.value);
       if (!filePath || !fs.existsSync(filePath)) throw new Error(`Resume file not found: ${filePath}`);
       await target.setInputFiles(filePath);
+      this.lastUploadedFiles.set(field.selector, path.basename(filePath));
       return;
     }
 
@@ -263,23 +266,20 @@ export abstract class BaseAtsFiller {
 
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(attempt === 0 ? 300 : 700);
-      const visible = await page.evaluate(() =>
-        Array.from(document.querySelectorAll('[role="option"]'))
-          .map((o, index) => {
-            const r = (o as HTMLElement).getBoundingClientRect();
-            return { index, label: ((o as HTMLElement).innerText || o.textContent || '').replace(/\s+/g, ' ').trim(), shown: r.width > 0 && r.height > 0 };
-          })
-          .filter((o) => o.shown && o.label)
-      );
+      // Only the options of THIS dropdown (a phone-number country list elsewhere on the page has
+      // role="option" items too).
+      const { scope, options: visible } = await openComboboxOptions(page, field.selector);
+      if (!scope) continue;
       const options = visible.map((o) => ({ label: o.label, value: String(o.index) }));
       let pick: { label: string; value: string } | null = null;
       for (const c of candidates) pick = pick ?? matchOption(options, c, Boolean(mapping.eeo));
       if (pick) {
-        await page.locator('[role="option"]').nth(Number(pick.value)).click();
+        await page.locator(`${scope} [role="option"]`).nth(Number(pick.value)).click();
+        await page.waitForTimeout(150);
         return;
       }
     }
-    await page.keyboard.press('Escape').catch(() => {});
+    await closeCombobox(page, field.selector);
     if (isTextInput) await input.fill('').catch(() => {});
     throw new Error(`No option of "${field.label}" matches "${wanted}"`);
   }
@@ -302,6 +302,10 @@ export abstract class BaseAtsFiller {
     }
 
     const el = await page.$(field.selector);
+    if (!el && field.type === 'file') {
+      // Some forms (Greenhouse) replace the file input with the uploaded file's name.
+      return { value: await this.uploadedFileNameOnPage(page, field) };
+    }
     if (!el) throw new Error(`Element not found for selector: ${field.selector}`);
     if (field.type === 'file') {
       return { value: await el.evaluate((input: HTMLInputElement) => Array.from(input.files || []).map((f) => f.name).join(', ')) };
@@ -318,16 +322,31 @@ export abstract class BaseAtsFiller {
     }
     if (field.type === 'combobox') {
       const shown = await el.evaluate((node) => {
-        const control = node.closest('[class*="control"], [class*="Control"], [class*="container"]');
-        const single = control?.querySelector('[class*="single-value"], [class*="singleValue"], [class*="SingleValue"]');
-        if (single && (single.textContent || '').trim()) return (single.textContent || '').trim();
-        const multi = control ? Array.from(control.querySelectorAll('[class*="multi-value__label"], [class*="multiValue"]')).map((m) => (m.textContent || '').trim()) : [];
-        if (multi.length) return multi.join(', ');
+        // react-select keeps the chosen value in a sibling of the input's wrapper: walk up until
+        // it is found, but never into a neighbouring question (an ancestor with another combobox).
+        let scope: Element | null = node.parentElement;
+        for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
+          const others = Array.from(scope.querySelectorAll('[role="combobox"]')).filter((c) => c !== node);
+          if (others.length > 0) break;
+          const single = scope.querySelector('[class*="single-value"], [class*="singleValue"], [class*="SingleValue"]');
+          if (single && (single.textContent || '').trim()) return (single.textContent || '').trim();
+          const multi = Array.from(scope.querySelectorAll('[class*="multi-value__label"], [class*="multiValue__label"]')).map((m) => (m.textContent || '').trim());
+          if (multi.length) return multi.join(', ');
+        }
         return (node as HTMLInputElement).value ?? '';
       });
       return { value: String(shown || '') };
     }
     return { value: await el.inputValue() };
+  }
+
+  /** When the file input is gone after an upload, the file's name shown in its place. */
+  private async uploadedFileNameOnPage(page: Page, field: FormField): Promise<string> {
+    const text = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+    const names = [path.basename(field.placeholder || ''), ...(this.lastUploadedFiles.get(field.selector) ? [this.lastUploadedFiles.get(field.selector)!] : [])].filter(Boolean);
+    const found = names.find((n) => text.includes(n));
+    if (found) return found;
+    throw new Error(`Element not found for selector: ${field.selector}`);
   }
 
   /**

@@ -231,6 +231,11 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   }
 
 
+  // Greenhouse's employment and education blocks use stable ids (company-name-0, title-0, school--0).
+  const rawId = `${field.id || ''} ${field.name || ''}`.toLowerCase();
+  if (/(^|\s)company-name-\d+\b/.test(rawId)) return 'current_company';
+  if (/(^|\s)title-\d+\b/.test(rawId)) return 'current_title';
+
   // Employment and education (Greenhouse / Lever "Employment" and "Education" blocks)
   if (dateField && (employmentSection || has(/^(start|end) date (month|year)$/))) {
     const end = has(/\b(end|to)\b/);

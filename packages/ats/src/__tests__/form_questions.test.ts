@@ -142,6 +142,10 @@ describe('Form questions: detection, matching and filling', () => {
     expect(await shown('start-date-month-0')).toBe('March');
     expect(await page.inputValue('#start-date-year-0')).toBe('2021');
     expect(await page.inputValue('#company-name-0')).toBe('Example Corp');
+    // The upload replaced the file input with the file name; it still counts as attached.
+    expect(result.reviewChecklist.find((i) => i.fieldType === 'file')?.status).toBe('ok');
+    // The phone country list (role="option" items elsewhere on the page) was never touched.
+    expect(result.reviewChecklist.find((i) => i.label === 'Are you at least 18 years of age?')?.status).toBe('ok');
     // Consents are left for the applicant.
     expect(await shown('question_consent')).toBe('');
     expect(result.missingRequiredFields).toEqual(['Please confirm receipt of the above linked Global Data Privacy Notice.']);

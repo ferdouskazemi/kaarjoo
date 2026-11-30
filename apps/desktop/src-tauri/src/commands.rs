@@ -1483,10 +1483,7 @@ pub(crate) async fn execute_review_internal(
         .and_then(|v| v.as_str())
         .filter(|s| *s != "none");
     let stop_message = res.get("stopMessage").and_then(|v| v.as_str());
-    let missing_fields_val = res
-        .get("missingRequiredFields")
-        .cloned()
-        .unwrap_or(json!([]));
+    let missing_fields_val = missing_required_fields(&res);
     let missing_fields_json =
         serde_json::to_string(&missing_fields_val).unwrap_or_else(|_| "[]".to_string());
 
@@ -1589,6 +1586,39 @@ pub(crate) fn spawn_promote_next_unless_stopped(
     tauri::async_runtime::spawn(async move {
         promote_next_ready_to_fill(handle, pool, engine).await;
     });
+}
+
+/// Required questions still unanswered after a fill. The engine's application record has no
+/// `missingRequiredFields`, so the list is taken from the checklist (empty or failed required
+/// items) when the reply does not carry one; otherwise the batch panel showed "Ready" and a
+/// Submit that could only fail.
+pub(crate) fn missing_required_fields(res: &serde_json::Value) -> serde_json::Value {
+    if let Some(list) = res
+        .get("missingRequiredFields")
+        .and_then(|v| v.as_array())
+        .filter(|l| !l.is_empty())
+    {
+        return json!(list);
+    }
+    let labels: Vec<String> = res
+        .get("reviewChecklist")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter(|i| {
+                    let status = i.get("status").and_then(|s| s.as_str()).unwrap_or("");
+                    let required = i
+                        .get("required")
+                        .and_then(|r| r.as_bool())
+                        .unwrap_or(status == "empty_required");
+                    status == "empty_required" || (status == "failed" && required)
+                })
+                .filter_map(|i| i.get("label").and_then(|l| l.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    json!(labels)
 }
 
 /// Saved-answer keys for common screening questions ("Common questions" in Preferences).
@@ -1951,10 +1981,7 @@ pub async fn applications_resume(
     let stop_message = res.get("stopMessage").and_then(|v| v.as_str());
     let checklist_val = res.get("reviewChecklist").cloned().unwrap_or(json!([]));
     let checklist_json = serde_json::to_string(&checklist_val).unwrap_or_else(|_| "[]".to_string());
-    let missing_fields_val = res
-        .get("missingRequiredFields")
-        .cloned()
-        .unwrap_or(json!([]));
+    let missing_fields_val = missing_required_fields(&res);
     let missing_fields_json =
         serde_json::to_string(&missing_fields_val).unwrap_or_else(|_| "[]".to_string());
 
@@ -2396,6 +2423,27 @@ d
         let (none, empty) = read_recent_log_lines(&dir.join("missing"), 10);
         assert!(none.is_none() && empty.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_missing_required_fields_falls_back_to_the_checklist() {
+        let reply = json!({
+            "status": "needs_review",
+            "reviewChecklist": [
+                { "label": "First Name", "status": "ok", "required": true },
+                { "label": "Are you at least 18?", "status": "empty_required", "required": true },
+                { "label": "Resume", "status": "failed", "required": true },
+                { "label": "Website", "status": "failed", "required": false },
+                { "label": "Gender", "status": "empty_optional", "required": false }
+            ]
+        });
+        assert_eq!(
+            missing_required_fields(&reply),
+            json!(["Are you at least 18?", "Resume"])
+        );
+        let explicit = json!({ "missingRequiredFields": ["Phone"], "reviewChecklist": [] });
+        assert_eq!(missing_required_fields(&explicit), json!(["Phone"]));
+        assert_eq!(missing_required_fields(&json!({})), json!([]));
     }
 
     #[test]

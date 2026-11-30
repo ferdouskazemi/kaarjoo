@@ -30,6 +30,11 @@
       <div class="input-wrapper">
         <label id="phone-label" for="phone">Phone<span aria-hidden="true">*</span></label>
         <input id="phone" type="tel" aria-required="true" />
+        <ul class="iti__country-list" role="listbox" style="position: absolute; left: -2px; top: 0; width: 200px; max-height: 40px; overflow: hidden">
+          <li role="option" class="iti__country">Afghanistan +93</li>
+          <li role="option" class="iti__country">Yes Islands +999</li>
+          <li role="option" class="iti__country">United States +1</li>
+        </ul>
       </div>
       <div class="input-wrapper">
         <label for="resume">Resume/CV<span aria-hidden="true">*</span></label>
@@ -76,6 +81,14 @@
       <button type="submit">Submit application</button>
     </form>
     <script>
+      // Like the live form: after upload the file input is replaced by the file's name.
+      document.getElementById('resume').addEventListener('change', (e) => {
+        const name = e.target.files[0] ? e.target.files[0].name : '';
+        const chip = document.createElement('span');
+        chip.className = 'file-chip';
+        chip.textContent = name;
+        e.target.replaceWith(chip);
+      });
       // A small react-select look-alike: visible role="combobox" input, menu of role="option"
       // items on click, chosen value shown in .select__single-value, hidden "required" copy.
       document.querySelectorAll('[data-select]').forEach((wrapper) => {
@@ -87,8 +100,8 @@
           'beforeend',
           '<div class="select-shell"><div class="select__control"><div class="select__value-container">' +
             '<div class="select__placeholder">Select...</div>' +
-            '<input class="select__input" id="' + id + '" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" ' +
-            'aria-labelledby="' + id + '-label"' + (required ? ' aria-required="true"' : '') + ' />' +
+            '<div class="select__input-container"><input class="select__input" id="' + id + '" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" ' +
+            'aria-labelledby="' + id + '-label"' + (required ? ' aria-required="true"' : '') + ' /></div>' +
             '</div></div><input class="requiredInput" tabindex="-1" aria-hidden="true" ' + (required ? 'required' : '') + ' /></div>'
         );
         const input = wrapper.querySelector('.select__input');
@@ -99,6 +112,8 @@
           const menu = document.createElement('div');
           menu.className = 'select__menu';
           menu.setAttribute('role', 'listbox');
+          menu.id = 'react-select-' + id + '-listbox';
+          input.setAttribute('aria-controls', menu.id);
           options
             .filter((o) => !filter || o.toLowerCase().includes(filter.toLowerCase()))
             .forEach((o) => {
@@ -113,7 +128,7 @@
                 const single = document.createElement('div');
                 single.className = 'select__single-value';
                 single.textContent = o;
-                container.insertBefore(single, input);
+                container.insertBefore(single, input.parentElement);
                 mirror.value = o;
                 input.value = '';
                 menu.remove();
