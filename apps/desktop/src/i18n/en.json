@@ -450,9 +450,15 @@
     "batchAlreadyRunning": "A batch is already running. Wait for it or stop it first.",
     "prepareAndApply_one": "Prepare & apply ({{n}})",
     "prepareAndApply_other": "Prepare & apply ({{n}})",
-    "showManual_one": "Show {{n}} manual-only job",
-    "showManual_other": "Show {{n}} manual-only jobs",
-    "hideManual": "Hide manual-only jobs"
+    "fillableOnly": "Only jobs Kaarjoo can fill",
+    "fillableOnlyHint": "Hide jobs on sites where you have to apply yourself (sign-in, bot checks or no form).",
+    "noFilterMatches": "No jobs match these filters",
+    "noFilterMatchesDesc": "There are saved jobs, but the current search or filters hide all of them.",
+    "clearFilters": "Clear filters",
+    "noneFillable_one": "Kaarjoo can't fill the form for this job: its site needs a sign-in, shows a bot check or has no application form. Open it to apply on the site yourself, or find new jobs.",
+    "noneFillable_other": "Kaarjoo can't fill the forms for any of these {{n}} jobs: their sites need a sign-in, show a bot check or have no application form. Open a job to apply on its site yourself, or find new jobs.",
+    "applyYourself": "Apply on the site",
+    "notScoredYet": "Not scored yet"
   },
   "matching": {
     "overallScore": "Overall Match Score",
