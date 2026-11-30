@@ -21,6 +21,19 @@ export function formatUserFriendlyError(err: unknown, t: TFunction): string {
     return t('applyErrors.fallback');
   }
 
+  // Aggregator listing pages (see packages/ats/src/applyLink.ts APPLY_LINK_MESSAGES).
+  if (/job listing, not an application form/i.test(cleaned)) {
+    return t('applyErrors.listingNoApply');
+  }
+  if (/several different Apply buttons/i.test(cleaned)) {
+    return t('applyErrors.listingAmbiguousApply');
+  }
+  if (/opened the listing's Apply link/i.test(cleaned)) {
+    return t('applyErrors.applyLinkNoForm');
+  }
+  if (/Apply button leads to a sign-in or sign-up page/i.test(cleaned)) {
+    return t('applyErrors.applyNeedsAccount');
+  }
   if (/ERR_NAME_NOT_RESOLVED|domain could not be resolved|ENOTFOUND/i.test(cleaned)) {
     return t('applyErrors.dnsFailed');
   }
@@ -84,6 +97,9 @@ export function formatStopReason(
     return t('queue.stopReasons.captcha_detected');
   }
   if (stopReason === 'login_wall') {
+    if (stopMessage && /Apply button leads to a sign-in or sign-up page/i.test(stopMessage)) {
+      return t('applyErrors.applyNeedsAccount');
+    }
     return t('queue.stopReasons.login_wall');
   }
   if (stopReason === 'unknown_required_field') {

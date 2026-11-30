@@ -49,6 +49,7 @@ export * from './remoteok.js';
 export * from './workingnomads.js';
 export * from './himalayas.js';
 export * from './remoteQuery.js';
+export * from './applyUrl.js';
 export * from './reliefweb.js';
 export * from './unjobs.js';
 export * from './acbar.js';

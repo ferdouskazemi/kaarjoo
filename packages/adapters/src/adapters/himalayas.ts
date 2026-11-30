@@ -112,8 +112,13 @@ export class HimalayasAdapter implements SourceAdapter {
           continue;
         }
 
-        const applyUrl =
-          item.applicationLink || item.guid || `https://himalayas.app/companies/${encodeURIComponent(item.companySlug || company)}/jobs`;
+        // Checked against the live API on 2026-11-30: `applicationLink` is Himalayas' own listing
+        // (`/companies/<slug>/jobs/<job>?utm_source=api`); no employer URL is published. The terms ask
+        // for `applicationLink` to be used unchanged, so it stays the apply target and the review
+        // window follows the listing's Apply button. `guid` (the clean listing) backs "View posting".
+        const listingUrl =
+          item.guid || item.applicationLink || `https://himalayas.app/companies/${encodeURIComponent(item.companySlug || company)}/jobs`;
+        const applyUrl = item.applicationLink || listingUrl;
 
         const stub: JobStub = {
           id: `hml_${key}`,
@@ -127,7 +132,7 @@ export class HimalayasAdapter implements SourceAdapter {
           atsType: 'himalayas',
           extra: {
             rawId: key,
-            sourceUrl: item.guid,
+            sourceUrl: listingUrl,
             cachedDescription: item.description || item.excerpt,
             minSalary: item.minSalary,
             maxSalary: item.maxSalary,
@@ -158,8 +163,10 @@ export class HimalayasAdapter implements SourceAdapter {
       };
     }
 
+    // canonicalUrl is the listing page ("View posting"); applyUrl is what the review window opens.
+    const listingUrl = (stub.extra?.sourceUrl as string | undefined) || stub.url;
     const hashes = computeJobHashes({
-      url: stub.url,
+      url: listingUrl,
       company: stub.company,
       title: stub.title,
       location: stub.location,

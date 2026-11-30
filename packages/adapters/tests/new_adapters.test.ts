@@ -24,6 +24,8 @@ import {
   defaultAdapterRegistry,
   clearRemotiveCache,
   remoteSearchTerms,
+  preferEmployerApplyUrl,
+  isOnBoard,
 } from '../src/adapters/index.js';
 import type { PoliteHttpClient } from '../src/network/client.js';
 import type { AdapterContext } from '../src/types.js';
@@ -370,6 +372,72 @@ describe('Expanded ATS & Regional Job Adapters', () => {
       expect(stubs[0].location).toBe('Remote (United States, Canada)');
       expect(stubs[0].postedAt).toBe(new Date(1774084500 * 1000).toISOString());
       expect(stubs[0].url).toContain('utm_source=api');
+    });
+
+    it('keeps the Remote OK listing as both apply target and posting when apply_url stays on Remote OK', async () => {
+      // Live feed shape (2026-11-30): apply_url === url === the Remote OK listing.
+      const json = readFileSync(resolve(__dirname, 'fixtures/remoteok.json'), 'utf-8');
+      const adapter = new RemoteOKAdapter();
+      const ctx: AdapterContext = { httpClient: createMockClient(json) };
+
+      const stubs = [];
+      for await (const s of adapter.search({ limit: 5 }, ctx)) stubs.push(s);
+      const posting = await adapter.fetchDetail(stubs[0], ctx);
+      expect(posting.applyUrl).toBe('https://remoteOK.com/remote-jobs/remote-lead-go-developer-cloudnative-corp-7788');
+      expect(posting.canonicalUrl).toBe('https://remoteok.com/remote-jobs/remote-lead-go-developer-cloudnative-corp-7788');
+    });
+
+    it("prefers the employer's form when Remote OK's apply_url leaves the board, keeping the listing for View posting", async () => {
+      const feed = [
+        { legal: 'Remote OK API Terms' },
+        {
+          id: '9911',
+          position: 'Frontend Engineer',
+          company: 'Acme',
+          location: 'Worldwide',
+          tags: ['react'],
+          url: 'https://remoteOK.com/remote-jobs/remote-frontend-engineer-acme-9911',
+          apply_url: 'https://boards.greenhouse.io/acme/jobs/9911?gh_src=remoteok',
+          date: '2026-11-29T04:40:42+00:00',
+          description: '<p>React</p>',
+        },
+      ];
+      const adapter = new RemoteOKAdapter();
+      const ctx: AdapterContext = { httpClient: createMockClient(JSON.stringify(feed)) };
+
+      const stubs = [];
+      for await (const s of adapter.search({ limit: 5 }, ctx)) stubs.push(s);
+      expect(stubs[0].url).toBe('https://boards.greenhouse.io/acme/jobs/9911?gh_src=remoteok');
+      const posting = await adapter.fetchDetail(stubs[0], ctx);
+      expect(posting.applyUrl).toBe('https://boards.greenhouse.io/acme/jobs/9911?gh_src=remoteok');
+      expect(posting.canonicalUrl).toBe('https://remoteok.com/remote-jobs/remote-frontend-engineer-acme-9911');
+    });
+
+    it('applies through Himalayas applicationLink unchanged and stores the clean guid listing for View posting', async () => {
+      const json = readFileSync(resolve(__dirname, 'fixtures/himalayas.json'), 'utf-8');
+      const adapter = new HimalayasAdapter();
+      const ctx: AdapterContext = { httpClient: createMockClient(json) };
+
+      const stubs = [];
+      for await (const s of adapter.search({ limit: 5 }, ctx)) stubs.push(s);
+      const posting = await adapter.fetchDetail(stubs[0], ctx);
+      expect(posting.applyUrl).toBe(
+        'https://himalayas.app/companies/mobilefirst/jobs/senior-react-native-mobile-engineer?utm_source=api'
+      );
+      expect(posting.canonicalUrl).toBe('https://himalayas.app/companies/mobilefirst/jobs/senior-react-native-mobile-engineer');
+    });
+  });
+
+  describe('preferEmployerApplyUrl', () => {
+    it('returns the first off-board candidate unchanged, else the listing', () => {
+      const listing = 'https://remoteok.com/remote-jobs/x-1';
+      expect(preferEmployerApplyUrl('remoteok.com', ['https://remoteOK.com/remote-jobs/x-1'], listing)).toBe(listing);
+      expect(preferEmployerApplyUrl('remoteok.com', ['https://www.remoteok.com/l/1'], listing)).toBe(listing);
+      expect(preferEmployerApplyUrl('remoteok.com', [undefined, 'not a url', 'https://jobs.lever.co/acme/1?lever-source=x'], listing)).toBe(
+        'https://jobs.lever.co/acme/1?lever-source=x'
+      );
+      expect(isOnBoard('https://cdn.himalayas.app/a', 'himalayas.app')).toBe(true);
+      expect(isOnBoard('https://himalayas.app.evil.test/a', 'himalayas.app')).toBe(false);
     });
   });
 
