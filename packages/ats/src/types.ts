@@ -15,6 +15,12 @@ export interface FormFillerContext {
   coverLetterPath?: string;
   coverLetterText?: string;
   answers?: Record<string, string>;
+  /** The employer the form belongs to (for "have you worked for us before?"). */
+  company?: string;
+  jobTitle?: string;
+  jobDescription?: string;
+  /** Optional local-AI helper for questions the rules cannot answer (see assistant.ts). */
+  assistant?: import('./assistant.js').FormAnswerAssistant;
   mode?: 'review' | 'auto';
   autoSubmitMinConfidence?: number;
   userEditedSelectors?: Set<string>;
@@ -38,6 +44,10 @@ export interface FillResult {
   screenshotBeforeSubmit?: string;
   screenshotConfirmation?: string;
   missingRequiredFields: string[];
+  /** The answers this fill used per selector (kept by the engine for read-back and submit). */
+  mappedValues?: Map<string, import('./mapper.js').MappedFieldInfo>;
+  /** Draft answers for open questions, per selector, shown to the applicant (never filled). */
+  suggestions?: Map<string, string>;
   submissionConfirmationText?: string;
 }
 
@@ -47,12 +57,15 @@ export interface AtsFiller {
   canHandle(url: string, html?: string): boolean;
   detectFields(page: Page): Promise<FormField[]>;
   fillForm(page: Page, context: FormFillerContext): Promise<FillResult>;
+  /** Fills one question with an already resolved answer (used for answers given in the app). */
+  fillOneField(page: Page, field: FormField, mapping: import('./mapper.js').MappedFieldInfo): Promise<void>;
   readBackChecklist(
     page: Page,
     fields: FormField[],
     mappedValues?: Map<string, any>,
     fillErrors?: Map<string, string>,
-    userEditedSelectors?: Set<string>
+    userEditedSelectors?: Set<string>,
+    suggestions?: Map<string, string>
   ): Promise<{ reviewChecklist: ReviewChecklistItem[]; missingRequiredFields: string[] }>;
   submitForm(page: Page): Promise<SubmitFormResult>;
 }

@@ -1400,12 +1400,14 @@ pub(crate) async fn execute_review_internal(
     });
 
     // Call engine sidecar RPC application.execute (which runs Playwright in Review mode)
+    let answers = build_fill_answers(&pool).await;
     let mut params = json!({
         "id": app.id,
         "job": job,
         "profile": profile,
         "mode": "review",
-        "resumePath": resolved_resume_path
+        "resumePath": resolved_resume_path,
+        "answers": answers
     });
     if let Some(bounds) = window_bounds {
         params["windowBounds"] = bounds;
@@ -1589,6 +1591,253 @@ pub(crate) fn spawn_promote_next_unless_stopped(
     });
 }
 
+/// Saved-answer keys for common screening questions ("Common questions" in Preferences).
+pub(crate) const SCREENING_ANSWER_KEYS: [&str; 16] = [
+    "work_authorization",
+    "visa_sponsorship",
+    "age_18",
+    "how_heard",
+    "relocation",
+    "onsite",
+    "notice_period",
+    "salary",
+    "years_of_experience",
+    "government_official",
+    "government_relative",
+    "referral",
+    "pronouns",
+    "us_person",
+    "security_clearance",
+    "employee_relative",
+];
+
+/// Answers the applicant saved, in the shape the engine's form mapper reads: the structured
+/// "Common questions" (`pref.answers`), the free-form answer bank (`pref.answerBank`, question
+/// text -> answer) and the older single fields (`pref.salaryFloor`, `pref.noticePeriod`).
+pub(crate) fn fill_answers_from_settings(
+    settings: &HashMap<String, String>,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut out = serde_json::Map::new();
+    if let Some(raw) = settings.get("pref.answerBank") {
+        if let Ok(rows) = serde_json::from_str::<Vec<serde_json::Value>>(raw) {
+            for row in rows {
+                let q = row
+                    .get("question")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let a = row
+                    .get("answer")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if !q.is_empty() && !a.is_empty() {
+                    out.insert(q.to_string(), json!(a));
+                }
+            }
+        }
+    }
+    let trimmed = |key: &str| {
+        settings
+            .get(key)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    if let Some(v) = trimmed("pref.salaryFloor") {
+        out.insert("salary".into(), json!(v));
+    }
+    if let Some(v) = trimmed("pref.noticePeriod") {
+        out.insert("notice_period".into(), json!(v));
+    }
+    if let Some(v) = trimmed("pref.workAuth") {
+        // Older free-text field; only a plain yes/no can answer the yes/no question.
+        if v.eq_ignore_ascii_case("yes") || v.eq_ignore_ascii_case("no") {
+            out.insert("work_authorization".into(), json!(v));
+        }
+    }
+    if let Some(raw) = settings.get("pref.answers") {
+        if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) {
+            for (k, v) in map {
+                if let Some(s) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    out.insert(k, json!(s));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub(crate) async fn build_fill_answers(
+    pool: &db::DbPool,
+) -> serde_json::Map<String, serde_json::Value> {
+    let settings = db::get_all_settings(pool).await.unwrap_or_default();
+    fill_answers_from_settings(&settings)
+}
+
+/// Saves answers given in the app for next time: common questions under their key, profile
+/// links into the profile, other questions into the answer bank. Consents and demographic
+/// questions are never remembered.
+async fn remember_answers(
+    pool: &db::DbPool,
+    answers: &[&AnswerFieldInputDto],
+) -> Result<(), String> {
+    let settings = db::get_all_settings(pool)
+        .await
+        .map_err(|e| format!("DB error reading settings: {}", e))?;
+    let mut structured: serde_json::Map<String, serde_json::Value> = settings
+        .get("pref.answers")
+        .and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    let mut bank: Vec<serde_json::Value> = settings
+        .get("pref.answerBank")
+        .and_then(|r| serde_json::from_str(r).ok())
+        .unwrap_or_default();
+    let (mut structured_changed, mut bank_changed) = (false, false);
+
+    for a in answers {
+        let value = a.value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        let canonical = a.canonical_field.as_deref().unwrap_or("");
+        if canonical == "consent" || canonical.starts_with("eeo_") {
+            continue;
+        }
+        if SCREENING_ANSWER_KEYS.contains(&canonical) {
+            structured.insert(canonical.to_string(), json!(value));
+            structured_changed = true;
+            continue;
+        }
+        let link_key = match canonical {
+            "linkedin" => Some(db::PROFILE_LINK_KEYS[0]),
+            "github" => Some(db::PROFILE_LINK_KEYS[1]),
+            "portfolio" => Some(db::PROFILE_LINK_KEYS[2]),
+            _ => None,
+        };
+        if let Some(key) = link_key {
+            db::set_setting(pool, key, value)
+                .await
+                .map_err(|e| format!("DB error saving link: {}", e))?;
+            continue;
+        }
+        if !canonical.is_empty() {
+            // Other profile facts (name, phone, employer...) belong in the profile itself.
+            continue;
+        }
+        let Some(label) = a.label.as_deref().map(str::trim).filter(|l| !l.is_empty()) else {
+            continue;
+        };
+        let existing = bank.iter_mut().find(|r| {
+            r.get("question")
+                .and_then(|q| q.as_str())
+                .map(|q| q.trim().eq_ignore_ascii_case(label))
+                .unwrap_or(false)
+        });
+        match existing {
+            Some(row) => row["answer"] = json!(value),
+            None => bank.push(json!({ "question": label, "answer": value })),
+        }
+        bank_changed = true;
+    }
+    if structured_changed {
+        db::set_setting(
+            pool,
+            "pref.answers",
+            &serde_json::Value::Object(structured).to_string(),
+        )
+        .await
+        .map_err(|e| format!("DB error saving answers: {}", e))?;
+    }
+    if bank_changed {
+        db::set_setting(
+            pool,
+            "pref.answerBank",
+            &serde_json::Value::Array(bank).to_string(),
+        )
+        .await
+        .map_err(|e| format!("DB error saving answer bank: {}", e))?;
+    }
+    Ok(())
+}
+
+/// Fills questions on the open review window with answers the applicant typed or picked in the
+/// app, optionally remembers them for later forms, and stores the refreshed checklist.
+#[tauri::command]
+#[specta::specta]
+pub async fn applications_answer_fields(
+    state: State<'_, AppState>,
+    id: String,
+    answers: Vec<AnswerFieldInputDto>,
+    remember: bool,
+) -> Result<AnswerFieldsResultDto, String> {
+    if answers.is_empty() {
+        return Err("No answers to fill".to_string());
+    }
+    let payload: Vec<serde_json::Value> = answers
+        .iter()
+        .map(|a| json!({ "fieldId": a.field_id, "label": a.label, "value": a.value }))
+        .collect();
+    let res = state
+        .engine
+        .request(
+            "application.answerFields",
+            json!({ "id": id, "answers": payload }),
+        )
+        .await?;
+    let result: AnswerFieldsResultDto = serde_json::from_value(res.clone())
+        .map_err(|e| format!("Unexpected reply from the form engine: {}", e))?;
+
+    if remember {
+        let filled: Vec<&AnswerFieldInputDto> = answers
+            .iter()
+            .filter(|a| {
+                result
+                    .results
+                    .iter()
+                    .any(|r| r.field_id == a.field_id && r.ok)
+            })
+            .collect();
+        remember_answers(&state.pool, &filled).await?;
+    }
+
+    let checklist_json =
+        serde_json::to_string(&res.get("reviewChecklist").cloned().unwrap_or(json!([])))
+            .unwrap_or_else(|_| "[]".to_string());
+    let step_id = format!("step_{}", uuid::Uuid::new_v4().simple());
+    db::record_application_step(
+        &state.pool,
+        &step_id,
+        &id,
+        "answers_filled",
+        "needs_review",
+        &checklist_json,
+        None,
+    )
+    .await
+    .map_err(|e| format!("DB error recording step: {}", e))?;
+    let missing_json =
+        serde_json::to_string(&result.missing_required_fields).unwrap_or_else(|_| "[]".to_string());
+    let message = (!result.missing_required_fields.is_empty()).then(|| {
+        format!(
+            "Please provide answers for required fields: {}",
+            result.missing_required_fields.join(", ")
+        )
+    });
+    let reason = message.as_ref().map(|_| "unknown_required_field");
+    db::update_application_review_outcome(
+        &state.pool,
+        &id,
+        "needs_review",
+        reason,
+        message.as_deref(),
+        &missing_json,
+    )
+    .await
+    .map_err(|e| format!("DB error updating application: {}", e))?;
+    Ok(result)
+}
+
 /// User chose "Skip" on a filled form: close its window, keep it for later, open the next.
 #[tauri::command]
 #[specta::specta]
@@ -1689,6 +1938,7 @@ pub async fn applications_resume(
             json!({
                 "id": id,
                 "profile": profile,
+                "answers": build_fill_answers(&state.pool).await,
             }),
         )
         .await?;
@@ -1779,13 +2029,9 @@ pub async fn applications_submit_reviewed(
             id, app.status
         ));
     }
-    if !app.missing_required_fields.is_empty() {
-        return Err(format!(
-            "Cannot submit application '{}': missing required fields: {}",
-            id,
-            app.missing_required_fields.join(", ")
-        ));
-    }
+    // The engine re-reads the live form before submitting and refuses while a required answer is
+    // missing. The list stored at fill time is not checked here: the applicant may have answered
+    // since (in the window or in the app), and a stale list made Submit fail for good.
 
     let attempt_id = uuid::Uuid::new_v4().to_string();
     db::set_submit_attempt_id(&state.pool, &id, &attempt_id)
@@ -2150,6 +2396,33 @@ d
         let (none, empty) = read_recent_log_lines(&dir.join("missing"), 10);
         assert!(none.is_none() && empty.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_fill_answers_merge_saved_preferences() {
+        let mut settings = HashMap::new();
+        settings.insert(
+            "pref.answerBank".to_string(),
+            r#"[{"question":"Why do you want to join?","answer":"I like the product"},{"question":" ","answer":"x"}]"#.to_string(),
+        );
+        settings.insert("pref.salaryFloor".to_string(), "90000".to_string());
+        settings.insert("pref.noticePeriod".to_string(), "2 weeks".to_string());
+        settings.insert("pref.workAuth".to_string(), "US citizen".to_string());
+        settings.insert(
+            "pref.answers".to_string(),
+            r#"{"work_authorization":"Yes","visa_sponsorship":"No","salary":"120000","pronouns":""}"#.to_string(),
+        );
+        let answers = fill_answers_from_settings(&settings);
+        assert_eq!(answers["Why do you want to join?"], "I like the product");
+        assert_eq!(answers["visa_sponsorship"], "No");
+        // Structured "Common questions" win over the older single fields.
+        assert_eq!(answers["salary"], "120000");
+        assert_eq!(answers["notice_period"], "2 weeks");
+        // Free text that is not yes/no never answers the yes/no question; empty answers are dropped.
+        assert_eq!(answers["work_authorization"], "Yes");
+        assert!(!answers.contains_key("pronouns"));
+        assert!(!answers.contains_key(" "));
+        assert!(fill_answers_from_settings(&HashMap::new()).is_empty());
     }
 
     #[test]

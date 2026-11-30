@@ -296,7 +296,59 @@ pub struct ReviewChecklistItemDto {
     pub label: String,
     pub value: String,
     pub status: String,
+    #[serde(default)]
     pub category: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub required: Option<bool>,
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Field type on the form ("radio", "combobox", "text", ...), so the app can offer the same
+    /// answers the form accepts.
+    #[serde(default, rename = "fieldType")]
+    pub field_type: Option<String>,
+    #[serde(default)]
+    pub options: Option<Vec<ChecklistOptionDto>>,
+    #[serde(default, rename = "canonicalField")]
+    pub canonical_field: Option<String>,
+    /// Draft answer written by the local AI for the applicant to review (never filled by itself).
+    #[serde(default)]
+    pub suggestion: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct ChecklistOptionDto {
+    pub label: String,
+    pub value: String,
+}
+
+/// One answer given in the app for a question on the open application form.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct AnswerFieldInputDto {
+    #[serde(rename = "fieldId")]
+    pub field_id: String,
+    pub label: Option<String>,
+    pub value: String,
+    #[serde(rename = "canonicalField")]
+    pub canonical_field: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct AnswerFieldOutcomeDto {
+    #[serde(rename = "fieldId")]
+    pub field_id: String,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct AnswerFieldsResultDto {
+    #[serde(rename = "reviewChecklist")]
+    pub review_checklist: Vec<ReviewChecklistItemDto>,
+    #[serde(rename = "missingRequiredFields")]
+    pub missing_required_fields: Vec<String>,
+    pub results: Vec<AnswerFieldOutcomeDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

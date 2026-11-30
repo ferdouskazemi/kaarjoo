@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ashby-style application (synthetic fixture)</title>
+    <style>
+      body { font-family: sans-serif; width: 720px; margin: 20px auto; }
+      .ashby-application-form-field-entry { margin: 14px 0; }
+      label { display: block; font-weight: 600; }
+      ._required_x1::after { content: '*'; color: red; }
+      button[aria-pressed='true'] { background: #2563eb; color: white; }
+      ._hiddenInput { position: absolute; opacity: 0; width: 1px; height: 1px; }
+      [role='listbox'] { border: 1px solid #ccc; }
+      [role='option'] { padding: 4px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <form id="application">
+      <div class="ashby-application-form-section-container">
+        <h2 class="ashby-application-form-section-header-title">Basic Information</h2>
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_name">
+          <label class="_required_x1" for="_systemfield_name">Legal First and Last Name</label>
+          <input id="_systemfield_name" name="_systemfield_name" type="text" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="bf27cbf5-02a7">
+          <label class="_required_x1" for="bf27cbf5-02a7">Preferred First Name</label>
+          <input id="bf27cbf5-02a7" name="bf27cbf5-02a7" type="text" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="143934c4-84ab">
+          <label class="_required_x1" for="143934c4-84ab">Preferred Last Name</label>
+          <input id="143934c4-84ab" name="143934c4-84ab" type="text" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_email">
+          <label class="_required_x1" for="_systemfield_email">Email</label>
+          <input id="_systemfield_email" name="_systemfield_email" type="email" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="05c647fe-127c">
+          <label class="_required_x1" for="05c647fe-127c">Phone Number</label>
+          <input id="05c647fe-127c" name="05c647fe-127c" type="tel" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_location">
+          <label for="_systemfield_location">Location</label>
+          <div>
+            <input id="location-input" class="ashby-application-form-input-autocomplete" placeholder="Start typing..." role="combobox" aria-autocomplete="list" aria-expanded="false" />
+            <div id="location-list" role="listbox" hidden></div>
+          </div>
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="9e1d2c3b-aaaa">
+          <label class="_required_x1" for="9e1d2c3b-aaaa">LinkedIn</label>
+          <input id="9e1d2c3b-aaaa" name="9e1d2c3b-aaaa" type="text" required />
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="_systemfield_resume">
+          <label class="_required_x1" for="_systemfield_resume">Resume</label>
+          <input id="_systemfield_resume" name="_systemfield_resume" type="file" class="_hiddenInput" required />
+        </div>
+      </div>
+      <div class="ashby-application-form-section-container">
+        <h2 class="ashby-application-form-section-header-title">Work Eligibility</h2>
+        <div class="ashby-application-form-field-entry" data-field-path="faab2ae7-0eab">
+          <label class="_required_x1" for="faab2ae7-0eab">Are you legally authorized to work in the country where this role is located, for any employer?</label>
+          <div>
+            <button type="button" aria-pressed="false" data-option="yes">Yes</button>
+            <button type="button" aria-pressed="false" data-option="no">No</button>
+            <input type="checkbox" class="_hiddenInput" tabindex="-1" name="faab2ae7-0eab" />
+          </div>
+        </div>
+        <div data-field-path="c2d62fe9-c44b">
+          <fieldset>
+            <label class="_required_x1" for="c2d62fe9-c44b">Will you now or will you in the future require employment visa sponsorship?</label>
+            <div>
+              <input type="radio" id="c2d62fe9-c44b-labeled-radio-0" name="c2d62fe9-c44b" />
+              <label for="c2d62fe9-c44b-labeled-radio-0">Yes, I will require Acme to sponsor my employment</label>
+            </div>
+            <div>
+              <input type="radio" id="c2d62fe9-c44b-labeled-radio-1" name="c2d62fe9-c44b" />
+              <label for="c2d62fe9-c44b-labeled-radio-1">No, I do not require sponsorship to work in the country where this role is located</label>
+            </div>
+          </fieldset>
+        </div>
+        <div data-field-path="77aa11bb-office">
+          <fieldset>
+            <label class="_required_x1" for="77aa11bb-office">This role is based in our New York office. Are you able to work from the office 3 days per week?</label>
+            <div>
+              <input type="radio" id="77aa11bb-office-labeled-radio-0" name="77aa11bb-office" />
+              <label for="77aa11bb-office-labeled-radio-0">Yes, I’m based in this location and able to work from the office 3 days a week</label>
+            </div>
+            <div>
+              <input type="radio" id="77aa11bb-office-labeled-radio-1" name="77aa11bb-office" />
+              <label for="77aa11bb-office-labeled-radio-1">No, I’m not based in this location but willing to relocate</label>
+            </div>
+            <div>
+              <input type="radio" id="77aa11bb-office-labeled-radio-2" name="77aa11bb-office" />
+              <label for="77aa11bb-office-labeled-radio-2">No, I’m only able to work remotely</label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="ashby-application-form-field-entry" data-field-path="3f3f3f3f-why">
+          <label for="3f3f3f3f-why">What made you want to apply to Acme?</label>
+          <textarea id="3f3f3f3f-why" name="3f3f3f3f-why"></textarea>
+        </div>
+      </div>
+      <button type="submit">Submit Application</button>
+    </form>
+    <script>
+      // Yes/No buttons drive a hidden checkbox, like Ashby's boolean questions.
+      document.querySelectorAll('button[data-option]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const group = btn.parentElement;
+          group.querySelectorAll('button[data-option]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          group.querySelector('input[type="checkbox"]').checked = btn.dataset.option === 'yes';
+        });
+      });
+      // Location autocomplete: options appear while typing.
+      const places = ['Austin, Texas, United States', 'Austin, Minnesota, United States', 'Kabul, Afghanistan', 'New York, New York, United States'];
+      const input = document.getElementById('location-input');
+      const list = document.getElementById('location-list');
+      input.setAttribute('aria-controls', 'location-list');
+      input.addEventListener('input', () => {
+        const q = input.value.toLowerCase().split(',')[0].trim();
+        list.innerHTML = '';
+        places.filter((p) => q && p.toLowerCase().startsWith(q)).forEach((p) => {
+          const opt = document.createElement('div');
+          opt.setAttribute('role', 'option');
+          opt.textContent = p;
+          opt.addEventListener('click', () => {
+            input.value = p;
+            list.hidden = true;
+          });
+          list.appendChild(opt);
+        });
+        list.hidden = list.children.length === 0;
+      });
+    </script>
+  </body>
+</html>

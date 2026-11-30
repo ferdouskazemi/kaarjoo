@@ -11,28 +11,27 @@ export function normalizeText(text: string): string {
     .trim();
 }
 
+const PLACEHOLDER_OPTION = /^(select|select one|select an option|please select|choose|choose one|choose an option|none selected)$/;
+
+/** Whether two normalized strings share `needle` as a whole word sequence ("no" is not in "now"). */
+function containsWords(haystack: string, needle: string): boolean {
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
 /**
- * Matches a target string against a list of options (select dropdown or radio group).
- * Never returns arbitrary text; only returns one of the valid available options.
+ * Matches a target string against a list of options (select dropdown, radio group, combobox).
+ * Never returns arbitrary text; only returns one of the valid available options, or null.
  */
-export function matchOption(
-  options: FormFieldOption[],
-  target: string,
-  isEeo: boolean = false
-): FormFieldOption | null {
+export function matchOption(options: FormFieldOption[], target: string, isEeo: boolean = false): FormFieldOption | null {
   if (!options || options.length === 0) return null;
 
-  // Filter out placeholder options like "Select an option", "Please select", "--", ""
   const validOptions = options.filter((opt) => {
     const norm = normalizeText(opt.label);
-    return norm.length > 0 && norm !== 'select' && norm !== 'please select' && norm !== 'choose' && opt.value !== '';
+    return norm.length > 0 && !PLACEHOLDER_OPTION.test(norm) && opt.value !== '';
   });
+  if (validOptions.length === 0) return null;
 
-  if (validOptions.length === 0) {
-    return options[0] || null;
-  }
-
-  // If EEO / demographic question, strictly seek decline / prefer not to say option
+  // EEO / demographic questions: only ever the decline / prefer-not-to-say option.
   if (isEeo) {
     const declinePatterns = [
       'decline',
@@ -41,149 +40,216 @@ export function matchOption(
       'prefer not to answer',
       'choose not to disclose',
       'do not wish',
+      'don t wish',
+      'not wish to',
       'not specified',
-      'i decline',
       'no answer',
     ];
     for (const pattern of declinePatterns) {
       const found = validOptions.find((opt) => normalizeText(opt.label).includes(pattern));
       if (found) return found;
     }
+    return null;
   }
 
   const normalizedTarget = normalizeText(target);
   if (!normalizedTarget) return null;
 
-  // 1. Exact match on normalized label
-  for (const opt of validOptions) {
-    if (normalizeText(opt.label) === normalizedTarget) {
-      return opt;
-    }
-  }
+  // 1. Exact match on normalized label, then on value
+  for (const opt of validOptions) if (normalizeText(opt.label) === normalizedTarget) return opt;
+  for (const opt of validOptions) if (normalizeText(opt.value) === normalizedTarget) return opt;
 
-  // 2. Exact match on value
-  for (const opt of validOptions) {
-    if (normalizeText(opt.value) === normalizedTarget) {
-      return opt;
-    }
-  }
-
-  // 3. Boolean / Yes-No matching
+  // 2. Yes / No answers, also to options phrased as "Yes, I will require …" / "No, I do not …"
   const isTargetYes = /^(yes|y|true|بله|آره)$/i.test(normalizedTarget);
   const isTargetNo = /^(no|n|false|خیر|نه)$/i.test(normalizedTarget);
-
-  if (isTargetYes) {
-    const yesOpt = validOptions.find((opt) => /^(yes|y|true|بله)$/i.test(normalizeText(opt.label)));
-    if (yesOpt) return yesOpt;
-  }
-  if (isTargetNo) {
-    const noOpt = validOptions.find((opt) => /^(no|n|false|خیر)$/i.test(normalizeText(opt.label)));
-    if (noOpt) return noOpt;
+  if (isTargetYes || isTargetNo) {
+    const want = isTargetYes ? /^(yes|y|true|بله)\b/i : /^(no|n|false|خیر)\b/i;
+    const exact = validOptions.find((opt) => /^(yes|y|true|بله|no|n|false|خیر)$/i.test(normalizeText(opt.label)) && want.test(normalizeText(opt.label)));
+    if (exact) return exact;
+    const prefixed = validOptions.filter((opt) => want.test(normalizeText(opt.label)));
+    return prefixed.length === 1 ? prefixed[0] : null;
   }
 
-  // 4. Substring containment
-  for (const opt of validOptions) {
-    const normLabel = normalizeText(opt.label);
-    if (normLabel.includes(normalizedTarget) || normalizedTarget.includes(normLabel)) {
-      return opt;
-    }
+  // 3. Whole-word containment, only for targets long enough to be meaningful
+  if (normalizedTarget.length >= 3) {
+    const contained = validOptions.filter((opt) => {
+      const normLabel = normalizeText(opt.label);
+      return containsWords(normLabel, normalizedTarget) || (normLabel.length >= 3 && containsWords(normalizedTarget, normLabel));
+    });
+    if (contained.length === 1) return contained[0];
   }
 
-  // 5. Word overlap / Jaccard similarity
+  // 4. Word overlap (Jaccard)
   const targetWords = new Set(normalizedTarget.split(' '));
   let bestScore = 0;
   let bestOpt: FormFieldOption | null = null;
-
   for (const opt of validOptions) {
     const labelWords = new Set(normalizeText(opt.label).split(' '));
     const intersection = [...targetWords].filter((w) => labelWords.has(w)).length;
     const union = new Set([...targetWords, ...labelWords]).size;
     const jaccard = union > 0 ? intersection / union : 0;
-
-    if (jaccard > bestScore && jaccard >= 0.3) {
+    if (jaccard > bestScore && jaccard >= 0.5) {
       bestScore = jaccard;
       bestOpt = opt;
     }
   }
-
   return bestOpt;
 }
 
+const QUESTION_START =
+  /^(are|do|did|does|will|would|have|has|had|is|can|could|should|were|was|please (confirm|indicate|select|describe|explain|tell)|how|what|why|when|where|which|tell us|describe|list)\b/;
+
+/** Whether a label reads as a question to answer rather than a data field ("First name"). */
+export function isQuestionLabel(label: string): boolean {
+  const t = (label || '').trim();
+  return /\?\s*$/.test(t) || QUESTION_START.test(normalizeText(t)) || t.length > 80;
+}
+
+/** Canonical fields that hold the applicant's own data; a question never receives one of these. */
+export const CONTACT_CANONICAL_FIELDS = new Set([
+  'first_name',
+  'last_name',
+  'full_name',
+  'email',
+  'phone',
+  'location',
+  'country',
+  'current_company',
+  'current_title',
+]);
+
+/** Canonical screening questions whose answers come from the user's saved answers. */
+export const SCREENING_CANONICAL_FIELDS = new Set([
+  'work_authorization',
+  'visa_sponsorship',
+  'age_18',
+  'how_heard',
+  'relocation',
+  'onsite',
+  'notice_period',
+  'salary',
+  'years_of_experience',
+  'government_official',
+  'government_relative',
+  'referral',
+  'pronouns',
+  'us_person',
+  'security_clearance',
+  'employee_relative',
+]);
+
 /**
- * Identifies the canonical field name for a detected form field
- * using heuristics on label, name, id, placeholder, and aria labels.
+ * Identifies the canonical field for a detected form field. The label decides; name/id/
+ * placeholder are only used when the label is missing or generic (Ashby ids are UUIDs). Every
+ * pattern matches whole words, so "remotely" is not "tel" and "capacity" is not "city".
  */
 export function identifyCanonicalField(field: FormField): string | undefined {
-  const combined = normalizeText(
-    `${field.label} ${field.name} ${field.id} ${field.placeholder || ''}`
+  const label = normalizeText(field.label || '');
+  const genericLabel = !label || /^field \d+$/.test(label) || /^field k\d+$/.test(label);
+  const hint = normalizeText(
+    `${field.name || ''} ${field.id || ''} ${field.placeholder || ''}`
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/[_\-[\]]+/g, ' ')
+      .replace(/\b[0-9a-f]{6,}\b/gi, ' ')
   );
+  const text = genericLabel ? hint : label;
+  const section = normalizeText(field.section || '');
+  const has = (rx: RegExp) => rx.test(text);
+  const question = !genericLabel && isQuestionLabel(field.label);
 
-  // File fields
+  // Files
   if (field.type === 'file') {
-    if (/(resume|cv|curriculum)/i.test(combined)) return 'resume';
-    if (/(cover.*letter|letter|motivation)/i.test(combined)) return 'cover_letter';
-    return 'resume'; // default file upload on job boards is resume
+    if (/\b(cover letter|letter|motivation)\b/.test(text)) return 'cover_letter';
+    return 'resume';
   }
 
-  // EEO Demographics
-  if (/(gender|sex|identify your gender)/i.test(combined)) return 'eeo_gender';
-  if (/(race|ethnicity|ethnic|hispanic|latino)/i.test(combined)) return 'eeo_race';
-  if (/(veteran|military|protected veteran)/i.test(combined)) return 'eeo_veteran';
-  if (/(disability|handicap|physical.*impairment)/i.test(combined)) return 'eeo_disability';
+  // Consents and acknowledgements are never answered automatically.
+  if (has(/\b(acknowledge|acknowledgement|acknowledgment|i have read|i ve read|confirm receipt|consent|i agree|agree to|i understand|i certify|certify that|privacy (notice|policy)|arbitration|terms (and|&) conditions)\b/)) {
+    return 'consent';
+  }
 
-  // Contact details
-  if (/(first.*name|given.*name|fname)/i.test(combined) && !/company|employer/i.test(combined)) {
-    return 'first_name';
+  // Voluntary self-identification (EEO): answered with "decline" only.
+  if (has(/\b(sexual orientation|transgender|lgbtq?)\b/)) return 'eeo_other';
+  if (has(/\b(gender|sex)\b/) && !has(/\bpronouns?\b/)) return 'eeo_gender';
+  if (has(/\b(race|ethnicity|ethnic|hispanic|latino|latina|latinx)\b/)) return 'eeo_race';
+  if (has(/\b(veteran|military service|protected veteran)\b/)) return 'eeo_veteran';
+  if (has(/\b(disability|disabled|handicap)\b/)) return 'eeo_disability';
+  if (has(/\bpronouns?\b/)) return 'pronouns';
+
+  // Screening questions
+  if (has(/\b(sponsor|sponsorship|h ?1 ?b|visa status)\b/)) return 'visa_sponsorship';
+  if (has(/\b(authori[sz]ed to work|work authori[sz]ation|right to work|eligible to work|legally (able|permitted) to work)\b/)) {
+    return 'work_authorization';
   }
-  if (/(last.*name|family.*name|surname|lname)/i.test(combined)) {
-    return 'last_name';
+  if (has(/\b(at least|over|older than) (18|eighteen)\b|\b(18|eighteen) years (of age|old)\b|\blegal (working )?age\b/)) return 'age_18';
+  if (has(/\b(previously|ever|formerly|before)\b.*\b(employed|worked|work for|been (an? )?(employee|contractor|intern))\b|\b(former|past|previous) (employee|intern|contractor)\b|\bcurrent employee of\b/)) {
+    return 'previously_employed';
   }
-  if (/(full.*name|^name$|your.*name|applicant.*name|candidate.*name)/i.test(combined) && !/company|school|manager/i.test(combined)) {
+  if (has(/\bhow did you (hear|find|learn|come across)\b|\bwhere did you (hear|find|see|learn)\b|\b(referral )?source\b.*\b(job|role|position|application)\b|\bhow did you find (out|us)\b/)) {
+    return 'how_heard';
+  }
+  if (has(/\bgovernment official\b|\bpublic official\b|\bpolitically exposed\b/)) {
+    return has(/\b(relative|family|spouse|child|parent|related)\b/) ? 'government_relative' : 'government_official';
+  }
+  if (has(/\b(friends?|relatives?|related|family members?)\b.*\b(employees?|work(s|ing)? (here|at))\b/)) return 'employee_relative';
+  if (has(/\b(security )?clearance\b/) && !has(/\b(what|which) level\b/)) return 'security_clearance';
+  if (has(/\b(us|u s) (citizen|person|national)\b|\bpermanent resident\b|\bgreen card\b|\bexport control(s|led)?\b|\bitar\b|\bear\b/)) return 'us_person';
+  if (has(/\b(referred|referral)\b/)) return 'referral';
+  if (has(/\brelocat/)) return 'relocation';
+  if (has(/\b(in (the )?office|on ?site|in person|hybrid|commut(e|ing))\b/) && question) return 'onsite';
+  if (has(/\b(salary|compensation|pay expectations?|desired pay|expected pay|pay range|rate expectations?)\b/)) return 'salary';
+  if (has(/\byears of (professional |relevant |related |industry )?experience\b|\bhow many years\b|\b(number|total) of years\b/)) return 'years_of_experience';
+  const employmentSection = /\b(employment|experience|work history|career)\b/.test(section);
+  const dateField = has(/\b(month|year)\b/) && has(/\b(start|end|from|to)\b/);
+  if (!dateField && has(/\b(notice period|how soon can you start|earliest (possible )?start date|when (can|could) you start|available to start|availability to start|start date)\b/)) {
+    return 'notice_period';
+  }
+
+  // Profile links (can be asked as a question: "What is your LinkedIn profile?")
+  if (has(/\blinked ?in\b/)) return 'linkedin';
+  if (has(/\bgit ?hub\b/)) return 'github';
+  if (has(/\b(portfolio|personal (site|website|page)|website|blog)\b/) && !question) return 'portfolio';
+
+  // Where the applicant lives, also when asked as a question ("Which US state do you reside in?")
+  if (has(/^(state|province|state province|state region|state of residence)$|\bwhich (us |u s )?state\b|\bstate (do|of) (you )?resid/)) return 'state';
+  if (question) return undefined;
+
+  // Names
+  if (has(/\b(first|given) (and|&) (last|family) name\b|\bfull (legal )?name\b|\blegal (full )?name\b|^name$|^your name$|\b(applicant|candidate) name\b/)) {
     return 'full_name';
   }
-  if (/(email|e-mail)/i.test(combined)) {
-    return 'email';
-  }
-  if (/(phone|mobile|telephone|cell|tel)/i.test(combined)) {
-    return 'phone';
-  }
-  if (/(city|location|address|where are you located|current.*location|residence)/i.test(combined)) {
+  if (has(/\bmiddle (name|initial)\b/)) return 'middle_name';
+  if (has(/\b(first|given) name\b|^fname$|\bforename\b/)) return 'first_name';
+  if (has(/\b(last|family) name\b|\bsurname\b|^lname$/)) return 'last_name';
+
+  // Contact
+  if (has(/\be ?mail\b/)) return 'email';
+  if (has(/\b(phone|mobile|telephone|cell)( number)?\b/)) return 'phone';
+  if (has(/^country( of residence)?$|^country region$|^what country\b/)) return 'country';
+  if (has(/^(city|location|current location|city of residence|location city|location \(city\))$|\bwhere are you (located|based)\b/) || /^location city$/.test(text)) {
     return 'location';
   }
 
-  // Web links
-  if (/linkedin/i.test(combined)) return 'linkedin';
-  if (/github/i.test(combined)) return 'github';
-  if (/(portfolio|personal.*site|website|blog|url)/i.test(combined) && !/linkedin|github/i.test(combined)) {
-    return 'portfolio';
-  }
 
-  // Company / Employment
-  if (/(current.*company|current.*employer|organization|current.*org)/i.test(combined)) {
+  // Employment and education (Greenhouse / Lever "Employment" and "Education" blocks)
+  if (dateField && (employmentSection || has(/^(start|end) date (month|year)$/))) {
+    const end = has(/\b(end|to)\b/);
+    return `experience_${end ? 'end' : 'start'}_${has(/\bmonth\b/) ? 'month' : 'year'}`;
+  }
+  if (has(/^current (role|position|job)$|\bi currently work here\b/)) return 'experience_is_current';
+  if (has(/\b(current|most recent) (company|employer)\b|\bcurrent or most recent employer\b|\bcurrent employer\b/) || (employmentSection && has(/^(company|company name|employer)$/))) {
     return 'current_company';
   }
-
-  // Screening questions
-  if (/(authorized.*work|work.*authorization|legally.*authorized|right.*to.*work)/i.test(combined)) {
-    return 'work_authorization';
+  if (has(/\b(current|most recent) (job )?title\b|\bcurrent position\b/) || (employmentSection && has(/^(title|job title|position)$/))) {
+    return 'current_title';
   }
-  if (/(visa.*sponsorship|require.*sponsorship|sponsorship.*now.*future)/i.test(combined)) {
-    return 'visa_sponsorship';
-  }
-  if (/(notice.*period|how.*soon.*start|start.*date|availability)/i.test(combined)) {
-    return 'notice_period';
-  }
-  if (/(salary|compensation|desired.*pay|expected.*salary|rate)/i.test(combined)) {
-    return 'salary';
-  }
-  if (/(years.*experience|how.*many.*years)/i.test(combined)) {
-    return 'years_of_experience';
-  }
+  if (has(/^(school|university|college|institution|school name|university name)$|\bschool or university\b|\buniversity or school\b/)) return 'education_school';
+  if (has(/^degree$|\bdegree (type|level)\b|\bhighest degree\b/)) return 'education_degree';
+  if (has(/^(discipline|major|field of study|area of study)$/)) return 'education_field';
+  if (has(/\bgraduation (year|date)\b/)) return 'education_end_year';
 
   // Cover letter text
-  if (/(cover.*letter|comments|additional.*information|note.*to.*hiring)/i.test(combined)) {
-    return 'cover_letter';
-  }
+  if (field.type === 'textarea' && has(/\b(cover letter|additional information|note to (the )?hiring)\b/)) return 'cover_letter';
 
   return undefined;
 }

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Greenhouse-style (new form) application (synthetic fixture)</title>
+    <style>
+      body { font-family: sans-serif; width: 720px; margin: 20px auto; }
+      .field-wrapper, .input-wrapper { margin: 12px 0; }
+      label { display: block; font-weight: 600; }
+      .select__control { border: 1px solid #999; padding: 4px; position: relative; }
+      .requiredInput { opacity: 0; width: 1px; height: 1px; position: absolute; }
+      .select__menu { border: 1px solid #ccc; background: white; }
+      .select__option { padding: 4px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <form id="application-form">
+      <div class="input-wrapper">
+        <label id="first_name-label" for="first_name">First Name<span aria-hidden="true">*</span></label>
+        <input id="first_name" type="text" aria-required="true" />
+      </div>
+      <div class="input-wrapper">
+        <label id="last_name-label" for="last_name">Last Name<span aria-hidden="true">*</span></label>
+        <input id="last_name" type="text" aria-required="true" />
+      </div>
+      <div class="input-wrapper">
+        <label id="email-label" for="email">Email<span aria-hidden="true">*</span></label>
+        <input id="email" type="text" aria-required="true" />
+      </div>
+      <div class="input-wrapper">
+        <label id="phone-label" for="phone">Phone<span aria-hidden="true">*</span></label>
+        <input id="phone" type="tel" aria-required="true" />
+      </div>
+      <div class="input-wrapper">
+        <label for="resume">Resume/CV<span aria-hidden="true">*</span></label>
+        <input id="resume" type="file" aria-required="true" style="opacity: 0; width: 1px; height: 1px" />
+      </div>
+
+      <fieldset class="employment">
+        <h3>Employment</h3>
+        <div class="input-wrapper">
+          <label id="company-name-0-label" for="company-name-0">Company name<span aria-hidden="true">*</span></label>
+          <input id="company-name-0" type="text" aria-required="true" />
+        </div>
+        <div class="input-wrapper">
+          <label id="title-0-label" for="title-0">Title<span aria-hidden="true">*</span></label>
+          <input id="title-0" type="text" aria-required="true" />
+        </div>
+        <div class="field-wrapper" data-select="start-date-month-0" data-options="January|February|March|April|May|June|July|August|September|October|November|December">
+          <label id="start-date-month-0-label" for="start-date-month-0">Start date month<span aria-hidden="true">*</span></label>
+        </div>
+        <div class="input-wrapper">
+          <label id="start-date-year-0-label" for="start-date-year-0">Start date year<span aria-hidden="true">*</span></label>
+          <input id="start-date-year-0" type="text" maxlength="4" aria-required="true" />
+        </div>
+      </fieldset>
+
+      <div class="field-wrapper" data-select="question_18" data-options="Yes|No">
+        <label id="question_18-label" for="question_18">Are you at least 18 years of age?<span aria-hidden="true">*</span></label>
+      </div>
+      <div class="field-wrapper" data-select="question_heard" data-options="LinkedIn|Job board (e.g. Indeed)|Referral|Company website|Other">
+        <label id="question_heard-label" for="question_heard">How did you hear about this job?<span aria-hidden="true">*</span></label>
+      </div>
+      <div class="field-wrapper" data-select="question_prev" data-options="Yes|No">
+        <label id="question_prev-label" for="question_prev">Have you previously been employed by Acme in any capacity?<span aria-hidden="true">*</span></label>
+      </div>
+      <div class="field-wrapper" data-select="question_official" data-options="Yes|No">
+        <label id="question_official-label" for="question_official">Are you a current government official or were you a government official in the last five years?<span aria-hidden="true">*</span></label>
+      </div>
+      <div class="field-wrapper" data-select="question_consent" data-options="Yes">
+        <label id="question_consent-label" for="question_consent">Please confirm receipt of the above linked Global Data Privacy Notice.<span aria-hidden="true">*</span></label>
+      </div>
+      <div class="field-wrapper" data-select="question_gender" data-options="Male|Female|Non-binary|I don't wish to answer">
+        <label id="question_gender-label" for="question_gender">Gender</label>
+      </div>
+      <button type="submit">Submit application</button>
+    </form>
+    <script>
+      // A small react-select look-alike: visible role="combobox" input, menu of role="option"
+      // items on click, chosen value shown in .select__single-value, hidden "required" copy.
+      document.querySelectorAll('[data-select]').forEach((wrapper) => {
+        const id = wrapper.dataset.select;
+        const options = wrapper.dataset.options.split('|');
+        const label = wrapper.querySelector('label');
+        const required = /\*/.test(label.textContent);
+        wrapper.insertAdjacentHTML(
+          'beforeend',
+          '<div class="select-shell"><div class="select__control"><div class="select__value-container">' +
+            '<div class="select__placeholder">Select...</div>' +
+            '<input class="select__input" id="' + id + '" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" ' +
+            'aria-labelledby="' + id + '-label"' + (required ? ' aria-required="true"' : '') + ' />' +
+            '</div></div><input class="requiredInput" tabindex="-1" aria-hidden="true" ' + (required ? 'required' : '') + ' /></div>'
+        );
+        const input = wrapper.querySelector('.select__input');
+        const control = wrapper.querySelector('.select__control');
+        const mirror = wrapper.querySelector('.requiredInput');
+        const render = (filter) => {
+          wrapper.querySelectorAll('.select__menu').forEach((m) => m.remove());
+          const menu = document.createElement('div');
+          menu.className = 'select__menu';
+          menu.setAttribute('role', 'listbox');
+          options
+            .filter((o) => !filter || o.toLowerCase().includes(filter.toLowerCase()))
+            .forEach((o) => {
+              const opt = document.createElement('div');
+              opt.className = 'select__option';
+              opt.setAttribute('role', 'option');
+              opt.textContent = o;
+              opt.addEventListener('click', () => {
+                const container = control.querySelector('.select__value-container');
+                container.querySelector('.select__placeholder')?.remove();
+                container.querySelector('.select__single-value')?.remove();
+                const single = document.createElement('div');
+                single.className = 'select__single-value';
+                single.textContent = o;
+                container.insertBefore(single, input);
+                mirror.value = o;
+                input.value = '';
+                menu.remove();
+                input.setAttribute('aria-expanded', 'false');
+              });
+              menu.appendChild(opt);
+            });
+          wrapper.querySelector('.select-shell').appendChild(menu);
+          input.setAttribute('aria-expanded', 'true');
+        };
+        input.addEventListener('click', () => render(input.value));
+        input.addEventListener('input', () => render(input.value));
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') wrapper.querySelectorAll('.select__menu').forEach((m) => m.remove());
+        });
+      });
+    </script>
+  </body>
+</html>

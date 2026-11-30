@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createFormAnswerAssistant, type FormAssistantRuntime } from '../formAssistant.js';
+
+/** A tiny bag-of-words "embedding" so similar wording gives similar vectors without a model. */
+function fakeEmbedding(text: string): Float32Array {
+  const vocab = ['authorized', 'work', 'legally', 'sponsorship', 'visa', 'age', '18', 'relocate', 'country', 'employer', 'require'];
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/);
+  return Float32Array.from(vocab.map((v) => (words.includes(v) ? 1 : 0)));
+}
+
+function runtime(opts: { embedding?: boolean; instruct?: boolean; reply?: unknown }): FormAssistantRuntime & { generateStructured: ReturnType<typeof vi.fn> } {
+  return {
+    isEmbeddingModelAvailable: () => Boolean(opts.embedding),
+    isInstructModelAvailable: () => Boolean(opts.instruct),
+    embedText: async (text: string) => ({ vector: fakeEmbedding(text) }),
+    generateStructured: vi.fn(async () => ({ data: opts.reply })),
+  };
+}
+
+const CANDIDATES = [
+  { key: 'work_authorization', question: 'Are you legally authorized to work in the country where this job is located?', answer: 'Yes' },
+  { key: 'visa_sponsorship', question: 'Will you now or in the future require visa sponsorship for employment?', answer: 'No' },
+];
+
+describe('createFormAnswerAssistant', () => {
+  it('does nothing without a downloaded model', async () => {
+    const a = createFormAnswerAssistant(runtime({}));
+    expect(await a.matchSavedAnswer!('Can you legally work here?', CANDIDATES)).toBeNull();
+    expect(await a.chooseOption!('q', 'Yes', ['Yes', 'No'])).toBeNull();
+    expect(await a.draftOpenAnswer!('Why us?', { resume: 'Frontend Engineer at Example Corp' })).toBeNull();
+  });
+
+  it('recognises a saved answer asked in other words with the embedding model', async () => {
+    const rt = runtime({ embedding: true });
+    const a = createFormAnswerAssistant(rt);
+    const match = await a.matchSavedAnswer!('Are you legally authorized to work for any employer in this country?', CANDIDATES);
+    expect(match?.key).toBe('work_authorization');
+    expect(match!.confidence).toBeGreaterThanOrEqual(0.82);
+    expect(rt.generateStructured).not.toHaveBeenCalled();
+    // Unrelated wording: no match, and no language model to fall back on.
+    expect(await a.matchSavedAnswer!('Are you willing to relocate?', CANDIDATES)).toBeNull();
+  });
+
+  it('asks the language model only for a number within range, and refuses -1 / out of range', async () => {
+    expect(
+      await createFormAnswerAssistant(runtime({ instruct: true, reply: { index: '1' } })).chooseOption!('q', 'No', ['Yes, I need it', 'No, I do not'])
+    ).toBe(1);
+    expect(await createFormAnswerAssistant(runtime({ instruct: true, reply: { index: '-1' } })).chooseOption!('q', 'Maybe', ['Yes', 'No'])).toBeNull();
+    expect(await createFormAnswerAssistant(runtime({ instruct: true, reply: { index: '7' } })).chooseOption!('q', 'No', ['Yes', 'No'])).toBeNull();
+    const rt = runtime({ instruct: true, reply: { index: '0' } });
+    expect(await createFormAnswerAssistant(rt).matchSavedAnswer!('Can you work here legally?', CANDIDATES)).toEqual({
+      key: 'work_authorization',
+      confidence: 0.8,
+    });
+    const schema = rt.generateStructured.mock.calls[0][0].jsonSchema as { properties: { index: { enum: string[] } } };
+    expect(schema.properties.index.enum).toEqual(['-1', '0', '1']);
+  });
+
+  it('drops empty or too-short drafts', async () => {
+    const empty = createFormAnswerAssistant(runtime({ instruct: true, reply: { answer: '' } }));
+    expect(await empty.draftOpenAnswer!('What is your salary?', { resume: 'Frontend Engineer' })).toBeNull();
+    const ok = createFormAnswerAssistant(runtime({ instruct: true, reply: { answer: 'I have built React interfaces at Example Corp for three years.' } }));
+    expect(await ok.draftOpenAnswer!('Why this role?', { resume: 'Frontend Engineer at Example Corp' })).toContain('React');
+  });
+});

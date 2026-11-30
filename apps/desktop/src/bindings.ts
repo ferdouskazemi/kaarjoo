@@ -357,6 +357,18 @@ async applicationsSkipReview(id: string) : Promise<Result<ApplicationRecordDto, 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Fills questions on the open review window with answers the applicant typed or picked in the
+ * app, optionally remembers them for later forms, and stores the refreshed checklist.
+ */
+async applicationsAnswerFields(id: string, answers: AnswerFieldInputDto[], remember: boolean) : Promise<Result<AnswerFieldsResultDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("applications_answer_fields", { id, answers, remember }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -371,8 +383,15 @@ async applicationsSkipReview(id: string) : Promise<Result<ApplicationRecordDto, 
 /** user-defined types **/
 
 export type AiHardwareReportDto = { platform: string; arch: string; totalRamGb: number; cpuCores: number; gpuBackend: string; vramTotalBytes: number; vramFreeBytes: number; recommendedTier: string }
+/**
+ * One answer given in the app for a question on the open application form.
+ */
+export type AnswerFieldInputDto = { fieldId: string; label: string | null; value: string; canonicalField: string | null }
+export type AnswerFieldOutcomeDto = { fieldId: string; ok: boolean; error: string | null }
+export type AnswerFieldsResultDto = { reviewChecklist: ReviewChecklistItemDto[]; missingRequiredFields: string[]; results: AnswerFieldOutcomeDto[] }
 export type ApplicationRecordDto = { id: string; jobId: string; jobTitle: string; company: string; location: string | null; applyUrl: string; atsType: string; mode: string; status: string; matchScore: number | null; profileId: string; tailoredResumePath: string | null; coverLetterText: string | null; notes: string | null; interviewDate: string | null; submittedAt: string | null; screenshotBeforeSubmit: string | null; screenshotConfirmation: string | null; stopReason?: string | null; stopMessage?: string | null; missingRequiredFields?: string[]; submitAttemptId?: string | null; filledFields?: FilledFieldDto[]; reviewChecklist?: ReviewChecklistItemDto[]; timeline?: TimelineEventDto[]; createdAt: string; updatedAt: string }
 export type BoundingBoxDto = { x: number; y: number; width: number; height: number }
+export type ChecklistOptionDto = { label: string; value: string }
 export type CompanyBoardDto = { id: string; name: string; domain: string; atsType: string; boardSlug: string; boardUrl: string; country: string; headquarters: string | null; industry: string | null; active: boolean; lastSyncedAt: string | null; jobCount: number; logoUrl: string | null; sizeBucket: string | null; tags?: string[]; remotePolicy: string | null; isFollowed: boolean }
 export type ContactInfoDto = { fullName: string | null; email: string | null; phone: string | null; location: string | null; linkedinUrl: string | null; githubUrl: string | null; portfolioUrl: string | null; provenance: FactProvenanceDto | null }
 export type DirectoryUpdateCheckDto = { hasUpdate: boolean; currentVersion: string; latestVersion: string | null; sha256: string | null }
@@ -412,7 +431,16 @@ status: string; error: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
 export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string }
 export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey: string; suggestedAction: string }
-export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category: string }
+export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category?: string; note?: string | null; required?: boolean | null; source?: string | null; 
+/**
+ * Field type on the form ("radio", "combobox", "text", ...), so the app can offer the same
+ * answers the form accepts.
+ */
+fieldType?: string | null; options?: ChecklistOptionDto[] | null; canonicalField?: string | null; 
+/**
+ * Draft answer written by the local AI for the applicant to review (never filled by itself).
+ */
+suggestion?: string | null }
 export type SalaryRangeDto = { min: number | null; max: number | null; currency: string; period: string }
 export type SkillItemDto = { id: string; name: string; escoId: string | null; category: string | null; yearsOfExperience: number | null; level: string | null; confidence: number | null; provenance: FactProvenanceDto | null }
 export type SourceSearchStatusDto = { id: string; status: string; error: string | null }

@@ -134,6 +134,7 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
         .unwrap_or_else(|_| "[]".to_string());
     let target_titles: Vec<String> = serde_json::from_str(&target_titles_json).unwrap_or_default();
 
+    let links = get_profile_links(pool).await;
     Ok(Some(UserProfileDto {
         id: profile_id,
         version,
@@ -142,9 +143,9 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
             email,
             phone,
             location,
-            linkedin_url: None,
-            github_url: None,
-            portfolio_url: None,
+            linkedin_url: links.0,
+            github_url: links.1,
+            portfolio_url: links.2,
             provenance: None,
         },
         summary,
@@ -159,7 +160,38 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
     }))
 }
 
+/// Settings keys holding the profile's links (the profiles table has no columns for them).
+pub const PROFILE_LINK_KEYS: [&str; 3] = [
+    "profile.linkedinUrl",
+    "profile.githubUrl",
+    "profile.portfolioUrl",
+];
+
+/// (LinkedIn, GitHub, portfolio) URLs saved with the profile, if any.
+pub async fn get_profile_links(pool: &DbPool) -> (Option<String>, Option<String>, Option<String>) {
+    let settings = get_all_settings(pool).await.unwrap_or_default();
+    let pick = |key: &str| {
+        settings
+            .get(key)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    (
+        pick(PROFILE_LINK_KEYS[0]),
+        pick(PROFILE_LINK_KEYS[1]),
+        pick(PROFILE_LINK_KEYS[2]),
+    )
+}
+
 pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx::Error> {
+    let links = [
+        &p.contact.linkedin_url,
+        &p.contact.github_url,
+        &p.contact.portfolio_url,
+    ];
+    for (key, value) in PROFILE_LINK_KEYS.iter().zip(links) {
+        set_setting(pool, key, value.as_deref().unwrap_or("").trim()).await?;
+    }
     let mut tx = pool.begin().await?;
     let field_prov_json =
         serde_json::to_string(&p.field_provenance).unwrap_or_else(|_| "{}".to_string());

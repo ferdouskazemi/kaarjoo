@@ -574,7 +574,7 @@
     "stopReasons": {
       "captcha_detected": "This site showed an anti-bot check, so Kaarjoo skipped it and moved on. Click Retry to reopen it and complete the check yourself.",
       "login_wall": "This site asks you to sign in first, so Kaarjoo skipped it and moved on. Click Retry to reopen it, sign in, and continue.",
-      "unknown_required_field": "The form asks for answers Kaarjoo doesn't have, so it was skipped. Add them to your answer bank or click Retry to fill it yourself.",
+      "unknown_required_field": "The form has questions Kaarjoo has no saved answer for. Open the review and answer them there: Kaarjoo fills them in and remembers them for next time.",
       "unrecognized_page": "No application form was found on this page, so Kaarjoo skipped it and moved on. Open the job to apply on the site yourself.",
       "review_window_closed": "You closed the browser window. Click Reopen to continue.",
       "default": "Action paused and needs your attention.",
@@ -936,6 +936,51 @@
       "skipped": "Skipped",
       "skipped_by_user": "Skipped by you",
       "removed": "Removed"
+    },
+    "needsAnswers_one": "{{n}} question needs your answer",
+    "needsAnswers_other": "{{n}} questions need your answer",
+    "answer": "Answer"
+  },
+  "answers": {
+    "title_one": "Kaarjoo needs {{n}} answer",
+    "title_other": "Kaarjoo needs {{n}} answers",
+    "subtitle": "Answer here and Kaarjoo fills them into the open form. Choices are the form's own options.",
+    "windowClosed": "Open the form window (Start filling) to fill these answers in.",
+    "iConfirm": "I confirm (you tick this yourself; it is never remembered)",
+    "choose": "Choose…",
+    "attachInWindow": "Attach this file in the form window.",
+    "remember": "Remember my answers for next forms",
+    "fill_one": "Fill {{n}} answer",
+    "fill_other": "Fill {{n}} answers",
+    "notFilled": "Could not be filled; answer it in the form window.",
+    "aiDraft": "Draft written by the local AI from your résumé. Read and edit it before filling."
+  },
+  "commonAnswers": {
+    "title": "Common application questions",
+    "desc": "Answer once. Kaarjoo uses these on every form, but only when the form's own choices match your answer; otherwise it asks you.",
+    "q": {
+      "work_authorization": "Are you legally authorized to work in the United States?",
+      "visa_sponsorship": "Will you need visa sponsorship now or in the future?",
+      "us_person": "Are you a US citizen, national, permanent resident, asylee or refugee (export-control questions)?",
+      "age_18": "Are you at least 18 years old?",
+      "relocation": "Are you willing to relocate?",
+      "onsite": "Can you work in person from an office?",
+      "security_clearance": "Do you hold an active US security clearance?",
+      "government_official": "Are you, or were you recently, a government official?",
+      "government_relative": "Is a close relative of yours a government official?",
+      "employee_relative": "Do relatives or close friends of yours work at the companies you apply to?",
+      "referral": "Were you referred by someone at the company?",
+      "how_heard": "How did you hear about the job?",
+      "notice_period": "When can you start (notice period)?",
+      "salary": "Expected salary (yearly)",
+      "years_of_experience": "Years of relevant experience",
+      "pronouns": "Pronouns (optional)"
+    },
+    "placeholder": {
+      "how_heard": "Job board",
+      "notice_period": "2 weeks",
+      "salary": "120000",
+      "years_of_experience": "5"
     }
   }
 }

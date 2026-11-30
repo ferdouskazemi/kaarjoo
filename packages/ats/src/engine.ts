@@ -19,7 +19,9 @@ import { GenericFormFiller } from './fillers/generic.js';
 import { discoverSystemBrowsers } from './discovery.js';
 import { seedChromiumProfile } from './utils/chromiumProfile.js';
 import { detectCaptchaInPage, detectLoginWall } from './detector.js';
-import { mapFields, type MappedFieldInfo } from './mapper.js';
+import { mapFields, resolveMapping, type MappedFieldInfo } from './mapper.js';
+import { readComboboxOptions, ensurePageNameShim } from './formQuestions.js';
+import type { FormAnswerAssistant } from './assistant.js';
 import {
   APPLY_CANDIDATE_ATTR,
   APPLY_LINK_MESSAGES,
@@ -73,6 +75,8 @@ export interface ApplicationEngineOptions {
   windowBounds?: WindowBounds;
   onFieldChanged?: (appId: string, reviewChecklist: ReviewChecklistItem[]) => void;
   onSessionClosed?: (record: ApplicationRecord) => void;
+  /** Optional local-AI helper for questions the rules cannot answer. */
+  answerAssistant?: FormAnswerAssistant;
 }
 
 interface ActiveBrowserSession {
@@ -84,6 +88,8 @@ interface ActiveBrowserSession {
   fillContext?: FormFillerContext;
   /** Filler chosen for the page that was actually filled (it may differ from the listing's). */
   filler?: AtsFiller;
+  /** Draft answers from the local AI, kept so later read-backs still show them. */
+  suggestions?: Map<string, string>;
 }
 
 export class ApplicationEngine {
@@ -93,6 +99,8 @@ export class ApplicationEngine {
   private submittingIds: Set<string> = new Set();
   private closingIds: Set<string> = new Set();
   private completedAttemptIds: Set<string> = new Set();
+  /** Job descriptions by application id, to ground AI drafts for open questions. */
+  private jobDescriptions: Map<string, string> = new Map();
   private options: ApplicationEngineOptions;
 
   constructor(options: ApplicationEngineOptions = {}) {
@@ -251,7 +259,10 @@ export class ApplicationEngine {
       if (blocked || looksLikeApplicationForm(detectedFields)) {
         const { mappedValues } = mapFields(detectedFields, fillContext);
         session.mappedValues = mappedValues;
-        return filler.fillForm(page, fillContext);
+        const result = await filler.fillForm(page, fillContext);
+        if (result.mappedValues) session.mappedValues = result.mappedValues;
+        session.suggestions = result.suggestions;
+        return result;
       }
 
       if (followed) {
@@ -374,6 +385,7 @@ export class ApplicationEngine {
     };
 
     this.applications.set(id, record);
+    if (params.job.descriptionMarkdown) this.jobDescriptions.set(id, params.job.descriptionMarkdown);
     return record;
   }
 
@@ -422,6 +434,10 @@ export class ApplicationEngine {
             tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
             coverLetterText: contextParams.coverLetterText || record.coverLetterText,
             answers: contextParams.answers,
+            company: record.company,
+            jobTitle: record.jobTitle,
+            jobDescription: this.jobDescriptions.get(id),
+            assistant: this.options.answerAssistant,
             mode: record.mode,
             userEditedSelectors: existingSession.userEditedSelectors,
           };
@@ -513,6 +529,10 @@ export class ApplicationEngine {
         tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
         coverLetterText: contextParams.coverLetterText || record.coverLetterText,
         answers: contextParams.answers,
+        company: record.company,
+        jobTitle: record.jobTitle,
+        jobDescription: this.jobDescriptions.get(id),
+        assistant: this.options.answerAssistant,
         mode: record.mode,
         userEditedSelectors,
       };
@@ -564,21 +584,48 @@ export class ApplicationEngine {
     }
   }
 
+  /**
+   * Watches the applicant's own edits in the review window. The page marks whatever was changed
+   * (an input, a Yes/No button, the dropdown an option was picked in) with data-kaarjoo-edited;
+   * the engine then maps those marks to questions, so it works for every selector style.
+   */
   private async attachFieldWatchers(appId: string, page: Page): Promise<void> {
     try {
-      await page.exposeFunction('__kaarjooFieldChanged', async (selector: string) => {
+      await page.exposeFunction('__kaarjooFieldChanged', async () => {
         const session = this.contexts.get(appId);
         const record = this.applications.get(appId);
         if (!session || !record) return;
-        session.userEditedSelectors.add(selector);
         const filler = session.filler ?? this.getFiller(record.applyUrl);
         const fields = await filler.detectFields(session.page);
+        const edited = await session.page
+          .evaluate(
+            (groups) =>
+              groups
+                .filter((g) =>
+                  g.selectors.some((sel) => {
+                    try {
+                      const el = document.querySelector(sel);
+                      return !!el && (el.getAttribute('data-kaarjoo-edited') === '1' || !!el.closest('[data-kaarjoo-edited]'));
+                    } catch {
+                      return false;
+                    }
+                  })
+                )
+                .map((g) => g.selector),
+            fields.map((f) => ({
+              selector: f.selector,
+              selectors: [f.selector, ...((f.options ?? []).map((o) => o.selector).filter(Boolean) as string[])],
+            }))
+          )
+          .catch(() => [] as string[]);
+        for (const sel of edited) session.userEditedSelectors.add(sel);
         const { reviewChecklist } = await filler.readBackChecklist(
           session.page,
           fields,
           session.mappedValues,
           undefined,
-          session.userEditedSelectors
+          session.userEditedSelectors,
+          session.suggestions
         );
         record.reviewChecklist = reviewChecklist;
         record.updatedAt = new Date().toISOString();
@@ -588,29 +635,123 @@ export class ApplicationEngine {
       // Already exposed on this page
     }
 
+    await ensurePageNameShim(page);
     await page
       .evaluate(() => {
         if ((window as any).__kaarjooWatcherAttached) return;
         (window as any).__kaarjooWatcherAttached = true;
-        const computeSelector = (el: HTMLElement): string => {
-          if (el.id) return `#${el.id}`;
-          const name = el.getAttribute('name');
-          if (name) return `${el.tagName.toLowerCase()}[name="${name}"]`;
-          return el.tagName.toLowerCase();
+        let lastCombobox: Element | null = null;
+        const mark = (el: Element | null) => {
+          if (el) el.setAttribute('data-kaarjoo-edited', '1');
         };
-        const handler = (ev: Event) => {
+        const notify = () => (window as any).__kaarjooFieldChanged?.();
+        const onInput = (ev: Event) => {
           if ((window as any).__kaarjooFilling) return;
           const target = ev.target as HTMLElement | null;
-          if (!target) return;
-          const tag = target.tagName.toLowerCase();
-          if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
-          const sel = computeSelector(target);
-          (window as any).__kaarjooFieldChanged?.(sel);
+          if (!target || !/^(input|textarea|select)$/i.test(target.tagName)) return;
+          mark(target);
+          notify();
         };
-        document.addEventListener('input', handler, true);
-        document.addEventListener('change', handler, true);
+        document.addEventListener('input', onInput, true);
+        document.addEventListener('change', onInput, true);
+        document.addEventListener(
+          'focusin',
+          (ev) => {
+            const t = ev.target as Element | null;
+            if (t && t.getAttribute('role') === 'combobox') lastCombobox = t;
+          },
+          true
+        );
+        document.addEventListener(
+          'click',
+          (ev) => {
+            if ((window as any).__kaarjooFilling) return;
+            const target = ev.target as Element | null;
+            if (!target) return;
+            const button = target.closest('button[data-option]');
+            if (button) {
+              mark(button);
+              setTimeout(notify, 50);
+              return;
+            }
+            if (target.closest('[role="option"]') && lastCombobox) {
+              mark(lastCombobox);
+              setTimeout(notify, 80);
+            }
+          },
+          true
+        );
       })
       .catch(() => {});
+  }
+
+  /**
+   * Fills specific questions in the open review window with answers the applicant gave in the
+   * app (e.g. from the "Kaarjoo needs answers" card). A question with options only accepts one
+   * of its own options. Returns the refreshed checklist.
+   */
+  async answerFields(
+    id: string,
+    answers: Array<{ fieldId: string; label?: string; value: string }>
+  ): Promise<{
+    reviewChecklist: ReviewChecklistItem[];
+    missingRequiredFields: string[];
+    results: Array<{ fieldId: string; ok: boolean; error?: string }>;
+  }> {
+    const record = this.applications.get(id);
+    const session = this.contexts.get(id);
+    if (!record) throw new Error(`Application ${id} not found`);
+    if (!session || session.page.isClosed()) throw new Error(`Active browser session for application ${id} expired or closed`);
+
+    const page = session.page;
+    const filler = session.filler ?? this.getFiller(record.applyUrl);
+    const fields = await filler.detectFields(page);
+    const results: Array<{ fieldId: string; ok: boolean; error?: string }> = [];
+    session.mappedValues = session.mappedValues ?? new Map();
+
+    await page.evaluate(() => {
+      (window as any).__kaarjooFilling = true;
+    }).catch(() => {});
+    try {
+      const wanted = fields.filter((f) => answers.some((a) => a.fieldId === f.id || (a.label && a.label === f.label)));
+      await readComboboxOptions(page, wanted);
+      for (const answer of answers) {
+        const field = fields.find((f) => f.id === answer.fieldId) ?? fields.find((f) => answer.label !== undefined && f.label === answer.label);
+        if (!field) {
+          results.push({ fieldId: answer.fieldId, ok: false, error: 'This question is no longer on the form' });
+          continue;
+        }
+        const mapping = resolveMapping(field, { value: answer.value, confidence: 1, source: 'user', category: 'screening' });
+        if (!mapping) {
+          results.push({ fieldId: answer.fieldId, ok: false, error: `"${answer.value}" is not one of the choices` });
+          continue;
+        }
+        try {
+          await filler.fillOneField(page, field, mapping);
+          session.mappedValues.set(field.selector, mapping);
+          results.push({ fieldId: answer.fieldId, ok: true });
+        } catch (err) {
+          results.push({ fieldId: answer.fieldId, ok: false, error: err instanceof Error ? err.message : String(err) });
+        }
+      }
+    } finally {
+      await page.evaluate(() => {
+        (window as any).__kaarjooFilling = false;
+      }).catch(() => {});
+    }
+
+    const { reviewChecklist, missingRequiredFields } = await filler.readBackChecklist(
+      page,
+      fields,
+      session.mappedValues,
+      undefined,
+      session.userEditedSelectors,
+      session.suggestions
+    );
+    record.reviewChecklist = reviewChecklist;
+    record.updatedAt = new Date().toISOString();
+    this.options.onFieldChanged?.(id, reviewChecklist);
+    return { reviewChecklist, missingRequiredFields, results };
   }
 
   async resumeApplication(

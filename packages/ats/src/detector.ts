@@ -2,6 +2,7 @@ import { Page } from 'playwright-core';
 import * as cheerio from 'cheerio';
 import { FormField, FormFieldType, FormFieldOption } from '@kaarjoo/shared';
 import { identifyCanonicalField } from './matcher.js';
+import { detectQuestionsFromPage } from './formQuestions.js';
 import { CaptchaCheckResult } from './types.js';
 
 /**
@@ -80,139 +81,12 @@ export async function detectLoginWall(page: Page): Promise<{ detected: boolean; 
 }
 
 /**
- * Detects all interactive form fields on a live Playwright page.
+ * Detects every question on a live Playwright page: radio/checkbox groups and Yes/No button
+ * pairs as one question with options, custom dropdowns as "combobox", and selectors that stay
+ * valid CSS for any id (see formQuestions.ts).
  */
 export async function detectFieldsFromPage(page: Page): Promise<FormField[]> {
-  const fields = await page.evaluate(() => {
-    const results: Array<{
-      id: string;
-      name: string;
-      label: string;
-      type: string;
-      selector: string;
-      required: boolean;
-      placeholder?: string;
-      options?: Array<{ label: string; value: string }>;
-    }> = [];
-
-    const elements = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select'
-      )
-    );
-
-    for (let i = 0; i < elements.length; i++) {
-      const el = elements[i];
-      const tagName = el.tagName.toLowerCase();
-      let inputType = 'text';
-
-      if (tagName === 'textarea') {
-        inputType = 'textarea';
-      } else if (tagName === 'select') {
-        inputType = 'select';
-      } else {
-        inputType = (el.getAttribute('type') || 'text').toLowerCase();
-      }
-
-      const id = el.getAttribute('id') || `field_${i}`;
-      const name = el.getAttribute('name') || id;
-      const placeholder = el.getAttribute('placeholder') || '';
-      const required =
-        el.hasAttribute('required') ||
-        el.getAttribute('aria-required') === 'true' ||
-        (el.parentElement?.textContent || '').includes('*');
-
-      // Find label
-      let label = '';
-      if (el.getAttribute('id')) {
-        const labelEl = document.querySelector(`label[for="${el.getAttribute('id')}"]`);
-        if (labelEl) label = labelEl.textContent || '';
-      }
-      if (!label && el.closest('label')) {
-        label = el.closest('label')?.textContent || '';
-      }
-      if (!label && el.getAttribute('aria-label')) {
-        label = el.getAttribute('aria-label') || '';
-      }
-      if (!label && el.getAttribute('aria-labelledby')) {
-        const labelledBy = document.getElementById(el.getAttribute('aria-labelledby') || '');
-        if (labelledBy) label = labelledBy.textContent || '';
-      }
-      if (!label) {
-        // Look at previous sibling or parent element heading
-        const prev = el.previousElementSibling;
-        if (prev && (prev.tagName.toLowerCase() === 'label' || prev.tagName.toLowerCase() === 'span')) {
-          label = prev.textContent || '';
-        }
-      }
-      if (!label) {
-        // Walk up to nearest field/question wrapper (handles Greenhouse/Ashby React comboboxes & nested wrappers)
-        const container = el.closest(
-          '.field, .form-group, .application-question, fieldset, [class*="field"], [class*="question"], [class*="Question"]'
-        );
-        if (container) {
-          const innerLabel = container.querySelector('label, legend, [class*="label"], [class*="Label"], [class*="title"], p');
-          if (innerLabel && !innerLabel.contains(el)) {
-            label = innerLabel.textContent || '';
-          }
-        }
-      }
-
-      label = label.replace(/\s+/g, ' ').replace(/\*/g, '').trim();
-
-      // Collect options if select element
-      let options: Array<{ label: string; value: string }> | undefined;
-      if (tagName === 'select') {
-        const selectEl = el as HTMLSelectElement;
-        options = Array.from(selectEl.options).map((opt) => ({
-          label: (opt.textContent || opt.value).trim(),
-          value: opt.value,
-        }));
-      }
-
-      let selector = '';
-      if (el.getAttribute('id')) {
-        selector = `#${el.getAttribute('id')}`;
-      } else if (el.getAttribute('name')) {
-        selector = `${tagName}[name="${el.getAttribute('name')}"]`;
-      } else {
-        selector = `${tagName}:nth-of-type(${i + 1})`;
-      }
-
-      results.push({
-        id,
-        name,
-        label: label || placeholder || name,
-        type: inputType,
-        selector,
-        required,
-        placeholder,
-        options,
-      });
-    }
-
-    return results;
-  });
-
-  return fields.map((f) => {
-    let type: FormFieldType = 'text';
-    if (['textarea', 'select', 'radio', 'checkbox', 'file', 'email', 'tel', 'url', 'date', 'number'].includes(f.type)) {
-      type = f.type as FormFieldType;
-    }
-
-    const field: FormField = {
-      id: f.id,
-      name: f.name,
-      label: f.label,
-      type,
-      selector: f.selector,
-      required: f.required,
-      placeholder: f.placeholder,
-      options: f.options,
-    };
-    field.canonicalField = identifyCanonicalField(field);
-    return field;
-  });
+  return detectQuestionsFromPage(page, identifyCanonicalField);
 }
 
 /**
@@ -226,6 +100,33 @@ export function detectFieldsFromHtml(html: string): FormField[] {
     (i, el) => {
       const $el = $(el);
       const tagName = el.tagName.toLowerCase();
+      if ($el.closest('[aria-hidden="true"]').length > 0) return;
+      // Radio buttons sharing a name are one question; it is added once, for the first button.
+      if (($el.attr('type') || '').toLowerCase() === 'radio' && $el.attr('name')) {
+        const name = $el.attr('name')!;
+        if (fields.some((f) => f.type === 'radio' && f.name === name)) return;
+        const radios = $(`input[type="radio"][name="${name}"]`);
+        const options: FormFieldOption[] = radios
+          .map((_, r) => {
+            const $r = $(r);
+            const text = ($r.attr('id') ? $(`label[for="${$r.attr('id')}"]`).text() : '') || $r.closest('label').text() || $r.attr('value') || '';
+            return { label: text.replace(/\s+/g, ' ').trim(), value: $r.attr('value') || text.trim(), selector: $r.attr('id') ? `[id="${$r.attr('id')}"]` : undefined };
+          })
+          .get();
+        const legend = $el.closest('fieldset').find('legend').first().text();
+        const field: FormField = {
+          id: name,
+          name,
+          label: (legend || name).replace(/\s+/g, ' ').replace(/\*/g, '').trim(),
+          type: 'radio',
+          selector: options[0]?.selector ?? `input[name="${name}"]`,
+          required: radios.is('[required]') || /\*/.test(legend),
+          options,
+        };
+        field.canonicalField = identifyCanonicalField(field);
+        fields.push(field);
+        return;
+      }
       let inputType = 'text';
 
       if (tagName === 'textarea') {
@@ -279,11 +180,12 @@ export function detectFieldsFromHtml(html: string): FormField[] {
         });
       }
 
+      const q = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       let selector = '';
       if ($el.attr('id')) {
-        selector = `#${$el.attr('id')}`;
+        selector = `[id="${q($el.attr('id')!)}"]`;
       } else if ($el.attr('name')) {
-        selector = `${tagName}[name="${$el.attr('name')}"]`;
+        selector = `${tagName}[name="${q($el.attr('name')!)}"]`;
       } else {
         selector = `${tagName}:nth-of-type(${i + 1})`;
       }

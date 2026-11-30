@@ -30,6 +30,7 @@ import { formatStopReason, formatUserFriendlyError } from '../utils/errorMessage
 import { resolveSnapshotSrc } from '../utils/media.js';
 import { describeApplication, findReviewWindowHolder } from '../utils/reviewWindow.js';
 import { Badge } from '../components/ui/Badge.js';
+import { NeedsAnswersCard } from '../components/review/NeedsAnswersCard.js';
 import { Button } from '../components/ui/Button.js';
 import type { ApplicationRecord, AtsType, ReviewChecklistItem } from '@kaarjoo/shared';
 
@@ -683,30 +684,18 @@ export const QueueView: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* ONLY blocking items expanded */}
+                        {/* Blocking items: answered right here, filled into the open form window */}
                         {blockingItems.length > 0 && (
-                          <div className="rounded-[14px] border border-warning/40 bg-warning-weak p-4 flex flex-col gap-2">
-                            <div className="text-sm font-semibold text-warning flex items-center gap-2">
-                              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                              <span>
-                                {t('queue.attentionNeeded', {
-                                  total: formatNumber(blockingItems.length, i18n.language),
-                                })}
-                              </span>
-                            </div>
-                            {blockingItems.map((item) => (
-                              <div
-                                key={item.id}
-                                className="flex items-center justify-between gap-2 text-xs bg-surface p-2.5 rounded-[var(--radius-sm)] border border-border"
-                              >
-                                <div>
-                                  <div className="font-medium text-text">{item.label}</div>
-                                  {item.note && <div className="text-muted">{item.note}</div>}
-                                </div>
-                                <Badge tone="bad">{t(`queue.checklistStatus.${item.status}`, { defaultValue: item.status })}</Badge>
-                              </div>
-                            ))}
-                          </div>
+                          <NeedsAnswersCard
+                            key={activeApp.id}
+                            appId={activeApp.id}
+                            items={blockingItems}
+                            canFill={activeApp.status === 'needs_review'}
+                            onAnswered={(next) => {
+                              setLiveChecklists((prev) => ({ ...prev, [activeApp.id]: next }));
+                              void refetchApps();
+                            }}
+                          />
                         )}
 
                         {showFullFieldTable && checklist.length > 0 && (

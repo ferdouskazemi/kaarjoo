@@ -10,6 +10,9 @@ import {
 import { FormFillerContext, FillResult, SubmitFormResult } from '../types.js';
 import { detectCaptchaInPage, detectLoginWall, detectFieldsFromPage } from '../detector.js';
 import { mapFields, type MappedFieldInfo } from '../mapper.js';
+import { matchOption } from '../matcher.js';
+import { readComboboxOptions } from '../formQuestions.js';
+import { assistUnansweredQuestions } from '../assistant.js';
 
 export interface BaseFillerOptions {
   atsType: AtsType;
@@ -100,8 +103,17 @@ export abstract class BaseAtsFiller {
       };
     }
 
-    // 4. Map Candidate Profile & Answers
+    // 4. Map Candidate Profile & Answers (dropdown options are read first so answers can be
+    //    matched to one of them)
+    await page.evaluate(() => {
+      (window as any).__kaarjooFilling = true;
+    }).catch(() => {});
+    await readComboboxOptions(page, fields);
     const { mappedValues, filledFields } = mapFields(fields, context);
+    // 4b. Optional local AI for required questions the rules left open (saved answers worded
+    //     differently, options phrased differently, drafts for open questions as suggestions).
+    const assisted = await assistUnansweredQuestions(fields, mappedValues, context);
+    for (const [selector, mapping] of assisted.added) mappedValues.set(selector, mapping);
     const fillErrors = new Map<string, string>();
     const failedSelectors = new Set<string>();
 
@@ -116,34 +128,7 @@ export abstract class BaseAtsFiller {
         if (!mapping) continue;
 
         try {
-          const el = await page.$(field.selector);
-          if (!el) {
-            throw new Error(`Element not found for selector: ${field.selector}`);
-          }
-
-          if (field.type === 'file') {
-            const filePath = String(mapping.value);
-            if (!filePath || !fs.existsSync(filePath)) {
-              throw new Error(`Resume file not found: ${filePath}`);
-            }
-            await el.setInputFiles(filePath);
-          } else if (field.type === 'select') {
-            if (mapping.option) {
-              await page.selectOption(field.selector, mapping.option.value);
-            } else {
-              await page.selectOption(field.selector, { label: String(mapping.value) });
-            }
-          } else if (field.type === 'checkbox') {
-            if (Boolean(mapping.value)) {
-              await el.check();
-            } else {
-              await el.uncheck();
-            }
-          } else if (field.type === 'radio') {
-            await el.check();
-          } else {
-            await el.fill(String(mapping.value));
-          }
+          await this.fillOneField(page, field, mapping);
         } catch (err: any) {
           const msg = err?.message || String(err);
           fillErrors.set(field.selector, msg);
@@ -172,7 +157,8 @@ export abstract class BaseAtsFiller {
       fields,
       mappedValues,
       fillErrors,
-      context.userEditedSelectors
+      context.userEditedSelectors,
+      assisted.suggestions
     );
 
     // 6. Capture High-Resolution Screenshot
@@ -198,6 +184,8 @@ export abstract class BaseAtsFiller {
         reviewChecklist,
         screenshotBeforeSubmit: screenshot,
         missingRequiredFields,
+        mappedValues,
+        suggestions: assisted.suggestions,
       };
     }
 
@@ -218,6 +206,131 @@ export abstract class BaseAtsFiller {
   }
 
   /**
+   * Fills one question on the page. Radio groups and Yes/No buttons click the chosen option
+   * itself; custom dropdowns are opened, filtered by typing and an option that matches the
+   * answer is clicked (none matching: nothing is chosen and an error is raised); a single
+   * checkbox is ticked only for a yes/true answer.
+   */
+  async fillOneField(page: Page, field: FormField, mapping: MappedFieldInfo): Promise<void> {
+    const target = page.locator(field.selector).first();
+
+    if (field.type === 'file') {
+      const filePath = String(mapping.value);
+      if (!filePath || !fs.existsSync(filePath)) throw new Error(`Resume file not found: ${filePath}`);
+      await target.setInputFiles(filePath);
+      return;
+    }
+
+    if (field.type === 'select') {
+      if (mapping.option) await page.selectOption(field.selector, mapping.option.value);
+      else await page.selectOption(field.selector, { label: String(mapping.value) });
+      return;
+    }
+
+    if ((field.type === 'radio' || field.type === 'checkbox') && field.options && field.options.length > 0) {
+      const option = mapping.option ?? matchOption(field.options, String(mapping.value), Boolean(mapping.eeo));
+      if (!option?.selector) throw new Error(`No option of "${field.label}" matches "${String(mapping.value)}"`);
+      const optionEl = page.locator(option.selector).first();
+      const tag = await optionEl.evaluate((el) => el.tagName.toLowerCase());
+      if (tag === 'input') await optionEl.check({ force: true });
+      else await optionEl.click();
+      return;
+    }
+
+    if (field.type === 'checkbox') {
+      if (mapping.value === true) await target.check({ force: true });
+      else await target.uncheck({ force: true });
+      return;
+    }
+
+    if (field.type === 'combobox') {
+      await this.chooseComboboxOption(page, field, mapping);
+      return;
+    }
+
+    await target.fill(String(mapping.value));
+  }
+
+  /** Opens a custom dropdown, types to filter and clicks the option matching the answer. */
+  private async chooseComboboxOption(page: Page, field: FormField, mapping: MappedFieldInfo): Promise<void> {
+    const input = page.locator(field.selector).first();
+    const wanted = mapping.option?.label ?? String(mapping.value);
+    const candidates = [wanted, ...(mapping.alternatives ?? [])];
+    await input.click({ timeout: 4000 });
+    const isTextInput = await input.evaluate((el) => el.tagName === 'INPUT');
+    // Typing filters long lists (schools, countries); yes/no lists are short enough to read directly.
+    if (isTextInput && !mapping.eeo && (field.options?.length ?? 0) !== 2) await input.fill(wanted);
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await page.waitForTimeout(attempt === 0 ? 300 : 700);
+      const visible = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('[role="option"]'))
+          .map((o, index) => {
+            const r = (o as HTMLElement).getBoundingClientRect();
+            return { index, label: ((o as HTMLElement).innerText || o.textContent || '').replace(/\s+/g, ' ').trim(), shown: r.width > 0 && r.height > 0 };
+          })
+          .filter((o) => o.shown && o.label)
+      );
+      const options = visible.map((o) => ({ label: o.label, value: String(o.index) }));
+      let pick: { label: string; value: string } | null = null;
+      for (const c of candidates) pick = pick ?? matchOption(options, c, Boolean(mapping.eeo));
+      if (pick) {
+        await page.locator('[role="option"]').nth(Number(pick.value)).click();
+        return;
+      }
+    }
+    await page.keyboard.press('Escape').catch(() => {});
+    if (isTextInput) await input.fill('').catch(() => {});
+    throw new Error(`No option of "${field.label}" matches "${wanted}"`);
+  }
+
+  /** Reads what a question currently holds on the page (chosen option label, text, file names). */
+  async readFieldValue(page: Page, field: FormField): Promise<{ value: string; selectValue?: string }> {
+    if ((field.type === 'radio' || field.type === 'checkbox') && field.options && field.options.length > 0) {
+      const chosen: string[] = [];
+      for (const option of field.options) {
+        if (!option.selector) continue;
+        const el = page.locator(option.selector).first();
+        if ((await el.count()) === 0) continue;
+        const on = await el.evaluate((node) => {
+          if (node.tagName === 'INPUT') return (node as HTMLInputElement).checked;
+          return node.getAttribute('aria-pressed') === 'true' || node.getAttribute('aria-checked') === 'true' || node.getAttribute('data-state') === 'on';
+        });
+        if (on) chosen.push(option.label);
+      }
+      return { value: chosen.join(', ') };
+    }
+
+    const el = await page.$(field.selector);
+    if (!el) throw new Error(`Element not found for selector: ${field.selector}`);
+    if (field.type === 'file') {
+      return { value: await el.evaluate((input: HTMLInputElement) => Array.from(input.files || []).map((f) => f.name).join(', ')) };
+    }
+    if (field.type === 'checkbox' || field.type === 'radio') {
+      return { value: (await el.isChecked()) ? 'true' : 'false' };
+    }
+    if (field.type === 'select') {
+      const sel = await el.evaluate((node: HTMLSelectElement) => {
+        const opt = node.options[node.selectedIndex];
+        return { value: node.value || '', label: opt ? opt.text.trim() : '' };
+      });
+      return { value: sel.label || sel.value, selectValue: sel.value };
+    }
+    if (field.type === 'combobox') {
+      const shown = await el.evaluate((node) => {
+        const control = node.closest('[class*="control"], [class*="Control"], [class*="container"]');
+        const single = control?.querySelector('[class*="single-value"], [class*="singleValue"], [class*="SingleValue"]');
+        if (single && (single.textContent || '').trim()) return (single.textContent || '').trim();
+        const multi = control ? Array.from(control.querySelectorAll('[class*="multi-value__label"], [class*="multiValue"]')).map((m) => (m.textContent || '').trim()) : [];
+        if (multi.length) return multi.join(', ');
+        return (node as HTMLInputElement).value ?? '';
+      });
+      return { value: String(shown || '') };
+    }
+    return { value: await el.inputValue() };
+  }
+
+  /**
    * Reads every detected field's actual DOM value and builds `reviewChecklist`.
    */
   async readBackChecklist(
@@ -225,7 +338,8 @@ export abstract class BaseAtsFiller {
     fields: FormField[],
     mappedValues?: Map<string, MappedFieldInfo>,
     fillErrors?: Map<string, string>,
-    userEditedSelectors?: Set<string>
+    userEditedSelectors?: Set<string>,
+    suggestions?: Map<string, string>
   ): Promise<{ reviewChecklist: ReviewChecklistItem[]; missingRequiredFields: string[] }> {
     const reviewChecklist: ReviewChecklistItem[] = [];
     const missingRequiredFields: string[] = [];
@@ -240,29 +354,9 @@ export abstract class BaseAtsFiller {
       let readErr: string | undefined;
 
       try {
-        const el = await page.$(field.selector);
-        if (el) {
-          if (field.type === 'file') {
-            actualValue = await el.evaluate((input: HTMLInputElement) =>
-              Array.from(input.files || []).map((f) => f.name).join(', ')
-            );
-          } else if (field.type === 'checkbox' || field.type === 'radio') {
-            const checked = await el.isChecked();
-            actualValue = checked ? 'true' : 'false';
-          } else if (field.type === 'select') {
-            const selInfo = await el.evaluate((sel: HTMLSelectElement) => {
-              const opt = sel.options[sel.selectedIndex];
-              return {
-                value: sel.value || '',
-                label: opt ? opt.text.trim() : '',
-              };
-            });
-            actualValue = selInfo.label || selInfo.value;
-            actualSelectValue = selInfo.value;
-          } else {
-            actualValue = await el.inputValue();
-          }
-        }
+        const read = await this.readFieldValue(page, field);
+        actualValue = read.value;
+        actualSelectValue = read.selectValue ?? '';
       } catch (err: any) {
         readErr = err?.message || String(err);
       }
@@ -285,7 +379,7 @@ export abstract class BaseAtsFiller {
         note = fillErr || readErr;
         if (field.required) missingRequiredFields.push(field.label);
       } else if (isUserEdited) {
-        if (field.required && actualValue.trim() === '') {
+        if (field.required && isEmptyValue(field, actualValue)) {
           status = 'empty_required';
           missingRequiredFields.push(field.label);
           note = 'Required by employer';
@@ -293,7 +387,7 @@ export abstract class BaseAtsFiller {
           status = 'user_edited';
         }
       } else if (!mapping) {
-        if (field.required && actualValue.trim() === '') {
+        if (field.required && isEmptyValue(field, actualValue)) {
           status = 'empty_required';
           missingRequiredFields.push(field.label);
           note = 'Required by employer';
@@ -301,7 +395,7 @@ export abstract class BaseAtsFiller {
           status = 'unknown_field';
           note = 'Detected on form but not mapped';
         }
-      } else if (actualValue.trim() === '' || (field.type === 'select' && actualSelectValue === '')) {
+      } else if (isEmptyValue(field, actualValue) || (field.type === 'select' && actualSelectValue === '')) {
         status = field.required ? 'empty_required' : 'empty_optional';
         if (field.required) {
           missingRequiredFields.push(field.label);
@@ -315,6 +409,10 @@ export abstract class BaseAtsFiller {
             ? actualSelectValue === String(mapping.value) || actualNorm === expectedNorm
             : field.type === 'file'
             ? actualNorm.includes(expectedNorm)
+            : field.type === 'checkbox' && !field.options?.length
+            ? actualNorm === String(Boolean(mapping.value))
+            : field.type === 'combobox' || field.type === 'tel'
+            ? normalizeLoose(actualNorm).includes(normalizeLoose(expectedNorm)) || normalizeLoose(expectedNorm).includes(normalizeLoose(actualNorm))
             : actualNorm === expectedNorm;
         status = matches ? 'ok' : 'mismatch';
         if (status === 'mismatch') {
@@ -333,7 +431,11 @@ export abstract class BaseAtsFiller {
         source,
         error: fillErr || readErr,
         required: field.required,
-        note,
+        note: !mapping && field.canonicalField === 'consent' && status === 'empty_required' ? 'Tick this yourself' : note,
+        fieldType: field.type,
+        options: field.options,
+        canonicalField: field.canonicalField,
+        suggestion: status === 'empty_required' ? suggestions?.get(field.selector) : undefined,
       });
     }
 
@@ -443,4 +545,14 @@ export abstract class BaseAtsFiller {
       return '';
     }
   }
+}
+
+/** An unticked single checkbox or an empty value means the question is unanswered. */
+function isEmptyValue(field: FormField, value: string): boolean {
+  if (field.type === 'checkbox' && !field.options?.length) return value !== 'true';
+  return value.trim() === '';
+}
+
+function normalizeLoose(v: string): string {
+  return v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }

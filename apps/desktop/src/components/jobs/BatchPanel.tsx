@@ -199,7 +199,44 @@ export const BatchPanel: React.FC = () => {
                   </div>
                 )}
 
-                {state === 'ready' && app && (
+                {state === 'ready' && app && (app.missingRequiredFields?.length ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-2 ps-9">
+                    <span className="text-xs text-warning">
+                      {t('batch.needsAnswers', {
+                        count: app.missingRequiredFields!.length,
+                        n: formatNumber(app.missingRequiredFields!.length, i18n.language),
+                      })}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={busyId === app.id}
+                        onClick={() => {
+                          markSkipped(app.id);
+                          void run(app.id, () => commands.applicationsSkipReview(app.id));
+                        }}
+                      >
+                        <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('batch.skip')}</span>
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setActiveApplicationId(app.id);
+                          setCurrentView('queue');
+                          setMinimized(true);
+                        }}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('batch.answer')}</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {state === 'ready' && app && (app.missingRequiredFields?.length ?? 0) === 0 && (
                   <div className="flex items-center justify-between gap-2 ps-9">
                     <span className="text-xs text-text-2">{t('batch.readyHint')}</span>
                     <div className="flex items-center gap-1.5 shrink-0">

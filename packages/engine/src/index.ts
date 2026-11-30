@@ -32,6 +32,7 @@ import {
   renderResumeHtml,
 } from './documents/index.js';
 import { ApplicationEngine } from '@kaarjoo/ats';
+import { createFormAnswerAssistant } from './ai/formAssistant.js';
 import {
   loadBundledDirectory,
   checkDirectoryUpdate,
@@ -52,6 +53,8 @@ import {
 const server = new StdioRpcServer();
 const applicationEngine = new ApplicationEngine({
   maxConcurrentContexts: 1,
+  // Local AI for questions the rules cannot answer; does nothing until a model is downloaded.
+  answerAssistant: createFormAnswerAssistant(),
   onFieldChanged: (appId, reviewChecklist) => {
     server.sendNotification('application.fieldChanged', { appId, reviewChecklist });
   },
@@ -727,6 +730,23 @@ server.register('application.submitReviewed', {
       });
     } catch (err: any) {
       throw new RpcError(RpcErrorCode.BrowserAutomationError, `Failed to submit reviewed application: ${err.message}`);
+    }
+  },
+});
+
+// Fills specific questions in the open review window with answers the applicant gave in the app.
+server.register('application.answerFields', {
+  inputSchema: z.object({
+    id: z.string().min(1),
+    answers: z
+      .array(z.object({ fieldId: z.string().min(1), label: z.string().optional(), value: z.string() }))
+      .min(1),
+  }),
+  handler: async ({ id, answers }) => {
+    try {
+      return await applicationEngine.answerFields(id, answers);
+    } catch (err: any) {
+      throw new RpcError(RpcErrorCode.BrowserAutomationError, `Failed to fill the answers: ${err.message}`);
     }
   },
 });
