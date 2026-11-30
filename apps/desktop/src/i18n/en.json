@@ -319,7 +319,7 @@
     "remoteOnly": "Remote Only",
     "hybrid": "Hybrid",
     "onSite": "On-site",
-    "matchScore": "Match Score",
+    "matchScore": "Match score",
     "matchedSkills": "Matched Skills",
     "missingSkills": "Missing Skills",
     "viewDetails": "View Details",
@@ -414,7 +414,41 @@
     "closeModal": "Close",
     "stackFrontend": "Frontend",
     "stackFullstack": "Fullstack",
-    "stackDesign": "Design"
+    "stackDesign": "Design",
+    "tabGoodMatches": "Good matches",
+    "tabSelected": "Selected",
+    "findNewJobs": "Find new jobs",
+    "applyMethodFilter": "How Kaarjoo can apply",
+    "methodAny": "Any apply method",
+    "method": {
+      "auto": "Auto-fill",
+      "best_effort": "Best effort",
+      "company_site": "Via company site",
+      "manual": "Manual only"
+    },
+    "methodHint": {
+      "auto": "Kaarjoo knows this application form and fills it for your review.",
+      "best_effort": "A real application form; Kaarjoo fills what it can recognise.",
+      "company_site": "Posted on a job board; Kaarjoo follows its Apply link to the employer form.",
+      "manual": "Needs your own account or email, so you apply on the site yourself."
+    },
+    "noGoodMatches": "No good matches yet",
+    "noGoodMatchesDesc": "Nothing scored 55% or more for your profile. See all jobs, search again, or adjust your preferences.",
+    "showAll": "Show all jobs",
+    "selectAllVisible": "Select all jobs in this list",
+    "selectAllVisibleCount_one": "Select {{n}} job Kaarjoo can apply to",
+    "selectAllVisibleCount_other": "Select all {{n}} jobs Kaarjoo can apply to",
+    "showingCount_one": "{{n}} job",
+    "showingCount_other": "{{n}} jobs",
+    "selectJob": "Select {{title}} at {{company}}",
+    "manualOnlyHint": "Manual only: open the job and apply on the site yourself.",
+    "selectionBar": "Selected jobs",
+    "selectedCount_one": "{{n}} job selected",
+    "selectedCount_other": "{{n}} jobs selected",
+    "clearSelection": "Clear",
+    "batchAlreadyRunning": "A batch is already running. Wait for it or stop it first.",
+    "prepareAndApply_one": "Prepare & apply ({{n}})",
+    "prepareAndApply_other": "Prepare & apply ({{n}})"
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -528,10 +562,10 @@
       "mismatch": "Needs check"
     },
     "stopReasons": {
-      "captcha_detected": "Anti-bot CAPTCHA detected. Complete it in the opened Chrome window, then click Resume in Chrome.",
-      "login_wall": "This site requires signing in first. Sign in inside the opened Chrome window, then click Resume in Chrome.",
-      "unknown_required_field": "Some required fields need your input before the application can be sent.",
-      "unrecognized_page": "Could not detect a standard application form on this page. Check the link or fill it manually in Chrome.",
+      "captcha_detected": "This site showed an anti-bot check, so Kaarjoo skipped it and moved on. Click Retry to reopen it and complete the check yourself.",
+      "login_wall": "This site asks you to sign in first, so Kaarjoo skipped it and moved on. Click Retry to reopen it, sign in, and continue.",
+      "unknown_required_field": "The form asks for answers Kaarjoo doesn't have, so it was skipped. Add them to your answer bank or click Retry to fill it yourself.",
+      "unrecognized_page": "No application form was found on this page, so Kaarjoo skipped it and moved on. Open the job to apply on the site yourself.",
       "review_window_closed": "You closed the browser window. Click Reopen to continue.",
       "default": "Action paused and needs your attention.",
       "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it."
@@ -760,20 +794,20 @@
       "attentionTitle": "Something needs your attention",
       "acrossOrgs_one": "Across {{n}} organisation:",
       "acrossOrgs_other": "Across {{n}} organisations:",
-      "selectJob": "Select {{title}}",
       "statusReady": "Ready",
       "statusNeedsYou": "Needs you",
       "statusWaiting": "Waiting",
       "statusPreparing": "Preparing",
       "pause": "Pause",
       "dismiss": "Dismiss",
-      "prepareAndFill": "Prepare & fill ({{n}})",
       "openApplications": "Open Applications",
       "pillActionNeeded": "Action needed",
       "pillReady": "{{n}} ready to review · Open",
-      "pillDiscovered": "{{n}} matching jobs · Prepare & fill",
+      "pillDiscovered": "{{n}} matching jobs · View list",
       "pillDiscovering": "Finding matching jobs…",
-      "pillPreparing": "Preparing {{current}} of {{total}}"
+      "pillPreparing": "Preparing {{current}} of {{total}}",
+      "viewJobs_one": "View {{n}} job in the list",
+      "viewJobs_other": "View all {{n}} jobs in the list"
     }
   },
   "titleBar": {
@@ -837,5 +871,37 @@
     "emptyDescription": "Entries appear here as you use the app, for example when you search for jobs or start filling a form.",
     "noMatchesTitle": "No matching lines",
     "noMatchesDescription": "Try another search or show all levels."
+  },
+  "batch": {
+    "panelLabel": "Application batch progress",
+    "titlePreparing_one": "Tailoring documents for {{n}} job",
+    "titlePreparing_other": "Tailoring documents for {{n}} jobs",
+    "titleApplying_one": "Applying to {{n}} job",
+    "titleApplying_other": "Applying to {{n}} jobs",
+    "titleDone": "Batch finished",
+    "stop": "Stop",
+    "expand": "Show details",
+    "minimize": "Hide details",
+    "close": "Close",
+    "countSent": "{{n}} sent",
+    "countReady": "{{n}} waiting for you",
+    "countSkipped": "{{n}} skipped",
+    "countWaiting": "{{n}} to go",
+    "stoppedNote": "Stopped. The current window stays open; no new windows will open.",
+    "retry": "Retry",
+    "readyHint": "Form filled. Check it in the browser window, then:",
+    "openReview": "Open the review screen",
+    "skip": "Skip",
+    "submit": "Submit",
+    "state": {
+      "waiting": "Waiting",
+      "tailoring": "Tailoring",
+      "filling": "Filling",
+      "ready": "Ready for you",
+      "sent": "Sent",
+      "skipped": "Skipped",
+      "skipped_by_user": "Skipped by you",
+      "removed": "Removed"
+    }
   }
 }

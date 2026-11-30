@@ -96,6 +96,21 @@ export function useJobsWithSources(query?: JobsSearchQueryDto) {
   });
 }
 
+/**
+ * Jobs already found and scored for the current profile, best match first. Reads the local
+ * database only (instant); use commands.jobsSearch to look for new jobs.
+ */
+export function useSavedJobs(limit = 500) {
+  return useQuery<JobPostingDto[]>({
+    queryKey: ['jobs', 'saved', limit],
+    queryFn: async () => {
+      const res = await commands.jobsGetAll(null, null, null, limit);
+      if (res.status === 'error') throw new Error(res.error);
+      return res.data;
+    },
+  });
+}
+
 export function useJobs(query?: JobsSearchQueryDto) {
   const q = useJobsWithSources(query);
   return {

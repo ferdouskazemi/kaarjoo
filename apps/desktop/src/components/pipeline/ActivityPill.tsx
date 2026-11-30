@@ -32,17 +32,6 @@ export const ActivityPill: React.FC = () => {
   } = usePipelineStore();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  useEffect(() => {
-    setSelectedIds(discoveredJobs.map((j) => j.id));
-  }, [discoveredJobs]);
-
-  const toggleJobSelection = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
 
   // Auto-hide done pill after 8s when drawer is closed
   useEffect(() => {
@@ -189,6 +178,7 @@ export const ActivityPill: React.FC = () => {
                   <div className="flex flex-col gap-2.5 max-h-[380px] overflow-y-auto pr-1">
                   {[...discoveredJobs]
                     .sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0))
+                    .slice(0, status === 'discovered' ? 5 : undefined)
                     .map((job, idx) => (
                     <motion.div
                       key={job.id}
@@ -199,15 +189,6 @@ export const ActivityPill: React.FC = () => {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          {status === 'discovered' && (
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(job.id)}
-                              onChange={() => toggleJobSelection(job.id)}
-                              aria-label={t('pipeline.activity.selectJob', { title: job.title })}
-                              className="h-4 w-4 accent-[var(--accent)] shrink-0 cursor-pointer"
-                            />
-                          )}
                           <div className="min-w-0">
                             <div className="text-sm font-medium text-text truncate">{job.title}</div>
                             <div className="text-xs text-muted truncate">{job.company}</div>
@@ -324,23 +305,15 @@ export const ActivityPill: React.FC = () => {
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={selectedIds.length === 0 || isRunning}
                     onClick={() => {
-                      void startApplyStage({
-                        demoMode,
-                        lang: i18n.language,
-                        selectedJobIds: selectedIds,
-                        onInvalidate: async () => {
-                          await queryClient.invalidateQueries();
-                        },
-                        onNavigateQueue: () => {
-                          setDrawerOpen(false);
-                          setCurrentView('queue');
-                        },
-                      });
+                      // Choosing and applying happens on the Jobs page (multi-select + batch run).
+                      setDrawerOpen(false);
+                      dismissPipeline();
+                      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+                      setCurrentView('jobs');
                     }}
                   >
-                    <span>{t('pipeline.activity.prepareAndFill', { n: fmt(selectedIds.length) })}</span>
+                    <span>{t('pipeline.activity.viewJobs', { count: discoveredJobs.length, n: fmt(discoveredJobs.length) })}</span>
                   </Button>
                 ) : (
                   <Button
@@ -373,6 +346,10 @@ export const ActivityPill: React.FC = () => {
               if (status === 'completed' && !hasError) {
                 setCurrentView('queue');
                 dismissPipeline();
+              } else if (status === 'discovered' && !hasError) {
+                dismissPipeline();
+                void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+                setCurrentView('jobs');
               } else {
                 setDrawerOpen(true);
               }

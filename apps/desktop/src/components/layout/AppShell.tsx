@@ -5,6 +5,7 @@ import { TitleBar } from './TitleBar.js';
 import { Sidebar } from './Sidebar.js';
 import { CommandPalette } from './CommandPalette.js';
 import { ActivityPill } from '../pipeline/ActivityPill.js';
+import { BatchPanel } from '../jobs/BatchPanel.js';
 import { useAppStore, type AppView } from '../../stores/appStore.js';
 import { commands } from '../../bindings.js';
 import { useProfile } from '../../queries/index.js';
@@ -131,6 +132,7 @@ export const AppShell: React.FC = () => {
             </Suspense>
           </main>
           <ActivityPill />
+          <BatchPanel />
         </div>
         <CommandPalette />
       </div>

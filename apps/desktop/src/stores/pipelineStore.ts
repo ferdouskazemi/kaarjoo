@@ -176,7 +176,6 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
             seenIds.add(j.id);
             return true;
           })
-          .slice(0, 5)
           .map((j) => ({
           id: j.id,
           title: j.title,
@@ -189,12 +188,17 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
           itemStatus: 'pending',
         }));
 
-        for (let i = 0; i < matchedItems.length; i++) {
+        // Reveal the best few one by one, then the rest at once; the full list lives on the Jobs page.
+        const revealCount = Math.min(5, matchedItems.length);
+        for (let i = 0; i < revealCount; i++) {
           if (get().isCancelled) return;
           set((state) => ({
             discoveredJobs: [...state.discoveredJobs, matchedItems[i]],
           }));
           await new Promise((r) => setTimeout(r, 150));
+        }
+        if (matchedItems.length > revealCount) {
+          set((state) => ({ discoveredJobs: [...state.discoveredJobs, ...matchedItems.slice(revealCount)] }));
         }
 
         await onInvalidate();

@@ -1829,12 +1829,7 @@ pub async fn applications_submit_reviewed(
         .map_err(|e| format!("Database error updating application: {}", e))?;
 
     let _ = app_handle.emit("app:application-updated", &app);
-    let handle = app_handle.clone();
-    let pool = state.pool.clone();
-    let engine = state.engine.clone();
-    tauri::async_runtime::spawn(async move {
-        promote_next_ready_to_fill(handle, pool, engine).await;
-    });
+    spawn_promote_next_unless_stopped(&app_handle, &state.pool, &state.engine);
 
     Ok(app)
 }
