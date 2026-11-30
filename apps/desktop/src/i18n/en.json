@@ -19,7 +19,8 @@
     "accountMenu": "Account and settings menu",
     "preferences": "What I'm looking for",
     "answerBank": "Answer bank",
-    "quickSearch": "Quick search"
+    "quickSearch": "Quick search",
+    "logs": "Logs"
   },
   "command": {
     "placeholder": "Search jobs, commands, or navigation... (Ctrl+K)",
@@ -535,6 +536,9 @@
       "default": "Action paused and needs your attention."
     },
     "closeAllWindows": "Close all browser windows",
+    "queuedBehindNamed": "Another application's browser window is still open ({{holder}}). Only one window opens at a time, so this one is queued and will open when you finish or close that window.",
+    "queuedBehind": "Another application's browser window is still open. Only one window opens at a time, so this one is queued and will open when you finish or close that window.",
+    "switchToThis": "Close that window and start this one",
     "reopenWindow": "Reopen",
     "retryShort": "Retry",
     "removeShort": "Remove",
@@ -812,5 +816,25 @@
     "answerPlaceholder": "Your truthful answer",
     "needTitleReason": "Add at least one target job title to search",
     "continue": "Continue to opportunities →"
+  },
+  "logs": {
+    "title": "Logs",
+    "subtitle": "Recent activity from the app and its local engine. Useful when something does not work as expected.",
+    "autoRefresh": "Auto-refresh",
+    "refresh": "Refresh",
+    "copy": "Copy",
+    "copied": "Copied",
+    "setupWarning": "Logging was set up with a problem",
+    "levelFilter": "Log level",
+    "levelAll": "All",
+    "levelProblems": "Warnings & errors",
+    "searchPlaceholder": "Search logs",
+    "count_one": "{{shown}} of {{total}} line",
+    "count_other": "{{shown}} of {{total}} lines",
+    "errorTitle": "Could not read the logs",
+    "emptyTitle": "No log entries yet",
+    "emptyDescription": "Entries appear here as you use the app, for example when you search for jobs or start filling a form.",
+    "noMatchesTitle": "No matching lines",
+    "noMatchesDescription": "Try another search or show all levels."
   }
 }

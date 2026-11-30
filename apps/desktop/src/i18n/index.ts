@@ -8,8 +8,11 @@ export type SupportedLanguage = 'fa' | 'en';
 /** localStorage key; preserved by the "wipe all data" flow in queries/index.ts. */
 export const LANGUAGE_STORAGE_KEY = 'kaarjoo_lang';
 
-/** Persian is the product default (AGENTS.md); English is opt-in and remembered. */
-export const DEFAULT_LANGUAGE: SupportedLanguage = 'fa';
+/**
+ * English is the default on first launch (owner's decision, 2026-11-30). Persian stays fully
+ * supported: once the user switches language, that choice is remembered.
+ */
+export const DEFAULT_LANGUAGE: SupportedLanguage = 'en';
 
 export function getInitialLanguage(): SupportedLanguage {
   try {
