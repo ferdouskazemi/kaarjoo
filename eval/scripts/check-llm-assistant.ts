@@ -73,10 +73,27 @@ async function main() {
     ['Would you be open to moving to our Denver office?', 'relocation'],
     ['Do you have any active industry certifications?', null],
     ['Are you currently subject to a non-compete agreement?', null],
+    ['Do you now or will you later need an employer to sponsor your visa?', 'visa_sponsorship'],
+    ['How did you find out about this opening?', 'how_heard'],
+    ['Are you able to move to Seattle for this role?', 'relocation'],
+    ["Do you have a valid driver's license?", null],
+    ['Are you willing to work weekends or nights?', null],
+    ['Have you ever been convicted of a crime?', null],
+    ['Do you have experience leading a team?', null],
+    ['Are you comfortable being on call?', null],
   ];
+  const cosine = (x: Float32Array, y: Float32Array) => {
+    let dot = 0, nx = 0, ny = 0;
+    for (let i = 0; i < x.length; i++) { dot += x[i] * y[i]; nx += x[i] * x[i]; ny += y[i] * y[i]; }
+    return dot / Math.sqrt(nx * ny);
+  };
+  const candVectors = await Promise.all(candidates.map(async (c) => (await defaultLlamaRuntime.embedText(c.question)).vector));
   for (const [q, want] of matchCases) {
     const { value, ms } = await timed(() => assistant.matchSavedAnswer!(q, candidates));
-    check((value?.key ?? null) === want, `saved answer for "${q}"`, value ? `${value.key} (${value.confidence.toFixed(2)})` : 'none', ms);
+    const qv = (await defaultLlamaRuntime.embedText(q)).vector;
+    const sims = candidates.map((c, i) => ({ key: c.key, sim: cosine(qv, candVectors[i]) })).sort((x, y) => y.sim - x.sim);
+    const top = `[top ${sims[0].key} ${sims[0].sim.toFixed(2)}, ${sims[1].key} ${sims[1].sim.toFixed(2)}]`;
+    check((value?.key ?? null) === want, `saved answer for "${q}"`, `${value ? `${value.key} (${value.confidence.toFixed(2)})` : 'none'} ${top}`, ms);
   }
 
   // 3. A draft for an open question, grounded in the résumé only

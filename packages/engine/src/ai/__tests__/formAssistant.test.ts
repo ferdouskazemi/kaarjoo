@@ -88,4 +88,17 @@ describe('createFormAnswerAssistant', () => {
     const lying = createFormAnswerAssistant(runtime({ instruct: true, reply: { index: '0' } }));
     expect(await lying.chooseOption!('Will you need sponsorship?', 'Maybe later', ['Yes', 'No'])).toBeNull();
   });
+
+  it('does not let a small model confirm that two questions are the same; the user is asked instead', async () => {
+    // Real Qwen2.5 1.5B said "same" for "industry certifications" vs "security clearance" on 2026-12-01.
+    const clearance = [{ key: 'security_clearance', question: 'Do you currently hold an active security clearance?', answer: 'No' }];
+    const small = { ...runtime({ instruct: true, reply: { index: '0' } }), instructModelInfo: () => ({ id: 'qwen2.5-1.5b-instruct-q4', sizeBytes: 1_117_320_736 }) };
+    expect(await createFormAnswerAssistant(small).matchSavedAnswer!('Do you have any active industry certifications?', clearance)).toBeNull();
+    expect(small.generateStructured).not.toHaveBeenCalled();
+    const capable = { ...runtime({ instruct: true, reply: { index: '0' } }), instructModelInfo: () => ({ id: 'qwen3-4b-instruct-q4', sizeBytes: 2_497_280_256 }) };
+    expect((await createFormAnswerAssistant(capable).matchSavedAnswer!('Do you hold a security clearance right now?', clearance))?.key).toBe('security_clearance');
+    // Option choices stay allowed for small models (a deterministic check guards them).
+    const smallChoice = { ...runtime({ instruct: true, reply: { index: '1' } }), instructModelInfo: small.instructModelInfo };
+    expect(await createFormAnswerAssistant(smallChoice).chooseOption!('Need sponsorship?', 'No', ['Yes', 'No'])).toBe(1);
+  });
 });

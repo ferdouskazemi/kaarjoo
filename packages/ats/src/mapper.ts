@@ -1,4 +1,6 @@
-import { FormField, FormFieldOption, FilledFieldValue, ReviewChecklistItem, ExperienceItem } from '@kaarjoo/shared';
+import { FormField, FormFieldOption, FilledFieldValue, ReviewChecklistItem, ExperienceItem, yearsOfExperience, degreeLevel } from '@kaarjoo/shared';
+
+export { degreeLevel };
 import { FormFillerContext } from './types.js';
 import { matchOption } from './matcher.js';
 
@@ -43,7 +45,14 @@ export const ANSWER_KEYS: Record<string, string[]> = {
   us_person: ['us_person'],
   security_clearance: ['security_clearance'],
   employee_relative: ['employee_relative'],
+  travel: ['travel'],
 };
+
+/**
+ * Résumé facts the applicant can correct in "Application answers". A value saved under one of
+ * these keys is what forms receive instead of the value read from the résumé.
+ */
+export const CV_OVERRIDE_KEYS = ['current_company', 'current_title', 'education_school', 'education_degree', 'education_field', 'education_end_year'] as const;
 
 const US_STATES: Record<string, string> = {
   AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware',
@@ -117,21 +126,6 @@ export function uploadFileName(fullName: string, kind: string, storedPath?: stri
     .replace(/\s+/g, ' ')
     .trim();
   return `${name ? `${name} - ` : ''}${kind}${ext}`;
-}
-
-const DEGREE_LEVELS: Array<{ level: number; rx: RegExp; names: string[] }> = [
-  { level: 5, rx: /\b(ph\.?\s?d|doctor(ate|al)?|d\.?phil)\b/i, names: ['Doctorate', 'Doctoral', 'PhD', 'Doctor of Philosophy'] },
-  { level: 4, rx: /\b(m\.?\s?sc|m\.?\s?s|m\.?\s?a|mba|m\.?\s?eng|m\.?\s?tech|master'?s?)\b/i, names: ["Master's Degree", "Master's", 'Master', 'Masters'] },
-  { level: 3, rx: /\b(b\.?\s?sc|b\.?\s?s|b\.?\s?a|b\.?\s?eng|b\.?\s?tech|bachelor'?s?|licen[cs]e)\b/i, names: ["Bachelor's Degree", "Bachelor's", 'Bachelor', 'Bachelors'] },
-  { level: 2, rx: /\bassociate'?s?\b/i, names: ["Associate's Degree", "Associate's", 'Associate'] },
-  { level: 1, rx: /\b(high school|secondary|diploma|ged)\b/i, names: ['High School', 'High School Diploma', 'High school or equivalent'] },
-];
-
-/** Level and common spellings of a degree ("BSc Computer Science" -> Bachelor's), or null. */
-export function degreeLevel(degree?: string): { level: number; names: string[] } | null {
-  if (!degree) return null;
-  const hit = DEGREE_LEVELS.find((d) => d.rx.test(degree));
-  return hit ? { level: hit.level, names: hit.names } : null;
 }
 
 /** "Austin, TX, United States" -> "United States"; "Kabul, Afghanistan" -> "Afghanistan". */
@@ -234,6 +228,9 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
     let uploadName: string | undefined;
     let searchText: string | undefined;
     const canonical = field.canonicalField;
+    const override =
+      canonical && (CV_OVERRIDE_KEYS as readonly string[]).includes(canonical) ? String(answers[canonical] ?? '').trim() : '';
+    if (override) source = 'preferences';
 
     switch (canonical) {
       case 'first_name':
@@ -248,6 +245,13 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = fullName;
         category = 'contact';
         break;
+      case 'preferred_name': {
+        const preferred = String(answers['preferred_name'] ?? '').trim();
+        value = preferred || firstName || undefined;
+        source = preferred ? 'preferences' : 'profile';
+        category = 'contact';
+        break;
+      }
       case 'email':
         value = profile.contact.email || '';
         category = 'contact';
@@ -308,11 +312,11 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         category = 'documents';
         break;
       case 'current_company':
-        value = currentExp?.company || undefined;
+        value = override || currentExp?.company || undefined;
         category = 'contact';
         break;
       case 'current_title':
-        value = currentExp?.title || undefined;
+        value = override || currentExp?.title || undefined;
         category = 'contact';
         break;
       case 'experience_start_month':
@@ -333,9 +337,14 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = currentExp ? Boolean(currentExp.isCurrent) : undefined;
         break;
       case 'education_school':
-        value = education?.institution || undefined;
+        value = override || education?.institution || undefined;
         break;
       case 'education_degree': {
+        if (override) {
+          value = override;
+          alternatives = degreeLevel(override)?.names;
+          break;
+        }
         // The highest degree on the résumé, in the spellings forms use ("Bachelor's Degree").
         const degrees = (profile.education ?? []) as Array<{ degree?: string }>;
         const best = degrees
@@ -346,10 +355,10 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         break;
       }
       case 'education_field':
-        value = education?.fieldOfStudy || education?.field || undefined;
+        value = override || education?.fieldOfStudy || education?.field || undefined;
         break;
       case 'education_end_year':
-        value = splitDate(education?.endDate).year;
+        value = override || splitDate(education?.endDate).year;
         break;
       case 'education_start_month':
       case 'education_end_month': {
@@ -386,6 +395,15 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
           value = answerFor(canonical, answers);
           category = 'screening';
           source = 'answer_bank';
+          if (value === undefined && canonical === 'years_of_experience') {
+            // Not saved: worked out from the dated jobs on the résumé (overlaps counted once).
+            const computed = yearsOfExperience(profile.experiences);
+            if (computed) {
+              value = String(computed.years);
+              source = 'profile';
+              confidence = 0.85;
+            }
+          }
           break;
         }
         const match = findAnswerBankMatch(field.label, answers);

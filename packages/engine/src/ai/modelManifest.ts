@@ -100,9 +100,10 @@ export function findInstalledModel(role: ModelRole, preferredTier?: ModelTier): 
     if (exact) return exact;
   }
 
-  // Prefer higher-capability installed model when no exact tier is specified
+  // Prefer the most capable installed model: higher tier first, then the larger file (Qwen3 4B
+  // over Qwen2.5 1.5B, both "lite"), so the result does not depend on the manifest order.
   const order: Record<ModelTier, number> = { pro: 3, standard: 2, lite: 1 };
-  return statuses.sort((a, b) => order[b.tier] - order[a.tier])[0];
+  return statuses.sort((a, b) => order[b.tier] - order[a.tier] || b.sizeBytes - a.sizeBytes)[0];
 }
 
 export async function detectAiHardware(existingLlama?: Llama): Promise<AiHardwareReport> {

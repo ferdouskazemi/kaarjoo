@@ -101,3 +101,17 @@ describe('ATS Option and Canonical Field Matcher', () => {
     expect(matchOption([{ label: 'Male', value: 'm' }, { label: 'Female', value: 'f' }], 'x', true)).toBeNull();
   });
 });
+
+describe('numeric answers against range options', () => {
+  it('puts a number in the one range that holds it, and leaves overlaps to the user', async () => {
+    const { matchOption, numberFitsOption } = await import('../matcher.js');
+    const opts = (labels: string[]) => labels.map((label, i) => ({ label, value: String(i) }));
+    expect(matchOption(opts(['0-2 years', '3-5 years', '6-9 years', '10+ years']), '6')?.label).toBe('6-9 years');
+    expect(matchOption(opts(['Less than 1 year', '1 to 3 years', 'More than 3 years']), '0')?.label).toBe('Less than 1 year');
+    expect(matchOption(opts(['Less than 1 year', '1 to 3 years', 'More than 3 years']), '12')?.label).toBe('More than 3 years');
+    expect(matchOption(opts(['1-3', '3-5', '5-7']), '3')).toBeNull();
+    expect(numberFitsOption(10, '10 or more')).toBe(true);
+    expect(numberFitsOption(5, '5')).toBe(true);
+    expect(numberFitsOption(5, 'Senior')).toBe(false);
+  });
+});

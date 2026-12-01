@@ -70,6 +70,14 @@ export function matchOption(options: FormFieldOption[], target: string, isEeo: b
     return prefixed.length === 1 ? prefixed[0] : null;
   }
 
+  // 2b. A number ("6" years) against ranges ("0-2", "3-5 years", "5+ years", "More than 10")
+  if (/^\d+(\.\d+)?$/.test(normalizedTarget)) {
+    const n = Number(normalizedTarget);
+    const inRange = validOptions.filter((opt) => numberFitsOption(n, opt.label));
+    if (inRange.length === 1) return inRange[0];
+    if (inRange.length > 1) return null; // overlapping ranges ("3-5", "5-7"): the user decides
+  }
+
   // 3. Whole-word containment, only for targets long enough to be meaningful
   if (normalizedTarget.length >= 3) {
     const contained = validOptions.filter((opt) => {
@@ -94,6 +102,24 @@ export function matchOption(options: FormFieldOption[], target: string, isEeo: b
     }
   }
   return bestOpt;
+}
+
+/** Whether a number falls in an option such as "3-5 years", "5+", "10 or more", "Less than 1 year" or "6". */
+export function numberFitsOption(n: number, label: string): boolean {
+  const t = label.toLowerCase().replace(/,/g, '').trim();
+  let m = /(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n >= Number(m[1]) && n <= Number(m[2]);
+  m = /(\d+(?:\.\d+)?)\s*(?:\+|or more|and (?:above|up|over)|plus)/.exec(t);
+  if (m) return n >= Number(m[1]);
+  m = /(?:more than|over|greater than|above)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n > Number(m[1]);
+  m = /(?:at least|minimum of)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n >= Number(m[1]);
+  m = /(?:less than|under|fewer than|below)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n < Number(m[1]);
+  m = /^(\d+(?:\.\d+)?)(?:\s*(?:years?|yrs?))?$/.exec(t);
+  if (m) return n === Number(m[1]);
+  return false;
 }
 
 const QUESTION_START =
@@ -136,6 +162,7 @@ export const SCREENING_CANONICAL_FIELDS = new Set([
   'us_person',
   'security_clearance',
   'employee_relative',
+  'travel',
 ]);
 
 /**
@@ -200,6 +227,9 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   if (has(/\b(us|u s) (citizen|person|national)\b|\bpermanent resident\b|\bgreen card\b|\bexport control(s|led)?\b|\bitar\b|\bear\b/)) return 'us_person';
   if (has(/\b(referred|referral)\b/)) return 'referral';
   if (has(/\brelocat/)) return 'relocation';
+  if (has(/\b(willing|able|open|available|comfortable|prepared) to travel\b|\btravel up to\b|\btravel requirements?\b|\bamount of travel\b|\btravel (for work|for business|as needed|as required)\b/)) {
+    return 'travel';
+  }
   if (has(/\b(in (the )?office|on ?site|in person|hybrid|commut(e|ing))\b/) && question) return 'onsite';
   if (has(/\b(salary|compensation|pay expectations?|desired pay|expected pay|pay range|rate expectations?)\b/)) return 'salary';
   if (has(/\byears of (professional |relevant |related |industry )?experience\b|\bhow many years\b|\b(number|total) of years\b/)) return 'years_of_experience';
@@ -222,6 +252,10 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   if (has(/\bwhat is your (current|most recent) (job )?(title|role|position)\b/)) return 'current_title';
   // Where the applicant lives, also when asked as a question ("Which US state do you reside in?")
   if (has(/^(state|province|state province|state region|state of residence)$|\bwhich (us |u s )?state\b|\bstate (do|of) (you )?resid/)) return 'state';
+  // "Preferred name" / "Nickname" (not "Preferred last name", which is the last name)
+  if (has(/\bpreferred (first )?name\b|\bnick ?name\b|\bname (you|do you) (go by|prefer)\b|\bprefer(red)? to be called\b/) && !has(/\blegal\b/)) {
+    return 'preferred_name';
+  }
   if (question) return undefined;
 
   // Names

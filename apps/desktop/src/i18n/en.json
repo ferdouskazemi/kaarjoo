@@ -977,13 +977,54 @@
       "notice_period": "When can you start (notice period)?",
       "salary": "Expected salary (yearly)",
       "years_of_experience": "Years of relevant experience",
-      "pronouns": "Pronouns (optional)"
+      "pronouns": "Pronouns (optional)",
+      "travel": "Are you willing to travel for work?",
+      "preferred_name": "Preferred name (optional)"
     },
     "placeholder": {
       "how_heard": "Job board",
       "notice_period": "2 weeks",
       "salary": "120000",
       "years_of_experience": "5"
+    }
+  },
+  "applicationAnswers": {
+    "title": "Application answers",
+    "desc": "Kaarjoo fills job application forms from this page. Rows marked “From your CV” were read from your résumé: check them and correct anything that is off, and forms receive your correction. The rest only you can answer. Kaarjoo never makes up an answer; anything left empty is asked on the form itself.",
+    "progress": "{{ready}} of {{total}} ready",
+    "fromCvSection": "From your CV — please check",
+    "onlyYouSection": "Only you can answer",
+    "badge": {
+      "fromCv": "From your CV",
+      "edited": "Edited by you",
+      "missing": "Needed",
+      "optional": "Optional",
+      "answered": "Answered"
+    },
+    "useCvValue": "Use the CV value ({{value}})",
+    "hint": {
+      "years_one": "Worked out from {{jobs}} dated job on your CV, since {{since}}.",
+      "years_other": "Worked out from {{jobs}} dated jobs on your CV since {{since}}; overlapping jobs are counted once.",
+      "degree": "The highest degree on your CV.",
+      "notOnCv": "Not found on your CV. Fill it in, or leave it empty to be asked on each form."
+    },
+    "contact": {
+      "fullName": "Full name",
+      "email": "Email",
+      "phone": "Phone",
+      "location": "Where you live (city, country)",
+      "linkedinUrl": "LinkedIn URL",
+      "githubUrl": "GitHub URL",
+      "portfolioUrl": "Portfolio or personal website"
+    },
+    "cv": {
+      "current_company": "Current or most recent employer",
+      "current_title": "Current or most recent job title",
+      "years_of_experience": "Years of experience",
+      "education_degree": "Highest degree",
+      "education_school": "School or university",
+      "education_field": "Field of study",
+      "education_end_year": "Graduation year"
     }
   }
 }

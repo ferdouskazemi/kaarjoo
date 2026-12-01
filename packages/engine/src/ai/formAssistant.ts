@@ -14,6 +14,8 @@ export interface FormAssistantRuntime {
     maxTokens?: number;
     temperature?: number;
   }): Promise<{ data: T }>;
+  /** The instruct model that would answer, if the runtime can tell (size decides what it may do). */
+  instructModelInfo?(): { id: string; sizeBytes: number } | undefined;
 }
 
 /**
@@ -79,6 +81,20 @@ function parseIndex(value: unknown, count: number): number | null {
  * a JSON grammar to pick one of the form's options or to draft an open answer from the résumé.
  * Without models every method returns null, and the applicant is asked instead.
  */
+/**
+ * Smallest instruct model (file size, about 3B parameters at Q4) trusted to say two differently
+ * worded questions are the same. Measured 2026-12-01 with eval/scripts/check-llm-assistant.ts:
+ * Qwen3 4B (2.5 GB) 19/19 with no false match; Qwen2.5 1.5B (1.1 GB) matched "industry
+ * certifications" and "driver's license" to the security-clearance answer.
+ */
+export const MIN_CONFIRM_MODEL_BYTES = 2_000_000_000;
+
+function canConfirmSameQuestion(runtime: FormAssistantRuntime): boolean {
+  if (!runtime.isInstructModelAvailable()) return false;
+  const info = runtime.instructModelInfo?.();
+  return !info || info.sizeBytes >= MIN_CONFIRM_MODEL_BYTES;
+}
+
 export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaultLlamaRuntime as unknown as FormAssistantRuntime): FormAnswerAssistant {
   const vectors = new Map<string, Float32Array>();
   const embed = async (text: string) => {
@@ -104,8 +120,8 @@ export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaul
         if (best.sim >= SAME_QUESTION_SIMILARITY && (!second || best.sim - second.sim >= SAME_QUESTION_MARGIN)) {
           return { key: best.key, confidence: Math.max(0.8, best.sim) };
         }
-        // Close but not certain: only the instruct model may confirm it.
-        if (!runtime.isInstructModelAvailable()) return null;
+        // Close but not certain: only a capable instruct model may confirm it; otherwise ask the user.
+        if (!canConfirmSameQuestion(runtime)) return null;
         const candidate = candidates.find((c) => c.key === best.key)!;
         const { data } = await runtime.generateStructured<{ verdict: string }>({
           systemPrompt:
@@ -117,7 +133,7 @@ export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaul
         });
         return data?.verdict === 'same' ? { key: best.key, confidence: 0.8 } : null;
       }
-      if (!runtime.isInstructModelAvailable()) return null;
+      if (!canConfirmSameQuestion(runtime)) return null;
       const list = candidates.map((c, i) => `${i}. ${c.question}`).join('\n');
       const { data } = await runtime.generateStructured<{ index: string }>({
         systemPrompt:

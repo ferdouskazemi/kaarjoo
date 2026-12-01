@@ -85,6 +85,11 @@ export class LocalLlamaRuntime {
     return Boolean(findInstalledModel('instruct', preferredTier));
   }
 
+  public instructModelInfo(): { id: string; sizeBytes: number } | undefined {
+    const meta = findInstalledModel('instruct');
+    return meta ? { id: meta.id, sizeBytes: meta.sizeBytes } : undefined;
+  }
+
   public isEmbeddingModelAvailable(): boolean {
     return Boolean(findInstalledModel('embedding'));
   }

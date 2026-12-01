@@ -1711,7 +1711,7 @@ pub(crate) fn missing_required_fields(res: &serde_json::Value) -> serde_json::Va
 }
 
 /// Saved-answer keys for common screening questions ("Common questions" in Preferences).
-pub(crate) const SCREENING_ANSWER_KEYS: [&str; 16] = [
+pub(crate) const SCREENING_ANSWER_KEYS: [&str; 18] = [
     "work_authorization",
     "visa_sponsorship",
     "age_18",
@@ -1728,6 +1728,8 @@ pub(crate) const SCREENING_ANSWER_KEYS: [&str; 16] = [
     "us_person",
     "security_clearance",
     "employee_relative",
+    "travel",
+    "preferred_name",
 ];
 
 /// Answers the applicant saved, in the shape the engine's form mapper reads: the structured
