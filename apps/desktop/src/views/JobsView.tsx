@@ -16,7 +16,7 @@ import { useProfile, useSavedJobs, useSettings } from '../queries/index.js';
 import { commands, type SourceSearchStatusDto } from '../bindings.js';
 import { formatNumber, formatRelativeTime } from '../utils/formatters.js';
 import { formatUserFriendlyError } from '../utils/errorMessages.js';
-import { GOOD_MATCH_SCORE, applicableJobIds } from '../utils/jobSelection.js';
+import { GOOD_MATCH_SCORE, applicableJobIds, groupSameRole } from '../utils/jobSelection.js';
 import { Tabs } from '../components/ui/Tabs.js';
 import { Button } from '../components/ui/Button.js';
 import type { CompanyBoard } from '@kaarjoo/shared';
@@ -98,15 +98,22 @@ export const JobsView: React.FC = () => {
   }, [jobs, remoteOnly, methodFilter, fillableOnly, query]);
 
   const isGood = (j: ListJob) => (j.matchScore ?? 0) >= GOOD_MATCH_SCORE;
-  const goodCount = filtered.filter(isGood).length;
+  // One row per company + role: the same job posted in several cities is applied to once.
+  const groups = useMemo(() => groupSameRole(filtered), [filtered]);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
+  const goodCount = groups.filter((g) => isGood(g.lead)).length;
   const selectedCount = filtered.filter((j) => selected.has(j.id)).length;
   const filtersActive = remoteOnly || methodFilter !== 'any' || fillableOnly || query.trim() !== '';
 
-  const visible = useMemo(
-    () => filtered.filter((j) => (tab === 'good' ? isGood(j) : tab === 'selected' ? selected.has(j.id) : true)),
+  const visibleGroups = useMemo(
+    () =>
+      groups.filter((g) =>
+        tab === 'good' ? isGood(g.lead) : tab === 'selected' ? [g.lead, ...g.others].some((j) => selected.has(j.id)) : true
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filtered, tab, selected]
+    [groups, tab, selected]
   );
+  const visible = useMemo(() => visibleGroups.map((g) => g.lead), [visibleGroups]);
 
   const visibleApplicable = applicableJobIds(visible);
   const clearFilters = () => {
@@ -226,7 +233,7 @@ export const JobsView: React.FC = () => {
                   label: t('jobs.tabGoodMatches'),
                   count: goodCount,
                 },
-                { id: 'all', label: t('jobs.tabAll'), count: filtered.length },
+                { id: 'all', label: t('jobs.tabAll'), count: groups.length },
                 {
                   id: 'selected',
                   label: t('jobs.tabSelected'),
@@ -392,51 +399,79 @@ export const JobsView: React.FC = () => {
                 </span>
               </div>
               <ul role="list">
-                {visible.map((job, idx) => {
-                  const applicable = isBatchApplicable(job.method);
-                  const isSelected = selected.has(job.id);
-                  return (
-                    <motion.li
-                      key={job.id}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: Math.min(idx, 12) * 0.02 }}
-                      className={`group flex items-center gap-3 px-4 py-3 border-b border-border last:border-b-0 cursor-pointer transition-colors ${
-                        isSelected ? 'bg-accent-weak/40' : 'hover:bg-surface-2/60'
-                      } ${applicable ? '' : 'opacity-75'}`}
-                      onClick={() => setDetailJob(job)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        disabled={!applicable}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggle(job.id)}
-                        aria-label={t('jobs.selectJob', {
-                          title: job.title,
-                          company: job.company,
-                        })}
-                        title={applicable ? undefined : t('jobs.manualOnlyHint')}
-                        className="h-4 w-4 accent-[var(--accent)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                      />
-                      <CompanyAvatar name={job.company} />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-text truncate">{job.title}</div>
-                        <div className="text-xs text-muted truncate">
-                          {[job.company, job.location || t('jobs.worldwide'), job.postedAt ? formatRelativeTime(job.postedAt, i18n.language) : null]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </div>
-                      </div>
-                      <ApplyMethodBadge method={job.method} />
-                      <span
-                        className={`shrink-0 min-w-[52px] text-center px-2 py-1 rounded-full text-xs font-semibold tabular-nums ${scoreClasses(job.matchScore)}`}
-                        title={t('jobs.matchScore')}
+                {visibleGroups.map((group, idx) => {
+                  const groupKey = group.lead.id;
+                  const expanded = expandedGroups.has(groupKey);
+                  const rows = expanded ? [group.lead, ...group.others] : [group.lead];
+                  return rows.map((job, rowIdx) => {
+                    const applicable = isBatchApplicable(job.method);
+                    const isSelected = selected.has(job.id);
+                    const isLead = rowIdx === 0;
+                    return (
+                      <motion.li
+                        key={job.id}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: Math.min(idx, 12) * 0.02 }}
+                        className={`group flex items-center gap-3 px-4 py-3 border-b border-border last:border-b-0 cursor-pointer transition-colors ${
+                          isSelected ? 'bg-accent-weak/40' : 'hover:bg-surface-2/60'
+                        } ${applicable ? '' : 'opacity-75'} ${isLead ? '' : 'ps-12 bg-surface-2/30'}`}
+                        onClick={() => setDetailJob(job)}
                       >
-                        {typeof job.matchScore === 'number' ? `${n(job.matchScore)}%` : '—'}
-                      </span>
-                    </motion.li>
-                  );
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={!applicable}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggle(job.id)}
+                          aria-label={t('jobs.selectJob', {
+                            title: job.title,
+                            company: job.company,
+                          })}
+                          title={applicable ? undefined : t('jobs.manualOnlyHint')}
+                          className="h-4 w-4 accent-[var(--accent)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                        />
+                        {isLead && <CompanyAvatar name={job.company} />}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold text-text truncate">{isLead ? job.title : job.location || t('jobs.worldwide')}</div>
+                          <div className="text-xs text-muted truncate">
+                            {isLead
+                              ? [job.company, job.location || t('jobs.worldwide'), job.postedAt ? formatRelativeTime(job.postedAt, i18n.language) : null]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : job.title}
+                          </div>
+                          {isLead && group.others.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedGroups((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(groupKey)) next.delete(groupKey);
+                                  else next.add(groupKey);
+                                  return next;
+                                });
+                              }}
+                              className="mt-0.5 text-xs text-accent-text hover:underline cursor-pointer"
+                              aria-expanded={expanded}
+                            >
+                              {expanded
+                                ? t('jobs.hideOtherLocations')
+                                : t('jobs.otherLocations', { count: group.others.length, n: n(group.others.length) })}
+                            </button>
+                          )}
+                        </div>
+                        <ApplyMethodBadge method={job.method} />
+                        <span
+                          className={`shrink-0 min-w-[52px] text-center px-2 py-1 rounded-full text-xs font-semibold tabular-nums ${scoreClasses(job.matchScore)}`}
+                          title={t('jobs.matchScore')}
+                        >
+                          {typeof job.matchScore === 'number' ? `${n(job.matchScore)}%` : '—'}
+                        </span>
+                      </motion.li>
+                    );
+                  });
                 })}
               </ul>
             </div>

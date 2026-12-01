@@ -458,7 +458,10 @@
     "noneFillable_one": "Kaarjoo can't fill the form for this job: its site needs a sign-in, shows a bot check or has no application form. Open it to apply on the site yourself, or find new jobs.",
     "noneFillable_other": "Kaarjoo can't fill the forms for any of these {{n}} jobs: their sites need a sign-in, show a bot check or have no application form. Open a job to apply on its site yourself, or find new jobs.",
     "applyYourself": "Apply on the site",
-    "notScoredYet": "Not scored yet"
+    "notScoredYet": "Not scored yet",
+    "otherLocations_one": "Also in {{n}} other location",
+    "otherLocations_other": "Also in {{n}} other locations",
+    "hideOtherLocations": "Hide other locations"
   },
   "matching": {
     "overallScore": "Overall Match Score",

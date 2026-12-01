@@ -184,6 +184,31 @@ describe('JobsView: choose jobs and start a batch', () => {
     expect(dialog.textContent).not.toContain('Review Mode Apply');
   });
 
+  it('lists a role posted in several cities once and applies to that one posting only', async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    jobsGetAllMock.mockResolvedValueOnce({
+      status: 'ok',
+      data: [
+        { ...base, id: 'clera_sf', company: 'Clera', title: 'Founding Engineer', location: 'San Francisco', matchScore: 80 },
+        { ...base, id: 'clera_nyc', company: 'Clera', title: 'Founding Engineer', location: 'New York', matchScore: 86 },
+        { ...base, id: 'clera_sea', company: 'Clera', title: 'Founding Engineer', location: 'Seattle', matchScore: 82 },
+      ],
+    });
+    applicationsPrepareMock.mockResolvedValue({ status: 'ok', data: [{ id: 'a1', jobId: 'clera_nyc' }] });
+    applicationsFillMock.mockResolvedValue({ status: 'ok', data: [] });
+    await render();
+    expect(rowTitles()).toHaveLength(1);
+    expect(tabCount('Good matches')).toBe(1);
+    expect(container.textContent).toContain('Also in 2 other locations');
+
+    const selectAll = container.querySelector('input[aria-label="Select all jobs in this list"]') as HTMLInputElement;
+    await act(async () => selectAll.click());
+    const startBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Prepare & apply (1)'));
+    await act(async () => startBtn!.click());
+    await flush();
+    expect(applicationsPrepareMock).toHaveBeenCalledWith(['clera_nyc']); // the best match, once
+  });
+
   const setTabAll = () => {
     const allTab = Array.from(container.querySelectorAll('[role="tab"], button')).find((b) => b.textContent?.startsWith('All jobs')) as HTMLElement;
     allTab.click();
