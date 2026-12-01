@@ -2105,6 +2105,18 @@ pub(crate) fn map_execute_status(res: &serde_json::Value) -> &'static str {
     map_execute_status_with_queue(res)
 }
 
+/// The engine left the browser window open for the user after Submit (no confirmation seen, or
+/// no Submit button found): the stop reason and message to record, or None for other outcomes.
+pub(crate) fn submit_needs_user(
+    res: &serde_json::Value,
+) -> Option<(Option<String>, Option<String>)> {
+    if res.get("status").and_then(|v| v.as_str()) != Some("needs_user") {
+        return None;
+    }
+    let text = |key: &str| res.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    Some((text("stopReason"), text("stopMessage")))
+}
+
 pub(crate) fn map_submit_outcome(
     res: &serde_json::Value,
 ) -> Result<(&'static str, Option<String>), String> {
@@ -2281,6 +2293,20 @@ pub async fn applications_submit_reviewed(
             }),
         )
         .await?;
+
+    // The engine clicked Submit but saw no confirmation (or found no Submit button): the browser
+    // window stays open for the user, so record that instead of reporting a failure.
+    if let Some((stop_reason, stop_message)) = submit_needs_user(&res) {
+        app.status = "needs_user".to_string();
+        app.stop_reason = stop_reason;
+        app.stop_message = stop_message;
+        app.updated_at = chrono_lite_iso();
+        db::create_or_update_application(&state.pool, &app)
+            .await
+            .map_err(|e| format!("Database error updating application: {}", e))?;
+        let _ = app_handle.emit("app:application-updated", &app);
+        return Ok(app);
+    }
 
     let (new_status, raw_screenshot) = map_submit_outcome(&res)?;
     let screenshot = save_screenshot_to_disk(&app_handle, &app.id, "confirmation", raw_screenshot);
@@ -3188,5 +3214,18 @@ d
         assert!(!is_openable_url("https://example.com/a b"));
         assert!(!is_openable_url("https://example.com/\" -x"));
         assert!(!is_openable_url("https://"));
+    }
+
+    #[test]
+    fn an_unconfirmed_submit_is_left_to_the_user_not_reported_as_failed() {
+        let res = json!({
+            "status": "needs_user",
+            "stopReason": "submit_unverified",
+            "stopMessage": "Submit was clicked but no confirmation appeared. The form shows: Resume/CV is required"
+        });
+        let (reason, message) = submit_needs_user(&res).unwrap();
+        assert_eq!(reason.as_deref(), Some("submit_unverified"));
+        assert!(message.unwrap().contains("Resume/CV is required"));
+        assert!(submit_needs_user(&json!({ "status": "submitted" })).is_none());
     }
 }

@@ -47,6 +47,10 @@ export const StopReasonSchema = z.enum([
   'browser_launch_failed',
   'tailoring_failed',
   'review_window_closed',
+  /** Submit was clicked but no confirmation appeared; the browser window is left open. */
+  'submit_unverified',
+  /** The employer's board no longer lists the posting (checked before filling). */
+  'job_closed',
 ]);
 export type StopReason = z.infer<typeof StopReasonSchema>;
 

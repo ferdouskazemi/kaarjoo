@@ -656,7 +656,9 @@ export const QueueView: React.FC = () => {
                               <span>
                                 {activeApp.tailoredResumePath
                                   ? t('queue.resumeAttached')
-                                  : t('queue.noResumeAttached')}
+                                  : (activeApp.reviewChecklist ?? []).some((i) => i.id === 'fallback_original_cv')
+                                    ? t('queue.originalResumeAttached')
+                                    : t('queue.noResumeAttached')}
                               </span>
                             </span>
                             {activeApp.tailoredResumePath && (

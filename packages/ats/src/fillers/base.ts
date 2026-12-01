@@ -365,13 +365,22 @@ export abstract class BaseAtsFiller {
     return { value: await el.inputValue() };
   }
 
-  /** When the file input is gone after an upload, the file's name shown in its place. */
-  private async uploadedFileNameOnPage(page: Page, field: FormField): Promise<string> {
-    const text = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+  /**
+   * When the file input is gone after an upload, the file's name shown in its place. Greenhouse
+   * uploads the file first and shows the name only when done, so this waits up to 10 s
+   * (2026-12-01: a résumé read back right after attaching was reported as failed).
+   */
+  private async uploadedFileNameOnPage(page: Page, field: FormField, waitMs = 10_000): Promise<string> {
     const names = [path.basename(field.placeholder || ''), ...(this.lastUploadedFiles.get(field.selector) ? [this.lastUploadedFiles.get(field.selector)!] : [])].filter(Boolean);
-    const found = names.find((n) => text.includes(n));
-    if (found) return found;
-    throw new Error(`Element not found for selector: ${field.selector}`);
+    const deadline = Date.now() + (names.length ? waitMs : 0);
+    for (;;) {
+      const text = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+      const found = names.find((n) => text.includes(n));
+      if (found) return found;
+      if (Date.now() >= deadline) break;
+      await page.waitForTimeout(500);
+    }
+    throw new Error(`The uploaded file did not appear on the form (looked for ${names.join(', ') || field.selector})`);
   }
 
   /**
@@ -579,6 +588,35 @@ export abstract class BaseAtsFiller {
     }
 
     return { success: false };
+  }
+
+  /**
+   * Error messages the form shows (a required field left empty, a file still uploading, "Please
+   * complete the CAPTCHA"...), so the user is told why a submit did not go through.
+   */
+  async readFormErrors(page: Page): Promise<string[]> {
+    try {
+      return await page.evaluate(() => {
+        const visible = (el: Element) => {
+          const box = (el as HTMLElement).getBoundingClientRect();
+          const style = getComputedStyle(el as HTMLElement);
+          return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+        };
+        const nodes = Array.from(
+          document.querySelectorAll('[role="alert"], [aria-live="assertive"], .error, .errors, .field-error, .error-message, [class*="error" i], [id*="error" i]')
+        );
+        const texts: string[] = [];
+        for (const el of nodes) {
+          if (!visible(el)) continue;
+          const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t.length >= 3 && t.length <= 200 && !texts.includes(t) && !texts.some((x) => x.includes(t))) texts.push(t);
+          if (texts.length >= 5) break;
+        }
+        return texts;
+      });
+    } catch {
+      return [];
+    }
   }
 
   async captureScreenshot(page: Page): Promise<string> {

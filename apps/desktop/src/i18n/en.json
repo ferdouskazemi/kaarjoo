@@ -595,7 +595,8 @@
       "review_window_closed": "You closed the browser window. Click Reopen to continue.",
       "default": "Action paused and needs your attention.",
       "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it.",
-      "job_closed": "The company has closed this posting since Kaarjoo found it (its job board no longer lists it), so it was skipped and the next application started."
+      "job_closed": "The company has closed this posting since Kaarjoo found it (its job board no longer lists it), so it was skipped and the next application started.",
+      "submit_unverified": "Kaarjoo pressed Submit but no confirmation appeared, so the application may not have been sent. The browser window is still open: if the form shows an error, fix it there and press Submit; if it shows a thank-you page, it was sent."
     },
     "closeAllWindows": "Close all browser windows",
     "queuedBehindNamed": "Another application's browser window is still open ({{holder}}). Only one window opens at a time, so this one is queued and will open when you finish or close that window.",
@@ -613,7 +614,9 @@
     "openingsCount_one": "{{n}} opening",
     "openingsCount_other": "{{n}} openings",
     "snapshotAlt": "Browser snapshot",
-    "previewAlt": "Preview"
+    "previewAlt": "Preview",
+    "formShows": "The form shows: {{errors}}",
+    "originalResumeAttached": "Original CV attached (no tailored version)"
   },
   "applyErrors": {
     "dnsFailed": "Could not reach the job application website. Please check your internet connection or verify the job URL.",

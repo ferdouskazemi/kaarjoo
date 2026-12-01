@@ -32,3 +32,15 @@ describe('formatStopReason for aggregator listing pages', () => {
     );
   });
 });
+
+describe('unconfirmed submit', () => {
+  it('tells the user to check the open window and shows what the form says', async () => {
+    const { formatStopReason } = await import('../errorMessages.js');
+    const t = (key: string, opts: Record<string, unknown> = {}) =>
+      key === 'queue.formShows' ? `The form shows: ${String(opts.errors)}` : key === 'queue.stopReasons.submit_unverified' ? 'Check the open window.' : key;
+    expect(formatStopReason('submit_unverified', 'Submit was clicked but no confirmation appeared. The form shows: Resume/CV is required', t as never)).toBe(
+      'Check the open window. The form shows: Resume/CV is required'
+    );
+    expect(formatStopReason('submit_unverified', 'Submit was clicked but no confirmation appeared. Check the open browser window.', t as never)).toBe('Check the open window.');
+  });
+});

@@ -926,9 +926,18 @@ export class ApplicationEngine {
         record.screenshotConfirmation = submitResult.screenshotConfirmation;
         if (attemptId) this.completedAttemptIds.add(attemptId);
       } else {
-        record.status = 'failed';
+        // Submit was clicked but no confirmation appeared: often the form refused it (a required
+        // field, an upload still running, a CAPTCHA). The window stays open so the user can see
+        // the page, fix it or confirm it was sent (2026-12-01: it was closed, hiding the reason).
+        keepSessionOpen = true;
+        await session.page.bringToFront().catch(() => {});
+        const formErrors = await filler.readFormErrors(session.page);
+        record.status = 'needs_user';
+        record.stopReason = 'submit_unverified';
         record.screenshotConfirmation = submitResult.screenshotConfirmation;
-        record.stopMessage = 'Submit button clicked but confirmation could not be verified.';
+        record.stopMessage = formErrors.length
+          ? `Submit was clicked but no confirmation appeared. The form shows: ${formErrors.join(' | ')}`
+          : 'Submit was clicked but no confirmation appeared. Check the open browser window.';
       }
     } finally {
       this.submittingIds.delete(id);

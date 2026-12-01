@@ -33,6 +33,7 @@ import {
 } from './documents/index.js';
 import { ApplicationEngine } from '@kaarjoo/ats';
 import { createFormAnswerAssistant } from './ai/formAssistant.js';
+import { canWriteWithModel } from './ai/writingPolicy.js';
 import {
   loadBundledDirectory,
   checkDirectoryUpdate,
@@ -445,7 +446,8 @@ server.register('documents.tailor', {
     const check = TruthfulnessGuard.verifyTailoredResume(profile as any, tailored);
     let coverLetter = generateCoverLetter(profile as any, job as any, language as any);
 
-    if (defaultLlamaRuntime.isInstructModelAvailable()) {
+    // On the CPU the template letter is used (see ai/writingPolicy.ts).
+    if (await canWriteWithModel(defaultLlamaRuntime)) {
       try {
         const llmLetter = await generateCoverLetterWithLlm(
           profile as any,

@@ -68,6 +68,8 @@ export interface AtsFiller {
     suggestions?: Map<string, string>
   ): Promise<{ reviewChecklist: ReviewChecklistItem[]; missingRequiredFields: string[] }>;
   submitForm(page: Page): Promise<SubmitFormResult>;
+  /** Error messages the form shows after a refused submit, for the user. */
+  readFormErrors(page: Page): Promise<string[]>;
 }
 
 export interface CaptchaCheckResult {

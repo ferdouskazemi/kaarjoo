@@ -23,6 +23,8 @@ pub fn timeout_for_method(method: &str) -> Duration {
     match method {
         "system.ping" => Duration::from_secs(5),
         "jobs.checkOpen" => Duration::from_secs(20),
+        // With a working GPU the cover letter is written by the local model (CPU: template).
+        "documents.tailor" => Duration::from_secs(180),
         // A live search asks ~40 employer boards (15 s each at most, in parallel) and reads the
         // best postings: 48-73 s measured on 2026-12-01, so 60 s often cut it off.
         "jobs.search" => Duration::from_secs(150),
