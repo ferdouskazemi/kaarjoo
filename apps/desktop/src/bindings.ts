@@ -389,7 +389,11 @@ export type AiHardwareReportDto = { platform: string; arch: string; totalRamGb: 
 export type AnswerFieldInputDto = { fieldId: string; label: string | null; value: string; canonicalField: string | null }
 export type AnswerFieldOutcomeDto = { fieldId: string; ok: boolean; error: string | null }
 export type AnswerFieldsResultDto = { reviewChecklist: ReviewChecklistItemDto[]; missingRequiredFields: string[]; results: AnswerFieldOutcomeDto[] }
-export type ApplicationRecordDto = { id: string; jobId: string; jobTitle: string; company: string; location: string | null; applyUrl: string; atsType: string; mode: string; status: string; matchScore: number | null; profileId: string; tailoredResumePath: string | null; coverLetterText: string | null; notes: string | null; interviewDate: string | null; submittedAt: string | null; screenshotBeforeSubmit: string | null; screenshotConfirmation: string | null; stopReason?: string | null; stopMessage?: string | null; missingRequiredFields?: string[]; submitAttemptId?: string | null; filledFields?: FilledFieldDto[]; reviewChecklist?: ReviewChecklistItemDto[]; timeline?: TimelineEventDto[]; createdAt: string; updatedAt: string }
+export type ApplicationRecordDto = { id: string; jobId: string; jobTitle: string; company: string; location: string | null; applyUrl: string; atsType: string; mode: string; status: string; matchScore: number | null; profileId: string; tailoredResumePath: string | null; coverLetterText: string | null; 
+/**
+ * Cover letter as a PDF, for forms that ask for a file ("Additional Attachments").
+ */
+coverLetterPath?: string | null; notes: string | null; interviewDate: string | null; submittedAt: string | null; screenshotBeforeSubmit: string | null; screenshotConfirmation: string | null; stopReason?: string | null; stopMessage?: string | null; missingRequiredFields?: string[]; submitAttemptId?: string | null; filledFields?: FilledFieldDto[]; reviewChecklist?: ReviewChecklistItemDto[]; timeline?: TimelineEventDto[]; createdAt: string; updatedAt: string }
 export type BoundingBoxDto = { x: number; y: number; width: number; height: number }
 export type ChecklistOptionDto = { label: string; value: string }
 export type CompanyBoardDto = { id: string; name: string; domain: string; atsType: string; boardSlug: string; boardUrl: string; country: string; headquarters: string | null; industry: string | null; active: boolean; lastSyncedAt: string | null; jobCount: number; logoUrl: string | null; sizeBucket: string | null; tags?: string[]; remotePolicy: string | null; isFollowed: boolean }

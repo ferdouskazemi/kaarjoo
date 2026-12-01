@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ApplicationEngine } from '@kaarjoo/ats';
+import { ApplicationEngine, copyForUpload } from '@kaarjoo/ats';
 import { rankJob } from '../matching/rerank.js';
 import {
   tailorResume,
@@ -133,8 +133,12 @@ describe('Acceptance E2E: discover -> tailor/exportPdf -> fill Greenhouse form',
       );
       expect(resumeItem).toBeTruthy();
       expect(resumeItem?.status).toBe('ok');
-      expect(resumeItem?.value).toContain(`tailored_${discoveredJob.id}.pdf`);
-      expect(resumeItem?.value).not.toContain('original_cv.pdf');
+      // The employer sees a readable name; the bytes are the tailored PDF, not the original CV.
+      const uploadName = `${profile.contact.fullName} - Resume.pdf`;
+      expect(resumeItem?.value).toBe(uploadName);
+      const uploaded = fs.readFileSync(copyForUpload(tailoredPdfPath, uploadName));
+      expect(uploaded.equals(fs.readFileSync(tailoredPdfPath))).toBe(true);
+      expect(uploaded.equals(fs.readFileSync(originalCvPath))).toBe(false);
 
       await appEngine.cancelApplication(queued.id);
     } finally {

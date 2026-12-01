@@ -383,6 +383,9 @@ pub struct ApplicationRecordDto {
     pub tailored_resume_path: Option<String>,
     #[serde(rename = "coverLetterText")]
     pub cover_letter_text: Option<String>,
+    /// Cover letter as a PDF, for forms that ask for a file ("Additional Attachments").
+    #[serde(rename = "coverLetterPath", default)]
+    pub cover_letter_path: Option<String>,
     pub notes: Option<String>,
     #[serde(rename = "interviewDate")]
     pub interview_date: Option<String>,

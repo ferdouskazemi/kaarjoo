@@ -70,6 +70,13 @@ describe('ATS Option and Canonical Field Matcher', () => {
     expect(f('Are you at least 18 years of age?')).toBe('age_18');
     expect(f('How did you hear about this job?')).toBe('how_heard');
     expect(f('Start date month')).toBe('experience_start_month');
+    expect(f('Where have you most recently worked?')).toBe('current_company');
+    expect(f('What is your highest level of education?')).toBe('education_degree');
+    expect(f('What is your current job title?')).toBe('current_title');
+    const byId = (id: string, label: string) =>
+      identifyCanonicalField({ id, name: id, label, type: 'combobox', required: true, selector: 'x' } as FormField);
+    expect(byId('start-month--0', 'Start date month')).toBe('education_start_month'); // degree dates
+    expect(byId('start-date-month-0', 'Start date month')).toBe('experience_start_month'); // job dates
     expect(f('What made you want to apply to Harvey?', 'textarea')).toBeUndefined();
     // UUID ids are not read as words.
     expect(identifyCanonicalField({ id: '05c647fe-127c', name: '05c647fe-127c', label: 'Phone Number', type: 'tel', required: true, selector: 'x' } as FormField)).toBe('phone');

@@ -86,4 +86,17 @@ describe('assistUnansweredQuestions', () => {
     expect(formerAcme.get('[id="prev"]')?.option?.label).toBe('Yes');
     expect(formerAcme.get('[id="current"]')?.option?.label).toBe('No');
   });
+
+  it('recognises degree spellings: BSc is the "Bachelor\'s Degree" option, highest degree first', () => {
+    const q = [field('degree', 'What is your highest level of education?', 'radio', ['High School', "Associate's Degree", "Bachelor's Degree", "Master's Degree", 'Doctorate'])];
+    const withDegrees = {
+      ...profile,
+      education: [
+        { id: 'e1', institution: 'Example State University', degree: 'BSc Computer Science' },
+        { id: 'e2', institution: 'Example Tech', degree: 'MSc Software Engineering' },
+      ],
+    } as never;
+    const mapped = mapFields(q, { profile: withDegrees, answers: {} }).mappedValues;
+    expect(mapped.get('[id="degree"]')?.option?.label).toBe("Master's Degree");
+  });
 });

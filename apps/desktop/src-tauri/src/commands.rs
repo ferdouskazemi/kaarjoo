@@ -923,6 +923,7 @@ pub async fn applications_create(
         profile_id: profile.id,
         tailored_resume_path: resume_path,
         cover_letter_text: cover_letter,
+        cover_letter_path: None,
         notes: None,
         interview_date: None,
         submitted_at: None,
@@ -1070,6 +1071,116 @@ pub async fn pipeline_start_discovery(
     Ok(filter_discovery_results(search_res.jobs))
 }
 
+/// Documents prepared for one application.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PreparedDocuments {
+    pub resume_path: Option<String>,
+    pub cover_letter_text: Option<String>,
+    pub cover_letter_path: Option<String>,
+    pub error: Option<String>,
+}
+
+/// Minimal printable page for a cover letter (paragraphs from blank lines, RTL for Persian).
+pub(crate) fn cover_letter_html(text: &str, applicant: &str, rtl: bool) -> String {
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let paragraphs: String = text
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| format!("<p>{}</p>", escape(p).replace('\n', "<br>")))
+        .collect();
+    let (dir, align) = if rtl {
+        ("rtl", "right")
+    } else {
+        ("ltr", "left")
+    };
+    format!(
+        "<!doctype html><html dir=\"{dir}\"><head><meta charset=\"utf-8\"><title>{title}</title><style>\
+         body{{font-family:Inter,Vazirmatn,Segoe UI,Arial,sans-serif;font-size:11.5pt;line-height:1.55;color:#111;margin:22mm 20mm;text-align:{align}}}\
+         h1{{font-size:15pt;margin:0 0 14pt}}p{{margin:0 0 10pt}}</style></head>\
+         <body><h1>{name}</h1>{paragraphs}</body></html>",
+        title = escape(&format!("{applicant} - Cover Letter")),
+        name = escape(applicant),
+    )
+}
+
+/// Tailors the résumé and writes the cover letter for one job: résumé PDF, cover letter text and
+/// a cover letter PDF for forms that ask for a file ("Cover letter", "Additional attachments").
+pub(crate) async fn prepare_job_documents(
+    engine: &crate::engine::EngineClient,
+    profile: &UserProfileDto,
+    job: &JobPostingDto,
+) -> PreparedDocuments {
+    let mut docs = PreparedDocuments::default();
+    let rtl = job
+        .description_markdown
+        .chars()
+        .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let doc_lang = if rtl { "fa" } else { "en" };
+    let tailor_res = match engine
+        .request(
+            "documents.tailor",
+            json!({ "profile": profile, "job": job, "templateId": "ats-clean", "language": doc_lang }),
+        )
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => {
+            docs.error = Some(format!("Document tailoring failed: {}", e));
+            return docs;
+        }
+    };
+    docs.cover_letter_text = tailor_res
+        .get("coverLetterText")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    match tailor_res.get("resumeHtml").and_then(|v| v.as_str()) {
+        Some(html) => match engine
+            .request(
+                "documents.exportPdf",
+                json!({ "html": html, "filename": format!("tailored_{}.pdf", job.id) }),
+            )
+            .await
+        {
+            Ok(pdf_val) => {
+                docs.resume_path = extract_export_pdf_path(&pdf_val);
+                if docs.resume_path.is_none() {
+                    docs.error =
+                        Some("Tailored résumé PDF export returned no output path.".to_string());
+                }
+            }
+            Err(e) => docs.error = Some(format!("Tailored résumé PDF export failed: {}", e)),
+        },
+        None => docs.error = Some("Tailored résumé HTML was empty.".to_string()),
+    }
+
+    if let Some(text) = docs.cover_letter_text.clone() {
+        let applicant = profile.contact.full_name.clone().unwrap_or_default();
+        let html = cover_letter_html(&text, applicant.trim(), rtl);
+        match engine
+            .request(
+                "documents.exportPdf",
+                json!({ "html": html, "filename": format!("cover_letter_{}.pdf", job.id) }),
+            )
+            .await
+        {
+            Ok(pdf_val) => docs.cover_letter_path = extract_export_pdf_path(&pdf_val),
+            Err(e) => {
+                // The text still fills cover-letter text boxes; only file fields lose it.
+                tracing::warn!(job_id = %job.id, error = %e, "Cover letter PDF export failed");
+            }
+        }
+    }
+    docs
+}
+
 pub(crate) fn extract_export_pdf_path(pdf_val: &serde_json::Value) -> Option<String> {
     pdf_val
         .get("outputPath")
@@ -1131,78 +1242,33 @@ pub async fn applications_prepare(
             json!({ "taskId": task_id, "appId": job_id, "stage": "tailor", "pct": pct, "message": "Tailoring documents..." }),
         );
 
-        let mut cover_letter: Option<String> = None;
-        let mut resume_path: Option<String> = None;
-        let mut prep_error: Option<String> = None;
-
+        let mut docs = PreparedDocuments::default();
         match db::get_job_by_id(&state.pool, job_id).await {
-            Ok(Some(job)) => {
-                let doc_lang = if job
-                    .description_markdown
-                    .chars()
-                    .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
-                {
-                    "fa"
-                } else {
-                    "en"
-                };
-                match state
-                    .engine
-                    .request(
-                        "documents.tailor",
-                        json!({ "profile": profile, "job": job, "templateId": "ats-clean", "language": doc_lang }),
-                    )
-                    .await
-                {
-                    Ok(tailor_res) => {
-                        cover_letter = tailor_res
-                            .get("coverLetterText")
-                            .and_then(|v| v.as_str())
-                            .map(|s| s.to_string());
-                        if let Some(html) = tailor_res.get("resumeHtml").and_then(|v| v.as_str()) {
-                            match state
-                                .engine
-                                .request(
-                                    "documents.exportPdf",
-                                    json!({ "html": html, "filename": format!("tailored_{}.pdf", job_id) }),
-                                )
-                                .await
-                            {
-                                Ok(pdf_val) => {
-                                    resume_path = extract_export_pdf_path(&pdf_val);
-                                    if resume_path.is_none() {
-                                        prep_error = Some("Tailored résumé PDF export returned no output path.".to_string());
-                                    }
-                                }
-                                Err(e) => {
-                                    prep_error = Some(format!("Tailored résumé PDF export failed: {}", e));
-                                }
-                            }
-                        } else {
-                            prep_error = Some("Tailored résumé HTML was empty.".to_string());
-                        }
-                    }
-                    Err(e) => {
-                        prep_error = Some(format!("Document tailoring failed: {}", e));
-                    }
-                }
-            }
-            Ok(None) => {
-                prep_error = Some(format!("Job '{}' not found in local database.", job_id));
-            }
-            Err(e) => {
-                prep_error = Some(format!("Database error loading job '{}': {}", job_id, e));
-            }
+            Ok(Some(job)) => docs = prepare_job_documents(&state.engine, &profile, &job).await,
+            Ok(None) => docs.error = Some(format!("Job '{}' not found in local database.", job_id)),
+            Err(e) => docs.error = Some(format!("Database error loading job '{}': {}", job_id, e)),
         }
+        let prep_error = docs.error.clone();
 
         let created = applications_create(
             state.clone(),
             job_id.clone(),
             "review".to_string(),
-            resume_path,
-            cover_letter,
+            docs.resume_path.clone(),
+            docs.cover_letter_text.clone(),
         )
         .await?;
+        if let Err(e) = db::set_application_documents(
+            &state.pool,
+            &created.id,
+            docs.resume_path.as_deref(),
+            docs.cover_letter_text.as_deref(),
+            docs.cover_letter_path.as_deref(),
+        )
+        .await
+        {
+            tracing::warn!(app_id = %created.id, error = %e, "Failed to store prepared documents");
+        }
 
         if let Some(ref err_msg) = prep_error {
             tracing::error!(job_id = %job_id, error = %err_msg, "applications_prepare failed tailoring/PDF export");
@@ -1361,6 +1427,27 @@ pub(crate) async fn execute_review_internal(
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Job not found".to_string())?;
 
+    // Applications prepared before documents were stored have none: prepare them now, so the
+    // form gets the tailored résumé and a cover letter file instead of the original CV only.
+    let mut app = app;
+    if app.tailored_resume_path.is_none() || app.cover_letter_path.is_none() {
+        let docs = prepare_job_documents(&engine, &profile, &job).await;
+        if let Some(err) = &docs.error {
+            tracing::warn!(app_id = %app.id, error = %err, "Preparing documents before filling failed");
+        }
+        let _ = db::set_application_documents(
+            &pool,
+            &app.id,
+            docs.resume_path.as_deref(),
+            docs.cover_letter_text.as_deref(),
+            docs.cover_letter_path.as_deref(),
+        )
+        .await;
+        app.tailored_resume_path = app.tailored_resume_path.or(docs.resume_path);
+        app.cover_letter_text = app.cover_letter_text.or(docs.cover_letter_text);
+        app.cover_letter_path = app.cover_letter_path.or(docs.cover_letter_path);
+    }
+
     // Create a task record in SQLite
     let task_id = format!("task_review_{}", uuid::Uuid::new_v4().simple());
     let _ = db::create_task(
@@ -1407,6 +1494,8 @@ pub(crate) async fn execute_review_internal(
         "profile": profile,
         "mode": "review",
         "resumePath": resolved_resume_path,
+        "coverLetterText": app.cover_letter_text,
+        "coverLetterPath": app.cover_letter_path,
         "answers": answers
     });
     if let Some(bounds) = window_bounds {
@@ -1469,7 +1558,7 @@ pub(crate) async fn execute_review_internal(
                 "id": "fallback_original_cv",
                 "label": "Résumé file",
                 "value": resolved_resume_path.as_deref().unwrap_or("original_cv"),
-                "status": "mismatch",
+                "status": "warning",
                 "source": "profile",
                 "note": "Tailored résumé PDF was unavailable; original uploaded CV was attached instead."
             }));
@@ -2444,6 +2533,20 @@ d
         let explicit = json!({ "missingRequiredFields": ["Phone"], "reviewChecklist": [] });
         assert_eq!(missing_required_fields(&explicit), json!(["Phone"]));
         assert_eq!(missing_required_fields(&json!({})), json!([]));
+    }
+
+    #[test]
+    fn test_cover_letter_html_escapes_and_keeps_paragraphs() {
+        let html = cover_letter_html(
+            "Dear team,\n\nI build <React> apps & tools.\nThanks.",
+            "Jane Doe",
+            false,
+        );
+        assert!(html.contains("<h1>Jane Doe</h1>"));
+        assert!(html.contains("<p>Dear team,</p>"));
+        assert!(html.contains("I build &lt;React&gt; apps &amp; tools.<br>Thanks."));
+        assert!(html.contains("dir=\"ltr\""));
+        assert!(cover_letter_html("سلام", "سارا", true).contains("dir=\"rtl\""));
     }
 
     #[test]

@@ -101,6 +101,8 @@ export class ApplicationEngine {
   private completedAttemptIds: Set<string> = new Set();
   /** Job descriptions by application id, to ground AI drafts for open questions. */
   private jobDescriptions: Map<string, string> = new Map();
+  /** Cover letter PDF per application id, for forms that ask for a cover letter file. */
+  private coverLetterPaths: Map<string, string> = new Map();
   private options: ApplicationEngineOptions;
 
   constructor(options: ApplicationEngineOptions = {}) {
@@ -358,6 +360,7 @@ export class ApplicationEngine {
     profile: UserProfile;
     tailoredResumePath?: string;
     coverLetterText?: string;
+    coverLetterPath?: string;
     mode?: ApplicationMode;
     answers?: Record<string, string>;
   }): ApplicationRecord {
@@ -386,6 +389,7 @@ export class ApplicationEngine {
 
     this.applications.set(id, record);
     if (params.job.descriptionMarkdown) this.jobDescriptions.set(id, params.job.descriptionMarkdown);
+    if (params.coverLetterPath) this.coverLetterPaths.set(id, params.coverLetterPath);
     return record;
   }
 
@@ -403,6 +407,7 @@ export class ApplicationEngine {
       profile: UserProfile;
       tailoredResumePath?: string;
       coverLetterText?: string;
+      coverLetterPath?: string;
       answers?: Record<string, string>;
     }
   ): Promise<ApplicationRecord> {
@@ -410,6 +415,7 @@ export class ApplicationEngine {
     if (!record) {
       throw new Error(`Application with ID ${id} not found`);
     }
+    if (contextParams.coverLetterPath) this.coverLetterPaths.set(id, contextParams.coverLetterPath);
 
     // B5: Clear any previous stop reason/message on new fill attempt
     record.status = 'filling';
@@ -433,6 +439,7 @@ export class ApplicationEngine {
             profile: contextParams.profile,
             tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
             coverLetterText: contextParams.coverLetterText || record.coverLetterText,
+            coverLetterPath: this.coverLetterPaths.get(id),
             answers: contextParams.answers,
             company: record.company,
             jobTitle: record.jobTitle,
@@ -528,6 +535,7 @@ export class ApplicationEngine {
         profile: contextParams.profile,
         tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
         coverLetterText: contextParams.coverLetterText || record.coverLetterText,
+        coverLetterPath: this.coverLetterPaths.get(id),
         answers: contextParams.answers,
         company: record.company,
         jobTitle: record.jobTitle,

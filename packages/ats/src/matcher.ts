@@ -159,7 +159,11 @@ export function identifyCanonicalField(field: FormField): string | undefined {
 
   // Files
   if (field.type === 'file') {
-    if (/\b(cover letter|letter|motivation)\b/.test(text)) return 'cover_letter';
+    // Labels are often just "Attach" (Greenhouse: ids resume / cover_letter), so ids count too.
+    const fileHint = `${text} ${normalizeText(`${field.id || ''} ${field.name || ''}`.replace(/[_-]+/g, ' '))}`;
+    if (/\b(cover ?letter|letter|motivation)\b/.test(fileHint)) return 'cover_letter';
+    // "Additional attachments (cover letter, portfolio…)": the cover letter is the document to add.
+    if (/\b(additional|other|supporting|optional) (attachments?|documents?|files?)\b|^attachments?$/.test(text)) return 'cover_letter';
     return 'resume';
   }
 
@@ -210,6 +214,12 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   if (has(/\bgit ?hub\b/)) return 'github';
   if (has(/\b(portfolio|personal (site|website|page)|website|blog)\b/) && !question) return 'portfolio';
 
+  if (has(/\bhighest (level of )?(education|degree)\b|\b(education|degree) level\b|\blevel of education\b/)) return 'education_degree';
+  // The current employer / title, also when asked as a question ("Where have you most recently worked?")
+  if (has(/\bwhere (have|did|do) you (most recently |currently |last )?work(ed)?\b|\b(who|what) is your (current|most recent) (employer|company)\b|\bcurrent (or most recent )?(company|employer)\b/)) {
+    return 'current_company';
+  }
+  if (has(/\bwhat is your (current|most recent) (job )?(title|role|position)\b/)) return 'current_title';
   // Where the applicant lives, also when asked as a question ("Which US state do you reside in?")
   if (has(/^(state|province|state province|state region|state of residence)$|\bwhich (us |u s )?state\b|\bstate (do|of) (you )?resid/)) return 'state';
   if (question) return undefined;
@@ -231,8 +241,13 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   }
 
 
-  // Greenhouse's employment and education blocks use stable ids (company-name-0, title-0, school--0).
+  // Greenhouse's employment and education blocks use stable ids (company-name-0, title-0, school--0,
+  // start-date-month-0 for a job, start-month--0 for a degree).
   const rawId = `${field.id || ''} ${field.name || ''}`.toLowerCase();
+  const eduDate = /(^|\s)(start|end)-(month|year)--\d+\b/.exec(rawId);
+  if (eduDate) return `education_${eduDate[2]}_${eduDate[3]}`;
+  const jobDate = /(^|\s)(start|end)-date-(month|year)-\d+\b/.exec(rawId);
+  if (jobDate) return `experience_${jobDate[2]}_${jobDate[3]}`;
   if (/(^|\s)company-name-\d+\b/.test(rawId)) return 'current_company';
   if (/(^|\s)title-\d+\b/.test(rawId)) return 'current_title';
 

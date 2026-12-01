@@ -86,6 +86,9 @@ describe('Form questions: detection, matching and filling', () => {
     // Option texts are never questions of their own (the old detector made "...work remotely" a phone field).
     expect(fields.some((f) => /only able to work remotely/.test(f.label))).toBe(false);
     expect(fields.find((f) => f.type === 'combobox')?.canonicalField).toBe('location');
+    // The "Autofill from resume" uploader is not a question; "Additional Attachments" is the cover letter slot.
+    expect(fields.filter((f) => f.type === 'file').map((f) => f.label)).toEqual(['Resume', 'Additional Attachments']);
+    expect(byLabel('Additional Attachments')?.canonicalField).toBe('cover_letter');
   }, 30000);
 
   it('fills the Ashby form without ticking any option it has no answer for', async () => {
@@ -93,6 +96,7 @@ describe('Form questions: detection, matching and filling', () => {
     const result = await new AshbyFiller().fillForm(page, {
       profile,
       tailoredResumePath: resumePath,
+      coverLetterPath: resumePath, // any PDF stands in for the generated cover letter
       answers: { work_authorization: 'Yes', visa_sponsorship: 'No' },
     });
 
@@ -103,6 +107,11 @@ describe('Form questions: detection, matching and filling', () => {
     expect(await page.getAttribute('button[data-option="yes"]', 'aria-pressed')).toBe('true');
     expect(await page.isChecked('[id="c2d62fe9-c44b-labeled-radio-1"]')).toBe(true);
     expect(await page.inputValue('#location-input')).toBe('Austin, Texas, United States');
+    // Files reach the employer under readable names, and the cover letter fills "Additional Attachments".
+    const fileNames = async (sel: string) => page.evaluate((x) => Array.from((document.querySelector(x) as HTMLInputElement).files ?? []).map((f) => f.name), sel);
+    expect(await fileNames('[id="_systemfield_resume"]')).toEqual(['Jane Doe - Resume.pdf']);
+    expect(await fileNames('[id="b1890667-attach"]')).toEqual(['Jane Doe - Cover Letter.pdf']);
+    expect(result.reviewChecklist.find((i) => i.label === 'Location')?.status).toBe('ok');
 
     // No answer saved for the office question: nothing ticked, and it is the only open question.
     for (const i of [0, 1, 2]) expect(await page.isChecked(`[id="77aa11bb-office-labeled-radio-${i}"]`)).toBe(false);

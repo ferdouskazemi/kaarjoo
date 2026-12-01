@@ -636,6 +636,7 @@ server.register('application.execute', {
     resumePath: z.string().optional(),
     tailoredResumePath: z.string().optional(),
     coverLetterText: z.string().optional(),
+    coverLetterPath: z.string().optional(),
     answers: z.record(z.string()).optional(),
     windowBounds: z
       .object({
@@ -660,6 +661,14 @@ server.register('application.execute', {
           throw new RpcError(RpcErrorCode.InvalidParams, err.message);
         }
       }
+      let coverLetterPath = params.coverLetterPath;
+      if (coverLetterPath) {
+        try {
+          coverLetterPath = resolveAllowedEnginePath(coverLetterPath, ['exports']);
+        } catch (err: any) {
+          throw new RpcError(RpcErrorCode.InvalidParams, err.message);
+        }
+      }
       if (!applicationEngine.getApplication(targetId) && params.job) {
         const queued = applicationEngine.queueApplication({
           id: targetId,
@@ -667,6 +676,7 @@ server.register('application.execute', {
           profile: params.profile as any,
           tailoredResumePath: resumePath,
           coverLetterText: params.coverLetterText,
+          coverLetterPath,
           mode: params.mode || 'review',
           answers: params.answers,
         });
@@ -675,6 +685,7 @@ server.register('application.execute', {
       return await applicationEngine.executeApplication(targetId, {
         ...params,
         tailoredResumePath: resumePath,
+        coverLetterPath,
       } as any);
     } catch (err: any) {
       throw new RpcError(RpcErrorCode.BrowserAutomationError, `Application execution failed: ${err.message}`);

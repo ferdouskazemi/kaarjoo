@@ -12,6 +12,10 @@ export interface MappedFieldInfo {
   alternatives?: string[];
   /** Demographic question: only the decline / prefer-not-to-say option may be chosen. */
   eeo?: boolean;
+  /** File fields: the name the employer sees (e.g. "Jane Doe - Resume.pdf"), not the stored name. */
+  uploadName?: string;
+  /** Dropdowns with a search box: what to type to get suggestions (e.g. just the city). */
+  searchText?: string;
 }
 
 export interface FieldMappingResult {
@@ -104,6 +108,32 @@ export function findAnswerBankMatch(label: string, answers: Record<string, strin
   return bestVal ? { value: bestVal, confidence: Math.min(0.85, 0.6 + bestScore * 0.25) } : null;
 }
 
+/** "Jane Doe - Resume.pdf": a readable upload name built from the applicant's name. */
+export function uploadFileName(fullName: string, kind: string, storedPath?: string): string | undefined {
+  if (!storedPath) return undefined;
+  const ext = (/\.[a-z0-9]{2,5}$/i.exec(storedPath)?.[0] ?? '.pdf').toLowerCase();
+  const name = fullName
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${name ? `${name} - ` : ''}${kind}${ext}`;
+}
+
+const DEGREE_LEVELS: Array<{ level: number; rx: RegExp; names: string[] }> = [
+  { level: 5, rx: /\b(ph\.?\s?d|doctor(ate|al)?|d\.?phil)\b/i, names: ['Doctorate', 'Doctoral', 'PhD', 'Doctor of Philosophy'] },
+  { level: 4, rx: /\b(m\.?\s?sc|m\.?\s?s|m\.?\s?a|mba|m\.?\s?eng|m\.?\s?tech|master'?s?)\b/i, names: ["Master's Degree", "Master's", 'Master', 'Masters'] },
+  { level: 3, rx: /\b(b\.?\s?sc|b\.?\s?s|b\.?\s?a|b\.?\s?eng|b\.?\s?tech|bachelor'?s?|licen[cs]e)\b/i, names: ["Bachelor's Degree", "Bachelor's", 'Bachelor', 'Bachelors'] },
+  { level: 2, rx: /\bassociate'?s?\b/i, names: ["Associate's Degree", "Associate's", 'Associate'] },
+  { level: 1, rx: /\b(high school|secondary|diploma|ged)\b/i, names: ['High School', 'High School Diploma', 'High school or equivalent'] },
+];
+
+/** Level and common spellings of a degree ("BSc Computer Science" -> Bachelor's), or null. */
+export function degreeLevel(degree?: string): { level: number; names: string[] } | null {
+  if (!degree) return null;
+  const hit = DEGREE_LEVELS.find((d) => d.rx.test(degree));
+  return hit ? { level: hit.level, names: hit.names } : null;
+}
+
 /** "Austin, TX, United States" -> "United States"; "Kabul, Afghanistan" -> "Afghanistan". */
 export function countryFromLocation(location: string): string {
   const parts = location
@@ -188,7 +218,9 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
   const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
   const location = profile.contact.location || '';
   const currentExp = profile.experiences.find((e: ExperienceItem) => e.isCurrent) || profile.experiences[0];
-  const education = profile.education?.[0] as { institution?: string; degree?: string; field?: string; endDate?: string } | undefined;
+  const education = profile.education?.[0] as
+    | { institution?: string; degree?: string; fieldOfStudy?: string; field?: string; startDate?: string; endDate?: string }
+    | undefined;
   const start = splitDate(currentExp?.startDate);
   const end = splitDate(currentExp?.endDate);
 
@@ -199,6 +231,8 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
     let category: MappedFieldInfo['category'] = 'custom';
     let source: MappedFieldInfo['source'] = 'profile';
     let eeo = false;
+    let uploadName: string | undefined;
+    let searchText: string | undefined;
     const canonical = field.canonicalField;
 
     switch (canonical) {
@@ -222,10 +256,18 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = profile.contact.phone || '';
         category = 'contact';
         break;
-      case 'location':
+      case 'location': {
         value = location;
         category = 'contact';
+        // Place-search dropdowns (Google suggestions on Greenhouse) find "Austin", not the full line.
+        const city = location.split(',')[0]?.trim();
+        const st = usStateFromLocation(location);
+        if (city && city !== location) {
+          searchText = city;
+          alternatives = [st ? `${city}, ${st.name}` : '', st ? `${city}, ${st.code}` : '', city].filter(Boolean);
+        }
         break;
+      }
       case 'country':
         value = countryFromLocation(location);
         category = 'contact';
@@ -251,12 +293,19 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         break;
       case 'resume':
         value = tailoredResumePath || undefined;
+        uploadName = uploadFileName(fullName, 'Resume', tailoredResumePath);
         category = 'documents';
         break;
       case 'cover_letter':
-        value = coverLetterText || answers['cover_letter'] || undefined;
+        if (field.type === 'file') {
+          // "Cover letter" / "Additional attachments (cover letter, portfolio…)" upload fields.
+          value = context.coverLetterPath || undefined;
+          uploadName = uploadFileName(fullName, 'Cover Letter', context.coverLetterPath);
+        } else {
+          value = coverLetterText || answers['cover_letter'] || undefined;
+          source = coverLetterText ? 'profile' : 'answer_bank';
+        }
         category = 'documents';
-        source = coverLetterText ? 'profile' : 'answer_bank';
         break;
       case 'current_company':
         value = currentExp?.company || undefined;
@@ -286,14 +335,31 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
       case 'education_school':
         value = education?.institution || undefined;
         break;
-      case 'education_degree':
-        value = education?.degree || undefined;
+      case 'education_degree': {
+        // The highest degree on the résumé, in the spellings forms use ("Bachelor's Degree").
+        const degrees = (profile.education ?? []) as Array<{ degree?: string }>;
+        const best = degrees
+          .map((d) => ({ raw: d.degree, lvl: degreeLevel(d.degree) }))
+          .sort((a, b) => (b.lvl?.level ?? 0) - (a.lvl?.level ?? 0))[0];
+        value = best?.raw || education?.degree || undefined;
+        alternatives = best?.lvl?.names;
         break;
+      }
       case 'education_field':
-        value = education?.field || undefined;
+        value = education?.fieldOfStudy || education?.field || undefined;
         break;
       case 'education_end_year':
         value = splitDate(education?.endDate).year;
+        break;
+      case 'education_start_month':
+      case 'education_end_month': {
+        const d = splitDate(canonical === 'education_start_month' ? education?.startDate : education?.endDate);
+        value = d.month;
+        alternatives = d.monthNumber ? [d.monthNumber, String(Number(d.monthNumber))] : undefined;
+        break;
+      }
+      case 'education_start_year':
+        value = splitDate(education?.startDate).year;
         break;
       case 'previously_employed':
         value = previouslyEmployedAnswer(field, context);
@@ -333,7 +399,7 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
       }
     }
 
-    const mapping = resolveMapping(field, { value, alternatives, confidence, source, category, eeo });
+    const mapping = resolveMapping(field, { value, alternatives, confidence, source, category, eeo, uploadName, searchText });
     if (mapping) {
       mappedValues.set(field.selector, mapping);
       const displayVal = mapping.option ? mapping.option.label : String(mapping.value);
@@ -397,11 +463,13 @@ export function resolveMapping(
     source: MappedFieldInfo['source'];
     category: MappedFieldInfo['category'];
     eeo?: boolean;
+    uploadName?: string;
+    searchText?: string;
   }
 ): MappedFieldInfo | null {
-  const { value, alternatives, confidence, source, category, eeo } = raw;
+  const { value, alternatives, confidence, source, category, eeo, uploadName, searchText } = raw;
   if (value === undefined || value === '') return null;
-  const base = { confidence, source, category, alternatives, eeo: eeo || undefined };
+  const base = { confidence, source, category, alternatives, eeo: eeo || undefined, uploadName, searchText };
 
   // A single checkbox: tick for yes/true, leave unticked otherwise. Consents never reach here.
   if (field.type === 'checkbox' && !(field.options && field.options.length > 1)) {
