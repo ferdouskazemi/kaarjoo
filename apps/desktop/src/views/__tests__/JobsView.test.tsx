@@ -237,4 +237,40 @@ describe('JobsView: choose jobs and start a batch', () => {
     expect(applicationsFillMock).toHaveBeenCalledWith(['a_top', 'a_low']);
     expect(useBatchStore.getState().phase).toBe('filling');
   });
+
+  it("shows the board's posting date, labels old postings, filters by age and sorts newest first", async () => {
+    // Regression for 2026-12-01: the date shown was the day Kaarjoo first saw the job.
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'old', company: 'Old Co', title: 'Frontend Engineer A', postedAt: daysAgo(120), matchScore: 95 },
+        { ...base, id: 'fresh', company: 'Fresh Co', title: 'Frontend Engineer B', postedAt: daysAgo(3), matchScore: 80 },
+        { ...base, id: 'nodate', company: 'Nodate Co', title: 'Frontend Engineer C', postedAt: null, matchScore: 85 },
+      ],
+    });
+    await render();
+    const rows = () => rowTitles();
+    expect(rows()[0]).toContain('Old Co'); // best match first by default
+    expect(rows()[0]).toContain('Old posting');
+    expect(rows()[0]).toMatch(/Posted .*months? ago/);
+    expect(rows().find((r) => r.includes('Fresh Co'))).not.toContain('Old posting');
+    expect(rows().find((r) => r.includes('Nodate Co'))).toContain('No posting date');
+
+    const sort = container.querySelector('select[aria-label="Sort"]') as HTMLSelectElement;
+    await act(async () => {
+      sort.value = 'newest';
+      sort.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(rows().map((r) => r.match(/(Old|Fresh|Nodate) Co/)?.[1])).toEqual(['Fresh', 'Old', 'Nodate']);
+
+    const posted = container.querySelector('select[aria-label="Posted"]') as HTMLSelectElement;
+    await act(async () => {
+      posted.value = '30';
+      posted.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain('Fresh Co');
+  });
 });

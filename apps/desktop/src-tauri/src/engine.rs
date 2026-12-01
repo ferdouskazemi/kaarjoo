@@ -22,6 +22,7 @@ pub struct RequestOptions {
 pub fn timeout_for_method(method: &str) -> Duration {
     match method {
         "system.ping" => Duration::from_secs(5),
+        "jobs.checkOpen" => Duration::from_secs(20),
         "profile.parseAndExtract" => Duration::from_secs(180),
         "application.execute" => Duration::from_secs(180),
         "application.submitReviewed" => Duration::from_secs(120),

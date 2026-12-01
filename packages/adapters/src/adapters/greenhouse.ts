@@ -7,6 +7,9 @@ interface GreenhouseJobRaw {
   id: number;
   title: string;
   updated_at?: string;
+  /** When the posting first went live; `updated_at` changes whenever the employer edits it. */
+  first_published?: string | null;
+  application_deadline?: string | null;
   absolute_url: string;
   location?: {
     name?: string;
@@ -85,11 +88,14 @@ export class GreenhouseAdapter implements SourceAdapter {
           company: companySlug,
           location: locName || undefined,
           remoteType,
-          postedAt: job.updated_at,
+          // `updated_at` is bumped by edits (one board showed the same date on every job), so it
+          // would make old postings look new; it is only used when no publish date is given.
+          postedAt: job.first_published || job.updated_at,
           atsType: 'greenhouse',
           extra: {
             rawId: job.id,
             companySlug,
+            expiresAt: job.application_deadline || undefined,
             cachedContent: job.content,
             // The posting as the employer shows it ("View posting"); `url` is the form to fill.
             sourceUrl: job.absolute_url,
@@ -152,6 +158,7 @@ export class GreenhouseAdapter implements SourceAdapter {
       descriptionMarkdown,
       requirements: [],
       postedAt: stub.postedAt,
+      expiresAt: (stub.extra?.expiresAt as string | undefined) || undefined,
       atsType: 'greenhouse',
       contentHash: hashes.urlHash,
       simHash: hashes.simHash,

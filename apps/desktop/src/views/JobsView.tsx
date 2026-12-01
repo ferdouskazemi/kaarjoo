@@ -17,6 +17,8 @@ import { commands, type SourceSearchStatusDto } from '../bindings.js';
 import { formatNumber, formatRelativeTime } from '../utils/formatters.js';
 import { formatUserFriendlyError } from '../utils/errorMessages.js';
 import { GOOD_MATCH_SCORE, applicableJobIds, groupSameRole } from '../utils/jobSelection.js';
+import { compareNewestFirst, isOldPosting, isPostedWithin, type PostedWithin } from '../utils/postingAge.js';
+import { Badge } from '../components/ui/Badge.js';
 import { Tabs } from '../components/ui/Tabs.js';
 import { Button } from '../components/ui/Button.js';
 import type { CompanyBoard } from '@kaarjoo/shared';
@@ -50,6 +52,9 @@ export const JobsView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [methodFilter, setMethodFilter] = useState<MethodFilter>('any');
+  // By the date the employer's board gives; postings without a date only show under "Any time".
+  const [postedFilter, setPostedFilter] = useState<PostedWithin>('any');
+  const [sortOrder, setSortOrder] = useState<'match' | 'newest'>('match');
   // Manual-only jobs stay visible (marked and not selectable) so the tab counts always match the list.
   const [fillableOnly, setFillableOnly] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -92,18 +97,22 @@ export const JobsView: React.FC = () => {
       if (remoteOnly && j.remoteType !== 'remote') return false;
       if (methodFilter !== 'any' && j.method !== methodFilter) return false;
       if (fillableOnly && !isBatchApplicable(j.method)) return false;
+      if (!isPostedWithin(j.postedAt, postedFilter)) return false;
       if (q && !`${j.title} ${j.company} ${j.location ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [jobs, remoteOnly, methodFilter, fillableOnly, query]);
+  }, [jobs, remoteOnly, methodFilter, fillableOnly, postedFilter, query]);
 
   const isGood = (j: ListJob) => (j.matchScore ?? 0) >= GOOD_MATCH_SCORE;
   // One row per company + role: the same job posted in several cities is applied to once.
-  const groups = useMemo(() => groupSameRole(filtered), [filtered]);
+  const groups = useMemo(() => {
+    const grouped = groupSameRole(filtered);
+    return sortOrder === 'newest' ? [...grouped].sort((a, b) => compareNewestFirst(a.lead.postedAt, b.lead.postedAt)) : grouped;
+  }, [filtered, sortOrder]);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const goodCount = groups.filter((g) => isGood(g.lead)).length;
   const selectedCount = filtered.filter((j) => selected.has(j.id)).length;
-  const filtersActive = remoteOnly || methodFilter !== 'any' || fillableOnly || query.trim() !== '';
+  const filtersActive = remoteOnly || methodFilter !== 'any' || fillableOnly || postedFilter !== 'any' || query.trim() !== '';
 
   const visibleGroups = useMemo(
     () =>
@@ -120,6 +129,7 @@ export const JobsView: React.FC = () => {
     setRemoteOnly(false);
     setMethodFilter('any');
     setFillableOnly(false);
+    setPostedFilter('any');
     setQuery('');
   };
   const allVisibleSelected = visibleApplicable.length > 0 && visibleApplicable.every((id) => selected.has(id));
@@ -300,6 +310,27 @@ export const JobsView: React.FC = () => {
             <option value="company_site">{t('jobs.method.company_site')}</option>
             <option value="manual">{t('jobs.method.manual')}</option>
           </select>
+          <select
+            value={postedFilter}
+            onChange={(e) => setPostedFilter(e.target.value as PostedWithin)}
+            aria-label={t('jobs.postedFilter')}
+            title={t('jobs.postedFilterHint')}
+            className="min-h-[40px] px-3 rounded-full bg-surface border border-border text-sm text-text-2 cursor-pointer focus:outline-none focus:border-accent"
+          >
+            <option value="any">{t('jobs.postedAny')}</option>
+            <option value="7">{t('jobs.postedWithin7')}</option>
+            <option value="30">{t('jobs.postedWithin30')}</option>
+            <option value="90">{t('jobs.postedWithin90')}</option>
+          </select>
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as 'match' | 'newest')}
+            aria-label={t('jobs.sortLabel')}
+            className="min-h-[40px] px-3 rounded-full bg-surface border border-border text-sm text-text-2 cursor-pointer focus:outline-none focus:border-accent"
+          >
+            <option value="match">{t('jobs.sortBestMatch')}</option>
+            <option value="newest">{t('jobs.sortNewest')}</option>
+          </select>
         </div>
 
         {/* List */}
@@ -433,10 +464,21 @@ export const JobsView: React.FC = () => {
                         />
                         {isLead && <CompanyAvatar name={job.company} />}
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-text truncate">{isLead ? job.title : job.location || t('jobs.worldwide')}</div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="text-sm font-semibold text-text truncate">{isLead ? job.title : job.location || t('jobs.worldwide')}</div>
+                            {isLead && isOldPosting(job.postedAt) && (
+                              <Badge tone="warn" className="shrink-0" title={t('jobs.oldPostingHint')}>
+                                {t('jobs.oldPosting')}
+                              </Badge>
+                            )}
+                          </div>
                           <div className="text-xs text-muted truncate">
                             {isLead
-                              ? [job.company, job.location || t('jobs.worldwide'), job.postedAt ? formatRelativeTime(job.postedAt, i18n.language) : null]
+                              ? [
+                                  job.company,
+                                  job.location || t('jobs.worldwide'),
+                                  job.postedAt ? t('jobs.postedAgo', { when: formatRelativeTime(job.postedAt, i18n.language) }) : t('jobs.noPostedDate'),
+                                ]
                                   .filter(Boolean)
                                   .join(' · ')
                               : job.title}

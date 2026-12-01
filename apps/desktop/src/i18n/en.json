@@ -461,7 +461,19 @@
     "notScoredYet": "Not scored yet",
     "otherLocations_one": "Also in {{n}} other location",
     "otherLocations_other": "Also in {{n}} other locations",
-    "hideOtherLocations": "Hide other locations"
+    "hideOtherLocations": "Hide other locations",
+    "postedAgo": "Posted {{when}}",
+    "postedOn": "Posted {{date}}",
+    "noPostedDate": "No posting date",
+    "oldPosting": "Old posting",
+    "oldPostingHint": "Posted more than 60 days ago on the company's job board; it may already be filled.",
+    "postedFilter": "Posted",
+    "postedFilterHint": "By the date on the company's job board. Postings without a date only show under “Any time”.",
+    "postedAny": "Posted: any time",
+    "postedWithin7": "Posted: last 7 days",
+    "postedWithin30": "Posted: last 30 days",
+    "postedWithin90": "Posted: last 90 days",
+    "sortLabel": "Sort"
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -581,7 +593,8 @@
       "unrecognized_page": "No application form was found on this page, so Kaarjoo skipped it and moved on. Open the job to apply on the site yourself.",
       "review_window_closed": "You closed the browser window. Click Reopen to continue.",
       "default": "Action paused and needs your attention.",
-      "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it."
+      "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it.",
+      "job_closed": "The company has closed this posting since Kaarjoo found it (its job board no longer lists it), so it was skipped and the next application started."
     },
     "closeAllWindows": "Close all browser windows",
     "queuedBehindNamed": "Another application's browser window is still open ({{holder}}). Only one window opens at a time, so this one is queued and will open when you finish or close that window.",

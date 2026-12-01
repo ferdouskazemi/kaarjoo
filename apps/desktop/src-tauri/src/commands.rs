@@ -1403,6 +1403,26 @@ pub async fn applications_execute_review(
     execute_review_internal(app_handle, state.pool.clone(), state.engine.clone(), id).await
 }
 
+/// What `jobs.checkOpen` needs to find a posting on its board.
+pub(crate) fn posting_check_params(job: &JobPostingDto) -> serde_json::Value {
+    json!({
+        "job": {
+            "id": job.id,
+            "atsType": job.ats_type,
+            "canonicalUrl": job.canonical_url,
+            "applyUrl": job.apply_url,
+            "expiresAt": job.expires_at,
+        }
+    })
+}
+
+pub(crate) fn closed_posting_message(company: &str, reason: &str) -> String {
+    format!(
+        "This posting is no longer open on {}'s job board ({}), so it was skipped.",
+        company, reason
+    )
+}
+
 pub(crate) async fn execute_review_internal(
     app_handle: tauri::AppHandle,
     pool: db::DbPool,
@@ -1426,6 +1446,42 @@ pub(crate) async fn execute_review_internal(
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Job not found".to_string())?;
+
+    // A posting can close after it was found (the list keeps jobs for 14 days): ask the
+    // employer's board first and skip a closed one instead of opening a dead form. If the
+    // check itself fails (offline, slow board), the application goes ahead as before.
+    match engine
+        .request("jobs.checkOpen", posting_check_params(&job))
+        .await
+    {
+        Ok(v) if v.get("status").and_then(|s| s.as_str()) == Some("closed") => {
+            let reason = v.get("reason").and_then(|s| s.as_str()).unwrap_or("closed");
+            let message = closed_posting_message(&job.company, reason);
+            tracing::info!(app_id = %app.id, job_id = %job.id, reason, "Posting is closed; skipping");
+            let _ = db::set_job_status(&pool, &job.id, "closed").await;
+            if let Err(db_err) = db::update_application_review_outcome(
+                &pool,
+                &app.id,
+                "failed",
+                Some("job_closed"),
+                Some(&message),
+                "[]",
+            )
+            .await
+            {
+                tracing::warn!(app_id = %app.id, error = %db_err, "Failed to record a closed posting");
+            }
+            if let Ok(Some(row)) = db::get_application_by_id(&pool, &app.id).await {
+                let _ = app_handle.emit("app:application-updated", &row);
+            }
+            spawn_promote_next_unless_stopped(&app_handle, &pool, &engine);
+            return Err(message);
+        }
+        Ok(_) => {}
+        Err(e) => {
+            tracing::warn!(job_id = %job.id, error = %e, "Could not check whether the posting is still open; continuing");
+        }
+    }
 
     // Applications prepared before documents were stored have none: prepare them now, so the
     // form gets the tailored résumé and a cover letter file instead of the original CV only.
@@ -2979,5 +3035,97 @@ d
             .unwrap();
         assert_eq!(a1.status, "withdrawn");
         assert_eq!(a1.stop_message, None);
+    }
+
+    /// Regression for 2026-12-01: the list showed the day Kaarjoo first saw a job as its
+    /// "posted" date (so after a reset every job looked new). It now shows the board's date.
+    #[tokio::test]
+    async fn test_jobs_keep_the_boards_posting_date_and_hide_closed_or_expired_postings() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let make_job = |id: &str, posted: Option<&str>, expires: Option<&str>| JobPostingDto {
+            id: id.to_string(),
+            source_id: "greenhouse".to_string(),
+            source_name: "Acme".to_string(),
+            canonical_url: format!("https://example.com/{}", id),
+            apply_url: format!("https://example.com/{}", id),
+            title: format!("Frontend Engineer {}", id),
+            company: "Acme".to_string(),
+            location: Some("Remote".to_string()),
+            remote_type: "remote".to_string(),
+            employment_type: None,
+            salary: None,
+            description_markdown: "desc".to_string(),
+            requirements: vec![],
+            posted_at: posted.map(str::to_string),
+            expires_at: expires.map(str::to_string),
+            ats_type: "greenhouse".to_string(),
+            content_hash: format!("hash_{}", id),
+            sim_hash: None,
+            match_score: None,
+        };
+        let mut first = vec![
+            make_job("old", Some("2026-05-19T09:16:30.000Z"), None),
+            make_job("undated", None, None),
+            make_job(
+                "expired",
+                Some("2026-10-01T00:00:00.000Z"),
+                Some("2026-11-01T00:00:00.000Z"),
+            ),
+            make_job(
+                "closing",
+                Some("2026-11-20T00:00:00.000Z"),
+                Some("2999-01-01T00:00:00.000Z"),
+            ),
+        ];
+        db::save_jobs_batch(&pool, &mut first).await.unwrap();
+
+        let listed = db::get_jobs(&pool, None, None, None, 50).await.unwrap();
+        let by_id = |id: &str| listed.iter().find(|j| j.id == id).cloned();
+        assert_eq!(
+            by_id("old").unwrap().posted_at.as_deref(),
+            Some("2026-05-19T09:16:30.000Z")
+        );
+        assert_eq!(
+            by_id("undated").unwrap().posted_at,
+            None,
+            "no board date must stay no date"
+        );
+        assert!(
+            by_id("expired").is_none(),
+            "a posting past its closing date is hidden"
+        );
+        assert_eq!(
+            by_id("closing").unwrap().expires_at.as_deref(),
+            Some("2999-01-01T00:00:00.000Z")
+        );
+
+        // A later search that gives no date keeps the date already known.
+        let mut again = vec![make_job("old", None, None)];
+        db::save_jobs_batch(&pool, &mut again).await.unwrap();
+        let reloaded = db::get_job_by_id(&pool, "old").await.unwrap().unwrap();
+        assert_eq!(
+            reloaded.posted_at.as_deref(),
+            Some("2026-05-19T09:16:30.000Z")
+        );
+
+        // A posting found closed before applying leaves the list.
+        db::set_job_status(&pool, "closing", "closed")
+            .await
+            .unwrap();
+        let after = db::get_jobs(&pool, None, None, None, 50).await.unwrap();
+        assert!(!after.iter().any(|j| j.id == "closing"));
+
+        // What the engine is asked, and what the user is told.
+        let check = posting_check_params(&reloaded);
+        assert_eq!(check["job"]["id"], "old");
+        assert_eq!(check["job"]["atsType"], "greenhouse");
+        assert!(
+            closed_posting_message("Acme", "no longer on the Greenhouse board").contains("Acme")
+        );
     }
 }

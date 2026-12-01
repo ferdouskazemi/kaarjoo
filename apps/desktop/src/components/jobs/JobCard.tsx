@@ -214,7 +214,7 @@ export const JobCard: React.FC<JobCardProps> = ({ job, onSelect, onApply, onFeed
       {/* Action Footer */}
       <div className="flex items-center justify-between gap-3 pt-2">
         <span className="text-[11px] text-slate-500 font-medium font-mono">
-          {job.postedAt ? formatDate(job.postedAt, i18n.language) : t('jobs.recentlyPosted')}
+          {job.postedAt ? t('jobs.postedOn', { date: formatDate(job.postedAt, i18n.language) }) : t('jobs.noPostedDate')}
         </span>
 
         <div className="flex items-center gap-2">

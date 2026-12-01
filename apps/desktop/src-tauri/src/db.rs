@@ -399,6 +399,16 @@ pub async fn save_source_file(
 // Jobs
 // -----------------------------------------------------------------------------
 
+/// Sets a job's status, e.g. "closed" when the employer's board no longer lists it.
+pub async fn set_job_status(pool: &DbPool, id: &str, status: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE jobs SET status = ? WHERE id = ?")
+        .bind(status)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn mark_stale_jobs(pool: &DbPool, max_age_days: i64) -> Result<u64, sqlx::Error> {
     let modifier = format!("-{} days", max_age_days.max(1));
     let res = sqlx::query(
@@ -430,12 +440,15 @@ pub async fn save_jobs_batch(
             INSERT INTO jobs (
                 id, source_id, canonical_url, apply_url, title, company, location,
                 remote_type, employment_type, salary_json, description_markdown,
-                requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status
+                requirements_json, ats_type, content_hash, sim_hash, posted_at, expires_at,
+                first_seen, last_seen, status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
             ON CONFLICT(canonical_url) DO UPDATE SET
                 last_seen = datetime('now'),
                 status = 'active',
+                posted_at = COALESCE(excluded.posted_at, jobs.posted_at),
+                expires_at = COALESCE(excluded.expires_at, jobs.expires_at),
                 apply_url = excluded.apply_url,
                 title = excluded.title,
                 location = excluded.location,
@@ -458,6 +471,8 @@ pub async fn save_jobs_batch(
         .bind(&job.ats_type)
         .bind(&job.content_hash)
         .bind(&job.sim_hash)
+        .bind(&job.posted_at)
+        .bind(&job.expires_at)
         .execute(&mut *tx)
         .await?;
 
@@ -501,8 +516,9 @@ fn map_job_row(r: &SqliteRow) -> JobPostingDto {
         salary,
         description_markdown: r.get("description_markdown"),
         requirements,
-        posted_at: r.get("first_seen"),
-        expires_at: None,
+        // The board's own date; None when it gives none (never the day Kaarjoo found the job).
+        posted_at: r.try_get::<Option<String>, _>("posted_at").ok().flatten(),
+        expires_at: r.try_get::<Option<String>, _>("expires_at").ok().flatten(),
         ats_type: r.get("ats_type"),
         content_hash: r.get("content_hash"),
         sim_hash: r.get("sim_hash"),
@@ -521,12 +537,13 @@ pub async fn get_jobs(
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at,
                m.overall_score as match_score
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
         WHERE j.status = 'active'
           AND j.last_seen >= datetime('now', '-14 days')
+          AND (j.expires_at IS NULL OR j.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         "#,
     );
 
@@ -570,7 +587,7 @@ pub async fn get_job_by_id(pool: &DbPool, id: &str) -> Result<Option<JobPostingD
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at,
                m.overall_score as match_score
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
@@ -604,7 +621,7 @@ pub async fn search_jobs_fts(
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at,
                CAST(coalesce(m.overall_score, 0.0) AS REAL) as match_score
         FROM jobs_fts
         JOIN jobs j ON j.rowid = jobs_fts.rowid

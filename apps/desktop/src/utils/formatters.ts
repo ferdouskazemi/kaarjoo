@@ -104,6 +104,13 @@ export function formatRelativeTime(
       numeric: 'auto',
     });
 
+    // Old dates read better in months or years ("4 months ago", not "120 days ago").
+    if (Math.abs(diffDay) >= 365) {
+      return rtf.format(-Math.trunc(diffDay / 365), 'year');
+    }
+    if (Math.abs(diffDay) >= 45) {
+      return rtf.format(-Math.trunc(diffDay / 30), 'month');
+    }
     if (Math.abs(diffDay) >= 1) {
       return rtf.format(-diffDay, 'day');
     }

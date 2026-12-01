@@ -1,6 +1,7 @@
 import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
+import { normalizePostingDate } from '../network/postingStatus.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
 
 interface WorkdayPostingRaw {
@@ -122,7 +123,8 @@ export class WorkdayAdapter implements SourceAdapter {
           company: tenant,
           location: locName || undefined,
           remoteType,
-          postedAt: item.postedOn,
+          // Workday gives text such as "Posted 30+ Days Ago", not a date.
+          postedAt: normalizePostingDate(item.postedOn) ?? undefined,
           atsType: 'workday',
           extra: {
             tenant,

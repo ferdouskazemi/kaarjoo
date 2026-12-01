@@ -91,7 +91,7 @@ export class BreezyAdapter implements SourceAdapter {
           company: companySlug,
           location: locName || undefined,
           remoteType,
-          postedAt: item.updated_date || item.creation_date,
+          postedAt: item.creation_date || item.updated_date,
           atsType: 'breezy',
           extra: {
             rawId: item.id,

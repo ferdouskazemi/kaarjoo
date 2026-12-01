@@ -108,6 +108,9 @@ export function formatStopReason(
   if (stopReason === 'browser_error') {
     return t('queue.stopReasons.browser_error');
   }
+  if (stopReason === 'job_closed') {
+    return t('queue.stopReasons.job_closed');
+  }
   if (stopMessage) {
     const friendly = formatUserFriendlyError(stopMessage, t);
     if (friendly !== stripTechnicalNoise(stopMessage)) {

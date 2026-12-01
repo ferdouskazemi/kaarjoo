@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { htmlToMarkdown } from '@kaarjoo/adapters';
+import { htmlToMarkdown, normalizePostingDate } from '@kaarjoo/adapters';
 
 export function extractDescriptionMarkdownFromRaw(raw: any): string {
   const existing = typeof raw.descriptionMarkdown === 'string' ? raw.descriptionMarkdown.trim() : '';
@@ -70,8 +70,8 @@ export function toJobPostingDto(raw: any) {
     salary: raw.salary ?? null,
     descriptionMarkdown,
     requirements: Array.isArray(raw.requirements) ? raw.requirements : [],
-    postedAt: raw.postedAt ?? null,
-    expiresAt: raw.expiresAt ?? null,
+    postedAt: normalizePostingDate(raw.postedAt),
+    expiresAt: normalizePostingDate(raw.expiresAt ?? raw.extra?.expiresAt),
     atsType: raw.atsType || raw.sourceId || 'generic',
     contentHash:
       raw.contentHash ||

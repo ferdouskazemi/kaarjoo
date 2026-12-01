@@ -37,6 +37,7 @@ import {
   loadBundledDirectory,
   checkDirectoryUpdate,
   defaultPoliteClient,
+  checkPostingStatus,
 } from '@kaarjoo/adapters';
 import {
   z,
@@ -308,6 +309,19 @@ server.register('jobs.search', {
       sources: res.sources,
     };
   },
+});
+
+server.register('jobs.checkOpen', {
+  inputSchema: z.object({
+    job: z.object({
+      id: z.string().min(1),
+      atsType: z.string().optional(),
+      canonicalUrl: z.string().optional(),
+      applyUrl: z.string().optional(),
+      expiresAt: z.string().nullable().optional(),
+    }),
+  }),
+  handler: async ({ job }) => checkPostingStatus(job, defaultPoliteClient),
 });
 
 server.register('jobs.fetchDetail', {
