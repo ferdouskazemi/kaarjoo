@@ -5,11 +5,17 @@ import {
   type UserProfile,
 } from '@kaarjoo/shared';
 import { rankJob, rankJobAsync, type MatchWeights, DEFAULT_MATCH_WEIGHTS } from './rerank.js';
+import { defaultLlamaRuntime, type LocalLlamaRuntime } from '../ai/llamaRuntime.js';
 
 export interface ScoredJobItem {
   job: JobPosting;
   match: MatchResult;
 }
+
+/** Time the models may spend refining a ranking (the request itself times out after 60 s). */
+export const RANK_BUDGET_MS = 35_000;
+/** How many of the best jobs the language model re-ranks. */
+export const LLM_RERANK_TOP = 8;
 
 export class MatchingService {
   private userWeights = new Map<string, MatchWeights>(); // profileId -> MatchWeights
@@ -42,10 +48,11 @@ export class MatchingService {
   public async scoreJobAsync(
     profile: UserProfile,
     job: JobPosting,
-    preferences?: UserPreferences
+    preferences?: UserPreferences,
+    options: { allowLlm?: boolean; runtime?: LocalLlamaRuntime } = {}
   ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
     const weights = this.getWeights(profile.id);
-    const result = await rankJobAsync(profile, job, preferences, weights);
+    const result = await rankJobAsync(profile, job, preferences, weights, options.runtime ?? defaultLlamaRuntime, { allowLlm: options.allowLlm });
 
     const key = `${job.id}_${profile.id}`;
     if (this.feedbackHistory.has(key)) {
@@ -55,19 +62,37 @@ export class MatchingService {
     return result;
   }
 
+  /**
+   * Scores every job with the fast rules first, then lets the local models refine the best
+   * candidates, best first, until the time budget runs out (the app's ranking request times out
+   * after 60 s). Measured on 2026-12-01 (eval/scripts/measure-ranking-models.ts): bge-m3 takes
+   * ~0.4 s per job, so refining 200 jobs would take ~80 s and the whole ranking would be lost.
+   * The language model re-ranks only the top few.
+   */
   public async rankAllJobsAsync(
     profile: UserProfile,
     jobs: JobPosting[],
-    preferences?: UserPreferences
+    preferences?: UserPreferences,
+    options: { budgetMs?: number; llmTop?: number; runtime?: LocalLlamaRuntime } = {}
   ): Promise<ScoredJobItem[]> {
-    const scored: ScoredJobItem[] = [];
-    for (const job of jobs) {
-      scored.push({
-        job,
-        match: await this.scoreJobAsync(profile, job, preferences),
-      });
-    }
+    const runtime = options.runtime ?? defaultLlamaRuntime;
+    const budgetMs = options.budgetMs ?? RANK_BUDGET_MS;
+    const llmTop = options.llmTop ?? LLM_RERANK_TOP;
+    const deadline = Date.now() + budgetMs;
+
+    const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences) }));
     scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
+
+    if (runtime.isEmbeddingModelAvailable() || runtime.isInstructModelAvailable()) {
+      for (let i = 0; i < scored.length && Date.now() < deadline; i++) {
+        try {
+          scored[i].match = await this.scoreJobAsync(profile, scored[i].job, preferences, { allowLlm: i < llmTop, runtime });
+        } catch {
+          // Keep the rule-based score for this job.
+        }
+      }
+      scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
+    }
     return scored;
   }
 

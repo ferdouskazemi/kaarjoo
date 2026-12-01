@@ -166,7 +166,8 @@ export async function rankJobAsync(
   job: JobPosting,
   preferences?: UserPreferences,
   weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
-  runtime: LocalLlamaRuntime = defaultLlamaRuntime
+  runtime: LocalLlamaRuntime = defaultLlamaRuntime,
+  options: { allowLlm?: boolean } = {}
 ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
   const hardFilter = evaluateHardFilters(profile, job, preferences);
   const semantic = await defaultSemanticEmbedder.computeSemanticMatchAsync(profile, job, runtime);
@@ -175,7 +176,7 @@ export async function rankJobAsync(
   let rerank = evaluateRerank(profile, job, hardFilter, semantic, skillCoverage);
   let scoringMode: 'local-ai' | 'rule-fallback' = 'rule-fallback';
 
-  if (runtime.isInstructModelAvailable()) {
+  if (options.allowLlm !== false && runtime.isInstructModelAvailable()) {
     try {
       const llmRes = await rerankJobWithLlm(profile, job, hardFilter, semantic, skillCoverage, runtime);
       if (llmRes.usedLlm && llmRes.result) {
