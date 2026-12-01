@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   getLlama,
   LlamaChatSession,
@@ -36,6 +38,12 @@ export interface StructuredGenerationOutput<T> {
 
 export class LocalLlamaRuntime {
   private llama: Llama | null = null;
+  /** A llama.cpp instance without GPU, used once the GPU failed to load a model. */
+  private cpuLlama: Llama | null = null;
+  /** Set once the GPU failed to load a model; remembered across launches (gpuFailureFlagPath). */
+  private gpuFailed = gpuFailureRemembered();
+  /** The instance that loaded the current instruct model (grammars must be created with it). */
+  private instructLlama: Llama | null = null;
   private instructModel: LlamaModel | null = null;
   private instructContext: LlamaContext | null = null;
   private activeInstructMeta: ModelRuntimeStatus | null = null;
@@ -79,6 +87,36 @@ export class LocalLlamaRuntime {
 
   public isEmbeddingModelAvailable(): boolean {
     return Boolean(findInstalledModel('embedding'));
+  }
+
+  /**
+   * Loads a model and creates its context on the GPU. If that fails for any reason (not enough
+   * video memory, or a driver error such as Vulkan "device lost", whose message is only "Failed
+   * to load model"), it loads the model on the CPU with a separate GPU-free instance and keeps
+   * using the CPU for the rest of the session. A CPU failure is reported as is.
+   */
+  private async loadWithCpuFallback<C>(
+    llama: Llama,
+    modelPath: string,
+    createContext: (model: LlamaModel) => Promise<C>
+  ): Promise<{ model: LlamaModel; context: C; llama: Llama }> {
+    if (!this.gpuFailed) {
+      let model: LlamaModel | null = null;
+      try {
+        model = await llama.loadModel({ modelPath });
+        return { model, context: await createContext(model), llama };
+      } catch (err) {
+        await model?.dispose().catch(() => {});
+        this.gpuFailed = true;
+        rememberGpuFailure(err);
+        console.warn(
+          `[ai] Loading on the GPU failed (${err instanceof Error ? err.message : String(err)}); running models on the CPU instead.`
+        );
+      }
+    }
+    if (!this.cpuLlama) this.cpuLlama = await getLlama({ gpu: false });
+    const cpuModel = await this.cpuLlama.loadModel({ modelPath, gpuLayers: 0 });
+    return { model: cpuModel, context: await createContext(cpuModel), llama: this.cpuLlama };
   }
 
   public async getHardwareReport(): Promise<AiHardwareReport> {
@@ -127,20 +165,22 @@ export class LocalLlamaRuntime {
 
     if (this.instructModel && this.instructContext && this.activeInstructMeta?.id === meta.id) {
       this.resetIdleTimer();
-      return { llama, context: this.instructContext, meta };
+      // Grammars must come from the instance that loaded the model (GPU or the CPU fallback).
+      return { llama: this.instructLlama ?? llama, context: this.instructContext, meta };
     }
 
     await this.unloadInstruct();
 
-    const loaded = await loadWithCpuFallback(llama, meta.localPath, (model) =>
+    const loaded = await this.loadWithCpuFallback(llama, meta.localPath, (model) =>
       model.createContext({ contextSize: Math.min(meta.contextSize, 8192) })
     );
     this.instructModel = loaded.model;
     this.instructContext = loaded.context;
+    this.instructLlama = loaded.llama;
     this.activeInstructMeta = meta;
     this.resetIdleTimer();
 
-    return { llama, context: this.instructContext, meta };
+    return { llama: loaded.llama, context: this.instructContext, meta };
   }
 
   private ensureEmbeddingContext(): Promise<{
@@ -172,7 +212,7 @@ export class LocalLlamaRuntime {
 
     await this.unloadEmbedding();
 
-    const loaded = await loadWithCpuFallback(llama, meta.localPath, (model) => model.createEmbeddingContext());
+    const loaded = await this.loadWithCpuFallback(llama, meta.localPath, (model) => model.createEmbeddingContext());
     this.embeddingModel = loaded.model;
     this.embeddingContext = loaded.context;
     this.activeEmbeddingMeta = meta;
@@ -248,6 +288,7 @@ export class LocalLlamaRuntime {
       await this.instructModel.dispose().catch(() => {});
       this.instructModel = null;
     }
+    this.instructLlama = null;
     this.activeInstructMeta = null;
   }
 
@@ -274,35 +315,44 @@ export class LocalLlamaRuntime {
       await this.llama.dispose().catch(() => {});
       this.llama = null;
     }
+    if (this.cpuLlama) {
+      await this.cpuLlama.dispose().catch(() => {});
+      this.cpuLlama = null;
+    }
   }
 }
 
 export const defaultLlamaRuntime = new LocalLlamaRuntime();
 
-/** GPU memory errors from llama.cpp backends (Vulkan, CUDA, Metal). */
-export function isGpuMemoryError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return /out ?of ?(device )?memory|failed to allocate|unable to allocate|ErrorOutOfDeviceMemory|vulkan|cuda|metal/i.test(message);
+/**
+ * Where a GPU model-load failure is remembered, so later launches go straight to the CPU instead
+ * of crashing the graphics driver again (Vulkan "device lost" seen on 2026-12-01).
+ */
+function gpuFailureFlagPath(): string | null {
+  const dir = process.env.KAARJOO_APP_DATA_DIR?.trim();
+  return dir ? path.join(dir, 'ai-gpu-failed.json') : null;
 }
 
-/**
- * Loads a model and creates its context on the GPU; when the GPU has no room (small or shared
- * video memory, or another program using it), loads it on the CPU instead of failing.
- */
-async function loadWithCpuFallback<C>(
-  llama: Llama,
-  modelPath: string,
-  createContext: (model: LlamaModel) => Promise<C>
-): Promise<{ model: LlamaModel; context: C }> {
-  let model: LlamaModel | null = null;
+/** The GPU is tried again after this long, in case a driver update fixed it. */
+const GPU_FAILURE_MEMORY_MS = 14 * 24 * 60 * 60 * 1000;
+
+function gpuFailureRemembered(): boolean {
+  const file = gpuFailureFlagPath();
+  if (!file || !fs.existsSync(file)) return false;
   try {
-    model = await llama.loadModel({ modelPath });
-    return { model, context: await createContext(model) };
-  } catch (err) {
-    if (!isGpuMemoryError(err)) throw err;
-    await model?.dispose().catch(() => {});
-    console.warn('[ai] Not enough GPU memory for the model; running it on the CPU instead.');
-    const cpuModel = await llama.loadModel({ modelPath, gpuLayers: 0 });
-    return { model: cpuModel, context: await createContext(cpuModel) };
+    const at = Date.parse(String((JSON.parse(fs.readFileSync(file, 'utf8')) as { at?: unknown }).at));
+    return Number.isFinite(at) && Date.now() - at < GPU_FAILURE_MEMORY_MS;
+  } catch {
+    return false; // an unreadable note just means the GPU is tried again
+  }
+}
+
+function rememberGpuFailure(err: unknown): void {
+  const file = gpuFailureFlagPath();
+  if (!file) return;
+  try {
+    fs.writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), error: err instanceof Error ? err.message : String(err) }));
+  } catch (writeErr) {
+    console.warn('[ai] Could not remember the GPU failure:', writeErr instanceof Error ? writeErr.message : String(writeErr));
   }
 }

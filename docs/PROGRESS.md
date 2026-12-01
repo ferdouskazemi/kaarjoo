@@ -72,6 +72,13 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-01: Real Qwen3 4B + bge-m3 form assistant check
+- **Status:** COMPLETED & VERIFIED with the real models (`eval/scripts/check-llm-assistant.ts`, synthetic cases from live forms): 11/11 after the fixes below (7/11 before). Not yet in the installed build.
+- **GPU crash:** on the test machine Qwen3 4B failed on Vulkan with "device lost", reported only as "Failed to load model", so no model ever ran. Now any GPU failure loads the model on a separate GPU-free llama.cpp instance (grammars are created with the instance that loaded the model), and the failure is remembered for 14 days in `ai-gpu-failed.json` in the app data folder.
+- **Unsafe option pick:** the model mapped "Maybe later" to "Yes". A deterministic check now rejects a pick whose yes/no differs from the answer, or that shares no word with it.
+- **Missed paraphrases:** the confirm step judged the two questions alone and said "different" for true rewordings; it now sees the saved answer and is asked whether that answer also answers the new question. False-positive cases still return nothing.
+- **Truncated JSON:** 16 output tokens cut the reply; now 48. Speed on CPU: first call ~25 s (loading), then 5-10 s per question, ~15 s per draft.
+
 ### 2026-12-01: End-to-end test after the merge, and what it found
 - **Status:** COMPLETED & VERIFIED for everything below (unit tests, live fill on 20 real forms with a synthetic applicant and no submit, real bge-m3). PARTIAL: Qwen3 4B results are in the next entry once measured; nothing was tested with the owner's real data on employer forms.
 - **Automated:** lint, 300/300 tests, 24 Rust tests, installer tests, eval:ci all green.

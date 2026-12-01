@@ -35,6 +35,39 @@ function indexSchema(count: number) {
   };
 }
 
+const STOP_WORDS = new Set(['the', 'and', 'for', 'you', 'your', 'are', 'not', 'with', 'this', 'that', 'can', 'will', 'have', 'from', 'only']);
+
+function polarity(text: string): 'yes' | 'no' | null {
+  const t = text.trim().toLowerCase();
+  if (/^(yes|y|true)\b/.test(t)) return 'yes';
+  if (/^(no|n|false)\b/.test(t)) return 'no';
+  return null;
+}
+
+function contentWords(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2 && !STOP_WORDS.has(w))
+  );
+}
+
+/**
+ * A sanity check on the model's pick, since a small model sometimes picks an option for an
+ * answer that matches none (real Qwen3 4B mapped "Maybe later" to "Yes"): the option must say
+ * yes/no the same way the answer does, or share a real word with it.
+ */
+export function optionAgreesWithAnswer(answer: string, option: string): boolean {
+  const a = polarity(answer);
+  const o = polarity(option);
+  if (a && o) return a === o;
+  if (a && !o) return false;
+  const words = contentWords(option);
+  return [...contentWords(answer)].some((w) => words.has(w));
+}
+
 function parseIndex(value: unknown, count: number): number | null {
   const n = Number((value as { index?: string } | null)?.index);
   return Number.isInteger(n) && n >= 0 && n < count ? n : null;
@@ -76,10 +109,10 @@ export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaul
         const candidate = candidates.find((c) => c.key === best.key)!;
         const { data } = await runtime.generateStructured<{ verdict: string }>({
           systemPrompt:
-            'You compare two questions from job application forms. Answer "same" only if both ask for the same fact, so one answer is correct for both. Otherwise answer "different".',
-          userPrompt: `Question A: ${question}\nQuestion B: ${candidate.question}`,
+            'You help fill job application forms. Decide whether the applicant\'s saved answer to question B also correctly answers question A because both ask about the same fact, even if worded differently. Answer "same" or "different".',
+          userPrompt: `Question A (on the form): ${question}\nQuestion B (already answered): ${candidate.question}\nSaved answer to B: ${candidate.answer}\nDoes the answer to B answer A?`,
           jsonSchema: { type: 'object', properties: { verdict: { type: 'string', enum: ['same', 'different'] } }, required: ['verdict'] },
-          maxTokens: 12,
+          maxTokens: 48,
           temperature: 0,
         });
         return data?.verdict === 'same' ? { key: best.key, confidence: 0.8 } : null;
@@ -91,7 +124,7 @@ export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaul
           'You match questions on job application forms. Answer only with the number of the saved question that asks exactly the same thing, so its saved answer can be reused unchanged. If none asks the same thing, answer -1.',
         userPrompt: `Form question: ${question}\n\nSaved questions:\n${list}`,
         jsonSchema: indexSchema(candidates.length),
-        maxTokens: 16,
+        maxTokens: 48,
         temperature: 0,
       });
       const idx = parseIndex(data, candidates.length);
@@ -106,10 +139,11 @@ export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaul
           "You pick the option on a job application form that states the applicant's answer. Answer with the option's number. If no option states exactly that answer, answer -1. Never pick an option that adds facts the answer does not contain.",
         userPrompt: `Question: ${question}\nApplicant's answer: ${answer}\n\nOptions:\n${list}`,
         jsonSchema: indexSchema(options.length),
-        maxTokens: 16,
+        maxTokens: 48,
         temperature: 0,
       });
-      return parseIndex(data, options.length);
+      const idx = parseIndex(data, options.length);
+      return idx !== null && optionAgreesWithAnswer(answer, options[idx]) ? idx : null;
     },
 
     async draftOpenAnswer(question, context) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createFormAnswerAssistant, type FormAssistantRuntime } from '../formAssistant.js';
+import { createFormAnswerAssistant, optionAgreesWithAnswer, type FormAssistantRuntime } from '../formAssistant.js';
 
 /** A tiny bag-of-words "embedding" so similar wording gives similar vectors without a model. */
 function fakeEmbedding(text: string): Float32Array {
@@ -76,5 +76,16 @@ describe('createFormAnswerAssistant', () => {
     expect(await createFormAnswerAssistant(reject).matchSavedAnswer!(question, CANDIDATES)).toBeNull();
     // Without the language model, an uncertain match is not used.
     expect(await createFormAnswerAssistant(runtime({ embedding: true })).matchSavedAnswer!(question, CANDIDATES)).toBeNull();
+  });
+
+  it('rejects a model pick that contradicts or has nothing to do with the answer', async () => {
+    // Real Qwen3 4B mapped "Maybe later" to "Yes" on 2026-12-01.
+    expect(optionAgreesWithAnswer('Maybe later', 'Yes')).toBe(false);
+    expect(optionAgreesWithAnswer('No', 'Yes, I need sponsorship')).toBe(false);
+    expect(optionAgreesWithAnswer('No', 'No, I am not a current or former Government Official')).toBe(true);
+    expect(optionAgreesWithAnswer('Job board', 'Job Board')).toBe(true);
+    expect(optionAgreesWithAnswer('No, I can only work remotely', 'No, I’m only able to work remotely')).toBe(true);
+    const lying = createFormAnswerAssistant(runtime({ instruct: true, reply: { index: '0' } }));
+    expect(await lying.chooseOption!('Will you need sponsorship?', 'Maybe later', ['Yes', 'No'])).toBeNull();
   });
 });
