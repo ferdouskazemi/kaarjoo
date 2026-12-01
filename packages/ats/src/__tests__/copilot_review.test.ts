@@ -414,4 +414,21 @@ describe('Prompt 5 Browser Co-Pilot (Playwright)', () => {
     await engine.cancelApplication(app.id);
     fs.rmSync(dir, { recursive: true, force: true });
   }, 30000);
+
+  it('fills an application once when it is started twice, and refuses a submit while filling', async () => {
+    // Regression for 2026-12-01: two fills of one form at once left all 26 fields empty.
+    const engine = new ApplicationEngine({ headless: true });
+    const app = engine.queueApplication({ job: makeJob('j_twice', '/success-submit'), profile: testProfile });
+    const first = engine.executeApplication(app.id, { profile: testProfile });
+    const second = engine.executeApplication(app.id, { profile: testProfile });
+    expect(engine.isFilling(app.id)).toBe(true);
+    await expect(engine.submitReviewedApplication(app.id, { submitAttemptId: 'attempt_twice_early' })).rejects.toThrow(/still being filled/);
+    const [a, b] = await Promise.all([first, second]);
+    expect(b).toBe(a); // the second start waited for the first fill
+    expect(engine.isFilling(app.id)).toBe(false);
+    const firstName = a.reviewChecklist?.find((i) => i.id === 'first_name');
+    expect(firstName?.status).toBe('ok');
+    expect(firstName?.value).toBe('Sara');
+    await engine.cancelApplication(app.id);
+  }, 30000);
 });

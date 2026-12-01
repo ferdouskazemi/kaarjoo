@@ -97,6 +97,13 @@ export class ApplicationEngine {
   private applications: Map<string, ApplicationRecord> = new Map();
   private contexts: Map<string, ActiveBrowserSession> = new Map();
   private submittingIds: Set<string> = new Set();
+  /**
+   * Fills in progress, per application. A second start of the same application waits for the
+   * running fill instead of filling the same page again (2026-12-01: a batch step and a "Review"
+   * click filled one Affirm form twice at once; the reloaded page read back with all 26 fields
+   * empty, even the name).
+   */
+  private fillsInFlight = new Map<string, Promise<ApplicationRecord>>();
   private closingIds: Set<string> = new Set();
   private completedAttemptIds: Set<string> = new Set();
   /** Job descriptions by application id, to ground AI drafts for open questions. */
@@ -401,7 +408,29 @@ export class ApplicationEngine {
     return Array.from(this.applications.values());
   }
 
-  async executeApplication(
+  executeApplication(
+    id: string,
+    contextParams: {
+      profile: UserProfile;
+      tailoredResumePath?: string;
+      coverLetterText?: string;
+      coverLetterPath?: string;
+      answers?: Record<string, string>;
+    }
+  ): Promise<ApplicationRecord> {
+    const running = this.fillsInFlight.get(id);
+    if (running) return running;
+    const run = this.executeApplicationNow(id, contextParams).finally(() => this.fillsInFlight.delete(id));
+    this.fillsInFlight.set(id, run);
+    return run;
+  }
+
+  /** Whether the form of this application is being filled right now. */
+  isFilling(id: string): boolean {
+    return this.fillsInFlight.has(id);
+  }
+
+  private async executeApplicationNow(
     id: string,
     contextParams: {
       profile: UserProfile;
@@ -835,6 +864,9 @@ export class ApplicationEngine {
     const attemptId = rehydrate?.submitAttemptId;
     if (attemptId && this.completedAttemptIds.has(attemptId)) {
       throw new Error(`Submit attempt ${attemptId} already completed (idempotent guard)`);
+    }
+    if (this.fillsInFlight.has(id)) {
+      throw new Error('The form is still being filled. Wait until Kaarjoo shows it is ready, then submit.');
     }
     if (this.submittingIds.has(id)) {
       throw new Error(`Application ${id} submission is already in flight`);

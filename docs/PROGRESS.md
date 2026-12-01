@@ -72,6 +72,11 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-01: One form filled twice at once (Affirm, all 26 fields empty)
+- **Status:** COMPLETED & VERIFIED by a regression test (two starts of one application fill it once and return the same result; a submit during filling is refused). 360/360 tests, lint. Not yet installed for the owner.
+- **What happened** (app log): a fill of the Affirm "Card" application ran for 79 s while a second fill of the same application started (batch step and a "Review" click) and failed in 2.5 s with "unrecognized page", and a submit was attempted during the fill. Both fills used the same browser page, so the first read back a reloaded, empty form: "Kaarjoo needs 26 answers", even the name.
+- **Fix:** `ApplicationEngine.executeApplication` keeps one fill per application in flight; a second start waits for it and gets the same result. `submitReviewedApplication` refuses while the form is still being filled.
+
 ### 2026-12-01: A real application that did not go through (Affirm, Greenhouse)
 - **Status:** COMPLETED & VERIFIED by regression tests that fail before and pass after (unconfirmed submit, upload read-back, writing policy, Rust outcome). Full suite: every file passes; three browser/sidecar files timed out only while another session rendered video on the same CPU and pass when run alone. Not yet installed for the owner.
 - **What happened** (app log and fill record): `documents.tailor` timed out twice (the local model wrote the cover letter on the CPU), so no tailored résumé or cover letter; the original CV was attached instead but reported "failed" because it was read back before Greenhouse finished uploading; after the owner answered the open questions and approved, Submit was clicked, no request was sent (1 s, nothing on the network: the form refused it in the page) and Kaarjoo closed the browser window, so the reason was never seen. The application was most likely not sent.
