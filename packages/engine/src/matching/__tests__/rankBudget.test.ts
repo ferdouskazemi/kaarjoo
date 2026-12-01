@@ -85,3 +85,16 @@ describe('rescaleNeuralSimilarity', () => {
     expect(rescaleNeuralSimilarity(0.95)).toBe(100);
   });
 });
+
+describe('ranking on a CPU-only computer', () => {
+  it('does not ask the instruct model, which would take longer than the whole time limit', async () => {
+    // Regression for 2026-12-01: ranking timed out at 60 s and slowed résumé reading.
+    const jobs = Array.from({ length: 5 }, (_, i) => job(`c${i}`, 'Frontend Engineer'));
+    const service = new MatchingService();
+    const spy = vi.spyOn(service, 'scoreJobAsync');
+    spy.mockImplementation(async (_p, j) => ({ ...service.scoreJob(profile, j), scoringMode: 'rule-fallback', embeddingMode: 'tfidf-fallback' }) as never);
+    const runtime = { isEmbeddingModelAvailable: () => true, isInstructModelAvailable: () => true, usesCpuOnly: async () => true } as unknown as LocalLlamaRuntime;
+    await service.rankAllJobsAsync(profile, jobs, undefined, { runtime });
+    expect(spy.mock.calls.map((c) => c[3]?.allowLlm)).toEqual([false, false, false, false, false]);
+  });
+});

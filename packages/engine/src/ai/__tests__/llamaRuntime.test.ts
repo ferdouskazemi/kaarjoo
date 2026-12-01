@@ -17,7 +17,14 @@ const fakeLlama = (name: string, failLoad: boolean) => {
       if (failLoad) throw new Error('Failed to load model');
       return {
         dispose: vi.fn(async () => {}),
-        createContext: vi.fn(async () => ({ getSequence: () => ({}), dispose: vi.fn(async () => {}) })),
+        createContext: vi.fn(async () => ({
+          getSequence: () => {
+            if (sequenceInUse) throw new Error('No sequences left');
+            sequenceInUse = true;
+            return {};
+          },
+          dispose: vi.fn(async () => {}),
+        })),
         createEmbeddingContext: vi.fn(async () => ({ getEmbeddingFor: async () => ({ vector: [1, 0] }), dispose: vi.fn(async () => {}) })),
       };
     }),
@@ -29,11 +36,20 @@ const fakeLlama = (name: string, failLoad: boolean) => {
 let gpu: ReturnType<typeof fakeLlama>;
 let cpu: ReturnType<typeof fakeLlama>;
 
+// One sequence per context, like node-llama-cpp's default: a second getSequence() while one is
+// in use throws "No sequences left".
+let sequenceInUse = false;
+
 vi.mock('node-llama-cpp', () => ({
   getLlama: vi.fn(async (opts?: { gpu?: boolean }) => (opts?.gpu === false ? cpu : gpu)),
   LlamaChatSession: class {
-    prompt = async () => '{"index":"1"}';
-    dispose() {}
+    prompt = async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      return '{"index":"1"}';
+    };
+    dispose() {
+      sequenceInUse = false;
+    }
   },
 }));
 
@@ -91,5 +107,26 @@ describe('LocalLlamaRuntime GPU fallback', () => {
     gpu = fakeLlama('gpu', false);
     await new LocalLlamaRuntime().embedText('after a driver update');
     expect(gpu.loadModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets model calls wait their turn instead of failing with "No sequences left"', async () => {
+    // Regression for 2026-12-01: reading a résumé while jobs were being ranked failed.
+    const { LocalLlamaRuntime } = await import('../llamaRuntime.js');
+    const runtime = new LocalLlamaRuntime();
+    const ask = () => runtime.generateStructured<{ index: string }>({ systemPrompt: 's', userPrompt: 'u', jsonSchema: { type: 'object' } as never });
+    const results = await Promise.all([ask(), ask(), ask()]);
+    expect(results.map((r) => r.data)).toEqual([{ index: '1' }, { index: '1' }, { index: '1' }]);
+    await runtime.unloadAll();
+  });
+
+  it('the shared runtime the app uses remembers a GPU failure from an earlier launch', async () => {
+    // Regression for 2026-12-01: `defaultLlamaRuntime` is created while the module loads and
+    // read a constant defined further down (a TDZ error), so the app retried the broken GPU.
+    fs.writeFileSync(path.join(dataDir, 'ai-gpu-failed.json'), JSON.stringify({ at: new Date().toISOString() }));
+    vi.resetModules();
+    const { defaultLlamaRuntime } = await import('../llamaRuntime.js');
+    expect(await defaultLlamaRuntime.usesCpuOnly()).toBe(true);
+    await defaultLlamaRuntime.embedText('hello');
+    expect(gpu.loadModel).not.toHaveBeenCalled();
   });
 });

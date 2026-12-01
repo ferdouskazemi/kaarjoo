@@ -36,6 +36,43 @@ export interface StructuredGenerationOutput<T> {
   tokensPerSec: number;
 }
 
+// Defined before the class: `defaultLlamaRuntime` below is created while this module loads, and
+// its `gpuFailed` initializer used to read GPU_FAILURE_MEMORY_MS before that const existed, so
+// the remembered GPU failure was silently ignored in the app (2026-12-01).
+/**
+ * Where a GPU model-load failure is remembered, so later launches go straight to the CPU instead
+ * of crashing the graphics driver again (Vulkan "device lost" seen on 2026-12-01).
+ */
+function gpuFailureFlagPath(): string | null {
+  const dir = process.env.KAARJOO_APP_DATA_DIR?.trim();
+  return dir ? path.join(dir, 'ai-gpu-failed.json') : null;
+}
+
+/** The GPU is tried again after this long, in case a driver update fixed it. */
+const GPU_FAILURE_MEMORY_MS = 14 * 24 * 60 * 60 * 1000;
+
+function gpuFailureRemembered(): boolean {
+  const file = gpuFailureFlagPath();
+  if (!file || !fs.existsSync(file)) return false;
+  try {
+    const at = Date.parse(String((JSON.parse(fs.readFileSync(file, 'utf8')) as { at?: unknown }).at));
+    return Number.isFinite(at) && Date.now() - at < GPU_FAILURE_MEMORY_MS;
+  } catch (err) {
+    console.warn(`[ai] Could not read the remembered GPU failure; trying the GPU again: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
+function rememberGpuFailure(err: unknown): void {
+  const file = gpuFailureFlagPath();
+  if (!file) return;
+  try {
+    fs.writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), error: err instanceof Error ? err.message : String(err) }));
+  } catch (writeErr) {
+    console.warn('[ai] Could not remember the GPU failure:', writeErr instanceof Error ? writeErr.message : String(writeErr));
+  }
+}
+
 export class LocalLlamaRuntime {
   private llama: Llama | null = null;
   /** A llama.cpp instance without GPU, used once the GPU failed to load a model. */
@@ -53,6 +90,22 @@ export class LocalLlamaRuntime {
   private activeEmbeddingMeta: ModelRuntimeStatus | null = null;
 
   private idleTimer: NodeJS.Timeout | null = null;
+  /**
+   * One model call at a time per model: the context has a single sequence, so a second call
+   * while one runs failed with "No sequences left" (2026-12-01: résumé reading during job
+   * ranking fell back to the rules). Calls now wait their turn.
+   */
+  private instructQueue: Promise<unknown> = Promise.resolve();
+  private embeddingQueue: Promise<unknown> = Promise.resolve();
+
+  private inTurn<T>(queue: 'instruct' | 'embedding', fn: () => Promise<T>): Promise<T> {
+    const prev = queue === 'instruct' ? this.instructQueue : this.embeddingQueue;
+    const run = prev.then(fn, fn);
+    const settled = run.catch(() => undefined);
+    if (queue === 'instruct') this.instructQueue = settled;
+    else this.embeddingQueue = settled;
+    return run;
+  }
   private idleTimeoutMs = 5 * 60 * 1000; // 5 minutes idle auto-unload
   private lastMetrics: { modelId: string; tokensPerSec: number; durationMs: number; updatedAt: string } | null = null;
 
@@ -83,6 +136,19 @@ export class LocalLlamaRuntime {
 
   public isInstructModelAvailable(preferredTier?: ModelTier): boolean {
     return Boolean(findInstalledModel('instruct', preferredTier));
+  }
+
+  /**
+   * True when models run on the CPU (no usable GPU, or the GPU failed and is remembered as
+   * failed). A model call then takes seconds, so callers skip optional uses of the model.
+   */
+  public async usesCpuOnly(): Promise<boolean> {
+    if (this.gpuFailed) return true;
+    try {
+      return (await this.ensureLlama()).gpu === false;
+    } catch {
+      return true;
+    }
   }
 
   public instructModelInfo(): { id: string; sizeBytes: number } | undefined {
@@ -226,7 +292,11 @@ export class LocalLlamaRuntime {
     return { embeddingContext: this.embeddingContext, meta };
   }
 
-  public async generateStructured<T>(options: StructuredGenerationOptions<T>): Promise<StructuredGenerationOutput<T>> {
+  public generateStructured<T>(options: StructuredGenerationOptions<T>): Promise<StructuredGenerationOutput<T>> {
+    return this.inTurn('instruct', () => this.generateStructuredNow(options));
+  }
+
+  private async generateStructuredNow<T>(options: StructuredGenerationOptions<T>): Promise<StructuredGenerationOutput<T>> {
     const { llama, context, meta } = await this.ensureInstructSession(options.preferredTier);
     const grammar = await llama.createGrammarForJsonSchema(options.jsonSchema as any);
     const sequence = context.getSequence();
@@ -273,7 +343,11 @@ export class LocalLlamaRuntime {
     };
   }
 
-  public async embedText(text: string): Promise<{ vector: Float32Array; modelId: string }> {
+  public embedText(text: string): Promise<{ vector: Float32Array; modelId: string }> {
+    return this.inTurn('embedding', () => this.embedTextNow(text));
+  }
+
+  private async embedTextNow(text: string): Promise<{ vector: Float32Array; modelId: string }> {
     const { embeddingContext, meta } = await this.ensureEmbeddingContext();
     try {
       const embedding = await embeddingContext.getEmbeddingFor(text);
@@ -328,36 +402,3 @@ export class LocalLlamaRuntime {
 }
 
 export const defaultLlamaRuntime = new LocalLlamaRuntime();
-
-/**
- * Where a GPU model-load failure is remembered, so later launches go straight to the CPU instead
- * of crashing the graphics driver again (Vulkan "device lost" seen on 2026-12-01).
- */
-function gpuFailureFlagPath(): string | null {
-  const dir = process.env.KAARJOO_APP_DATA_DIR?.trim();
-  return dir ? path.join(dir, 'ai-gpu-failed.json') : null;
-}
-
-/** The GPU is tried again after this long, in case a driver update fixed it. */
-const GPU_FAILURE_MEMORY_MS = 14 * 24 * 60 * 60 * 1000;
-
-function gpuFailureRemembered(): boolean {
-  const file = gpuFailureFlagPath();
-  if (!file || !fs.existsSync(file)) return false;
-  try {
-    const at = Date.parse(String((JSON.parse(fs.readFileSync(file, 'utf8')) as { at?: unknown }).at));
-    return Number.isFinite(at) && Date.now() - at < GPU_FAILURE_MEMORY_MS;
-  } catch {
-    return false; // an unreadable note just means the GPU is tried again
-  }
-}
-
-function rememberGpuFailure(err: unknown): void {
-  const file = gpuFailureFlagPath();
-  if (!file) return;
-  try {
-    fs.writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), error: err instanceof Error ? err.message : String(err) }));
-  } catch (writeErr) {
-    console.warn('[ai] Could not remember the GPU failure:', writeErr instanceof Error ? writeErr.message : String(writeErr));
-  }
-}

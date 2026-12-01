@@ -183,3 +183,27 @@ describe('mergeLlmResume (rules first)', () => {
     expect(p.education[0]).toMatchObject({ degree: 'Bachelor of Science', fieldOfStudy: 'Computer Engineering' });
   });
 });
+
+describe('résumé reading speed on the CPU', () => {
+  it('asks the model only about parts the rules could not read completely when there is no GPU', async () => {
+    // Regression for 2026-12-01: reading a résumé took 6 minutes on a CPU-only computer.
+    const complete = [
+      'Layla Haidari',
+      'Location: Kabul, Afghanistan',
+      'Work Experience',
+      'SilkRoad Digital - Senior Frontend Engineer',
+      '2022 - Present',
+      'Education',
+      'Kabul Polytechnic University',
+      'Bachelor of Science in Computer Engineering',
+      '2015 to 2019',
+    ].join('\n');
+    const doc = { fileName: 'cv.txt', rawText: complete, pages: [{ pageNumber: 1, text: complete, blocks: [] }], pageCount: 1, isScanned: false } as never;
+    const cpu = { isInstructModelAvailable: () => true, usesCpuOnly: async () => true, generateStructured: vi.fn(async () => ({ data: answer() })) };
+    await extractProfileFromParsedDocument(doc, { runtime: cpu as never });
+    expect(cpu.generateStructured).not.toHaveBeenCalled(); // everything was read by the rules
+    const gpu = { isInstructModelAvailable: () => true, usesCpuOnly: async () => false, generateStructured: vi.fn(async () => ({ data: answer() })) };
+    await extractProfileFromParsedDocument(doc, { runtime: gpu as never });
+    expect(gpu.generateStructured).toHaveBeenCalledTimes(3); // with a GPU every part is asked about
+  });
+});

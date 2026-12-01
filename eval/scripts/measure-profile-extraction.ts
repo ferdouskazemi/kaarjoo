@@ -4,7 +4,7 @@
  *   pnpm tsx eval/scripts/measure-profile-extraction.ts            # rules only
  *   pnpm tsx eval/scripts/measure-profile-extraction.ts --llm      # rules only AND rules + local AI, side by side
  *   ... --only fa,05_en        # only files whose name contains one of these
- *   ... --llm --from-cache [--policy rules-first|model-first]   # reuse the model's saved readings (no model run)
+ *   ... --llm --from-cache [--policy rules-first|model-first] [--ask-all]   # reuse the model's saved readings (no model run)
  *
  * Runs the app's own pipeline (parse -> OCR for images -> extract) on every golden file and
  * compares name, email, phone, location, each job (title, company, start, end), each education
@@ -183,7 +183,8 @@ function summarize(s: Score) {
 
 async function main() {
   const { parseDocument } = await import('../../packages/engine/src/ingestion/parsers/index.js');
-  const { extractProfileFromParsedDocument, mergeLlmResume } = await import('../../packages/engine/src/ingestion/pipeline.js');
+  const { extractProfileFromParsedDocument, mergeLlmResume, sectionsNeedingAi } = await import('../../packages/engine/src/ingestion/pipeline.js');
+  const SKIP_COMPLETE = !process.argv.includes('--ask-all');
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   const files = fs
     .readdirSync(RESUMES)
@@ -217,6 +218,13 @@ async function main() {
       if (FROM_CACHE && fs.existsSync(cacheFile)) {
         const reading = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
         const merged = structuredClone(r);
+        if (reading && SKIP_COMPLETE) {
+          // The app no longer asks about parts the rules read completely: drop those answers.
+          const need = sectionsNeedingAi(r as never);
+          if (!need.header) Object.assign(reading, { fullName: '', headline: '', location: '' });
+          if (!need.jobs) reading.experiences = [];
+          if (!need.education) reading.education = [];
+        }
         if (reading) mergeLlmResume(merged, reading, POLICY);
         res = { profile: merged, extractionMode: reading ? 'rule+llm (cached)' : 'rule-only (cached)', droppedUnverifiedCount: reading?.droppedCount ?? 0 };
       } else {

@@ -201,6 +201,8 @@ export function verifyResumeAgainstText(sourceText: string, raw: Partial<LlmResu
 
 export interface ResumeModelRuntime {
   isInstructModelAvailable(): boolean;
+  /** True when models run on the CPU only (then only incomplete parts are asked about). */
+  usesCpuOnly?(): Promise<boolean>;
   generateStructured<T>(options: {
     systemPrompt: string;
     userPrompt: string;
@@ -219,6 +221,8 @@ export interface ResumeSections {
   header: string;
   experience: string;
   education: string;
+  /** The rules already read the name and location: do not ask about the header. */
+  skipHeader?: boolean;
 }
 
 function dedupeJobs(jobs: LlmResumeExperience[]): LlmResumeExperience[] {
@@ -243,7 +247,9 @@ export async function extractResumeWithLlm(
     runtime.generateStructured<T>({ systemPrompt, userPrompt: clip(text), jsonSchema, maxTokens, temperature: 0 });
 
   onStep?.(1, 3);
-  const head = await ask<Pick<LlmResume, 'fullName' | 'headline' | 'location'>>(HEADER_PROMPT, header.slice(0, 1500), HEADER_SCHEMA, 200);
+  const head = sections.skipHeader
+    ? { data: { fullName: '', headline: '', location: '' } }
+    : await ask<Pick<LlmResume, 'fullName' | 'headline' | 'location'>>(HEADER_PROMPT, header.slice(0, 1500), HEADER_SCHEMA, 200);
   onStep?.(2, 3);
   const jobs = sections.experience.trim()
     ? await ask<{ experiences: LlmResumeExperience[] }>(JOBS_PROMPT, sections.experience, JOBS_SCHEMA, 2000)

@@ -77,7 +77,11 @@ export class MatchingService {
   ): Promise<ScoredJobItem[]> {
     const runtime = options.runtime ?? defaultLlamaRuntime;
     const budgetMs = options.budgetMs ?? RANK_BUDGET_MS;
-    const llmTop = options.llmTop ?? LLM_RERANK_TOP;
+    // On the CPU one instruct-model call takes 5-30 s (more while it loads), longer than the
+    // whole time limit (2026-12-01: ranking timed out at 60 s and slowed résumé reading);
+    // embeddings and rules still rank every job.
+    const cpuOnly = options.llmTop === undefined && (await runtime.usesCpuOnly?.().catch(() => true));
+    const llmTop = cpuOnly ? 0 : (options.llmTop ?? LLM_RERANK_TOP);
     const deadline = Date.now() + budgetMs;
 
     const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences) }));

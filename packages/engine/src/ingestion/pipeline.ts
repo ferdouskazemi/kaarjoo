@@ -135,12 +135,18 @@ export async function extractProfileFromParsedDocument(
     if (runtime.isInstructModelAvailable()) {
       options.onProgress?.({ stage: 'llm' });
       try {
+        // On the CPU each question takes 30-60 s: ask only about parts the rules could not read
+        // completely (34 golden résumés: 17 questions instead of 102, 94.5% of fields right
+        // instead of 95.4%). With a working GPU every part is asked about.
+        const cpuOnly = (await runtime.usesCpuOnly?.().catch(() => false)) ?? false;
+        const need = cpuOnly ? sectionsNeedingAi(profile) : { header: true, jobs: true, education: true };
         const llm = await extractResumeWithLlm(
           {
             rawText: document.rawText,
-            header: [...sectionTexts.contact, ...sectionTexts.summary].join('\n'),
-            experience: sectionTexts.experience.join('\n'),
-            education: sectionTexts.education.join('\n'),
+            header: need.header ? [...sectionTexts.contact, ...sectionTexts.summary].join('\n') : '',
+            experience: need.jobs ? sectionTexts.experience.join('\n') : '',
+            education: need.education ? sectionTexts.education.join('\n') : '',
+            skipHeader: !need.header,
           },
           runtime,
           (step, total) => options.onProgress?.({ stage: 'llm', page: step, totalPages: total })
@@ -326,6 +332,27 @@ function bestMatch<T>(key: string, items: T[], keyOf: (x: T) => string, used: Se
     }
   });
   return best;
+}
+
+/**
+ * Which parts of the résumé still need the model after the rules: the header when the name or
+ * location is missing, jobs when one lacks a title, employer or start date (or none was found),
+ * degrees when one lacks a school, degree or date. On the CPU each part takes 30-60 s, so a
+ * part the rules read completely is not asked about.
+ */
+export function sectionsNeedingAi(profile: UserProfile): { header: boolean; jobs: boolean; education: boolean } {
+  // A "title" or "employer" that reads like a sentence was picked from the wrong line (a table
+  // résumé gave the employer "Built API contract tests and CI regression gates.").
+  const looksLikeName = (v?: string | null) => Boolean(v) && v!.trim().split(/\s+/).length <= 6 && !/[.!?]$/.test(v!.trim());
+  return {
+    header: !profile.contact.fullName || !profile.contact.location,
+    jobs:
+      profile.experiences.length === 0 ||
+      profile.experiences.some((j) => !(looksLikeName(j.title) && looksLikeName(j.company) && j.startDate)),
+    education:
+      profile.education.length === 0 ||
+      profile.education.some((d) => !(d.institution && d.degree && (d.endDate || d.startDate))),
+  };
 }
 
 export type MergePolicy = 'model-first' | 'rules-first';
