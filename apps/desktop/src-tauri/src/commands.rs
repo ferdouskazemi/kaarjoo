@@ -35,6 +35,54 @@ pub async fn app_restart(app: tauri::AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+/// A web address that may be handed to the system browser: http(s) only, no spaces or control
+/// characters (so it cannot become a command-line argument of its own), a sane length.
+pub(crate) fn is_openable_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() <= 4096
+        && url.len() > "https://".len()
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+/// Opens a job posting or company page in the user's default browser. Links that open a new
+/// window do nothing inside the app's own window (2026-12-01: "Apply yourself" on manual-only
+/// jobs did nothing), so the UI sends them here.
+#[tauri::command]
+#[specta::specta]
+pub async fn system_open_url(url: String) -> Result<(), String> {
+    if !is_openable_url(&url) {
+        return Err(format!("Not a web address Kaarjoo opens: {url}"));
+    }
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("rundll32.exe");
+        // url.dll hands the address to the default browser without a shell, so "&" in a URL
+        // is not read as a command separator (as it would be with "cmd /c start").
+        c.args(["url.dll,FileProtocolHandler", &url]);
+        c.creation_flags(0x08000000);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&url);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&url);
+        c
+    };
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not open the browser: {e}"))
+}
+
 // -----------------------------------------------------------------------------
 // Profiles
 // -----------------------------------------------------------------------------
@@ -3127,5 +3175,18 @@ d
         assert!(
             closed_posting_message("Acme", "no longer on the Greenhouse board").contains("Acme")
         );
+    }
+
+    #[test]
+    fn opens_only_plain_web_addresses_in_the_browser() {
+        assert!(is_openable_url(
+            "https://jobs.example.com/apply/123?ref=a&b=c"
+        ));
+        assert!(is_openable_url("http://example.com/job"));
+        assert!(!is_openable_url("file:///C:/Windows/System32/calc.exe"));
+        assert!(!is_openable_url("javascript:alert(1)"));
+        assert!(!is_openable_url("https://example.com/a b"));
+        assert!(!is_openable_url("https://example.com/\" -x"));
+        assert!(!is_openable_url("https://"));
     }
 }

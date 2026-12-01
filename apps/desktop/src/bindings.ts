@@ -21,6 +21,19 @@ async appRestart() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Opens a job posting or company page in the user's default browser. Links that open a new
+ * window do nothing inside the app's own window (2026-12-01: "Apply yourself" on manual-only
+ * jobs did nothing), so the UI sends them here.
+ */
+async systemOpenUrl(url: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("system_open_url", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async profileGet() : Promise<Result<UserProfileDto | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("profile_get") };

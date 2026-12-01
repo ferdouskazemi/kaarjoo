@@ -25,6 +25,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new().commands(collect_commands![
         commands::get_system_status,
         commands::app_restart,
+        commands::system_open_url,
         commands::profile_get,
         commands::profile_save,
         commands::profile_import_resume,
