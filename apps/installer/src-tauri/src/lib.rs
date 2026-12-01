@@ -1,3 +1,5 @@
+mod webview2;
+
 use serde::Serialize;
 use std::path::PathBuf;
 use std::process::Command;
@@ -202,6 +204,10 @@ fn launch_installed_app(app: AppHandle, install_dir: String) -> Result<(), Strin
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Setup's window is a web view: without the WebView2 Runtime it cannot open at all.
+    if !webview2::ensure_runtime() {
+        std::process::exit(1);
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_default_install_dir,
