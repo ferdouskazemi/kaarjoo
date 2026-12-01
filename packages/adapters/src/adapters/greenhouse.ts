@@ -1,4 +1,4 @@
-import type { JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -51,7 +51,6 @@ export class GreenhouseAdapter implements SourceAdapter {
       const data = await res.json<{ jobs: GreenhouseJobRaw[] }>();
       if (!data?.jobs || !Array.isArray(data.jobs)) return;
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
       const remoteOnly = query.remoteOnly ?? false;
 
       let count = 0;
@@ -70,22 +69,18 @@ export class GreenhouseAdapter implements SourceAdapter {
 
         if (remoteOnly && !isRemote) continue;
 
-        // Keyword filter if provided
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const remoteType: RemoteType = isRemote
           ? 'remote'
           : locName.toLowerCase().includes('hybrid')
             ? 'hybrid'
             : 'on-site';
 
+        if (!matchesSearchTitleAndLocation(query, title, locName, remoteType)) continue;
+
         const stub: JobStub = {
           id: `gh_${companySlug}_${job.id}`,
           sourceId: this.id,
-          url: job.absolute_url,
+          url: greenhouseApplyUrl(companySlug, job.id, job.absolute_url),
           title,
           company: companySlug,
           location: locName || undefined,
@@ -96,6 +91,8 @@ export class GreenhouseAdapter implements SourceAdapter {
             rawId: job.id,
             companySlug,
             cachedContent: job.content,
+            // The posting as the employer shows it ("View posting"); `url` is the form to fill.
+            sourceUrl: job.absolute_url,
           },
         };
 
@@ -145,7 +142,7 @@ export class GreenhouseAdapter implements SourceAdapter {
       id: stub.id,
       sourceId: this.id,
       sourceName: this.name,
-      canonicalUrl: hashes.canonicalUrl,
+      canonicalUrl: (stub.extra?.sourceUrl as string | undefined) || hashes.canonicalUrl,
       applyUrl: stub.url,
       title: stub.title,
       company: stub.company,
@@ -160,4 +157,20 @@ export class GreenhouseAdapter implements SourceAdapter {
       simHash: hashes.simHash,
     };
   }
+}
+
+/**
+ * The application form to open for a Greenhouse posting. Many employers embed their Greenhouse
+ * board on their own site, so `absolute_url` points at e.g. `example.com/jobs/?gh_jid=123`, where
+ * the form lives in an iframe that the filler cannot reach (2 of 8 boards in the 2026-11-30
+ * directory form check). Greenhouse serves the same form on its own page at `embed/job_app`.
+ */
+export function greenhouseApplyUrl(companySlug: string, jobId: number | string, absoluteUrl?: string): string {
+  try {
+    const host = absoluteUrl ? new URL(absoluteUrl).hostname.toLowerCase() : '';
+    if (/(^|\.)greenhouse\.io$/.test(host)) return absoluteUrl as string;
+  } catch {
+    // not a URL: fall through to the hosted form
+  }
+  return `https://job-boards.greenhouse.io/embed/job_app?for=${encodeURIComponent(companySlug)}&token=${encodeURIComponent(String(jobId))}`;
 }

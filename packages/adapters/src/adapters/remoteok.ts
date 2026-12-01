@@ -1,7 +1,8 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SalaryRange, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SalaryRange, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
+import { preferEmployerApplyUrl } from './applyUrl.js';
 
 interface RemoteOkJobRaw {
   id?: string | number;
@@ -23,8 +24,11 @@ export class RemoteOKAdapter implements SourceAdapter {
   public readonly homepage = 'https://remoteok.com';
   public readonly mode = 'link-only';
   public readonly termsReviewed = {
-    date: '2026-01-01',
-    notes: 'Remote OK provides a public unauthenticated JSON feed (/api) for personal and ecosystem job distribution.',
+    date: '2026-11-29',
+    notes:
+      'Public JSON feed at /api (latest ~100 jobs). Terms in the feed: link back to the Remote OK URL and name ' +
+      'Remote OK as the source. No filter parameters are documented, so the feed is read once and filtered ' +
+      'locally by title; robots.txt allows "/" for generic agents.',
   };
   public readonly rateLimit = {
     requestsPerMinute: 20,
@@ -47,8 +51,6 @@ export class RemoteOKAdapter implements SourceAdapter {
       // First item is legal / metadata notice
       const jobs = Array.isArray(data) ? data.filter(d => d.id && d.position) : [];
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-
       let count = 0;
       for (const item of jobs) {
         if (count >= limit) break;
@@ -57,14 +59,15 @@ export class RemoteOKAdapter implements SourceAdapter {
         const company = item.company || 'Unknown';
         const locName = item.location || 'Worldwide Remote';
 
-        if (keywords.length > 0) {
-          const match = keywords.some(
-            k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k) || item.tags?.some(t => t.toLowerCase().includes(k))
-          );
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, 'remote')) {
+          continue;
         }
 
-        const applyUrl = item.apply_url || item.url || `https://remoteok.com/remote-jobs/${item.id}`;
+        // Checked against the live feed on 2026-11-30: `url` and `apply_url` are both the Remote OK
+        // listing (`remoteOK.com/remote-jobs/<slug>`). Use `apply_url` only when it leaves Remote OK
+        // (the employer's form); otherwise the review window follows the listing's Apply button.
+        const listingUrl = item.url || item.apply_url || `https://remoteok.com/remote-jobs/${item.id}`;
+        const applyUrl = preferEmployerApplyUrl('remoteok.com', [item.apply_url], listingUrl);
 
         const stub: JobStub = {
           id: `rok_${item.id}`,
@@ -78,6 +81,7 @@ export class RemoteOKAdapter implements SourceAdapter {
           atsType: 'remoteok',
           extra: {
             rawId: item.id,
+            sourceUrl: listingUrl,
             cachedDescription: item.description,
             salaryMin: item.salary_min,
             salaryMax: item.salary_max,
@@ -109,8 +113,10 @@ export class RemoteOKAdapter implements SourceAdapter {
       };
     }
 
+    // canonicalUrl is the listing page ("View posting"); applyUrl is what the review window opens.
+    const listingUrl = (stub.extra?.sourceUrl as string | undefined) || stub.url;
     const hashes = computeJobHashes({
-      url: stub.url,
+      url: listingUrl,
       company: stub.company,
       title: stub.title,
       location: stub.location,

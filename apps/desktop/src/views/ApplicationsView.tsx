@@ -156,7 +156,11 @@ export const ApplicationsView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6 max-w-7xl mx-auto w-full">
+    <div
+      className={`flex-1 overflow-y-auto p-6 flex flex-col gap-6 mx-auto w-full ${
+        viewMode === 'kanban' ? 'max-w-none' : 'max-w-7xl'
+      }`}
+    >
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
         <div>

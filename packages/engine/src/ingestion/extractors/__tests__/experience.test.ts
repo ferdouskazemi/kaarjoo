@@ -55,4 +55,48 @@ describe('Deterministic Experience Extractor', () => {
     expect(items[0].title).not.toBe('Software Engineer');
     expect(items[0].isCurrent).toBe(true);
   });
+
+  it('reads a title line followed by "Company | City | dates" without swapping fields', () => {
+    const items = extractExperiences(`
+      Senior Frontend Engineer
+      Bactria Cloud | Remote | 2021 - Present
+      • Led a React rewrite of the customer dashboard.
+      Frontend Developer
+      Hindukush Apps | Kabul | 2018 - 2021
+      • Shipped Next.js sites.
+    `);
+    expect(items.map((e) => [e.title, e.company, e.location])).toEqual([
+      ['Senior Frontend Engineer', 'Bactria Cloud', 'Remote'],
+      ['Frontend Developer', 'Hindukush Apps', 'Kabul'],
+    ]);
+    expect(items[0].isCurrent).toBe(true);
+    expect(items[1].startDate).toBe('2018');
+  });
+
+  it('reads the same layout in Persian with Jalali dates', () => {
+    const items = extractExperiences(`
+      مدیر محصول
+      شرکت نرم‌افزاری آریا | کابل | ۱۳۹۹ - اکنون
+      • مدیریت نقشه راه محصول.
+      مالک محصول
+      استارتاپ پامیر | کابل | ۱۳۹۶ - ۱۳۹۹
+      • هدایت تیم اسکرام.
+    `);
+    expect(items.map((e) => [e.title, e.company])).toEqual([
+      ['مدیر محصول', 'شرکت نرم‌افزاری آریا'],
+      ['مالک محصول', 'استارتاپ پامیر'],
+    ]);
+    expect(items[0].isCurrent).toBe(true);
+  });
+
+  it('does not treat a wrapped achievement sentence as the next title', () => {
+    const items = extractExperiences(`
+      Accountant
+      Kabul Trading | Kabul | 2016 - 2019
+      • Handled bank reconciliation and payroll for
+      three subsidiaries.
+      Acme Ltd | Herat | 2014 - 2016
+    `);
+    expect(items[1].title).not.toBe('three subsidiaries.');
+  });
 });

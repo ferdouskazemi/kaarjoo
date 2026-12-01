@@ -66,6 +66,8 @@ async function runExtractionEval(hasInstructModel: boolean) {
   let expTP = 0, expFP = 0, expFN = 0;
   let eduTP = 0, eduFP = 0, eduFN = 0;
 
+  let targetTitleTotal = 0;
+  let targetTitleMatched = 0;
   let ocrFiles = 0;
   let totalMs = 0;
   const perFileResults: Array<Record<string, unknown>> = [];
@@ -160,6 +162,19 @@ async function runExtractionEval(hasInstructModel: boolean) {
     eduFN += eduGolden.length - matchedEdu;
     eduFP += Math.max(0, p.education.length - matchedEdu);
 
+    // Target Titles
+    if (Array.isArray(golden.targetTitles) && golden.targetTitles.length > 0) {
+      targetTitleTotal++;
+      const gotTargets = (p.targetTitles || []).map((t) => normStr(t));
+      const matched = golden.targetTitles.some((gt: string) =>
+        gotTargets.some((g) => g.includes(normStr(gt)) || normStr(gt).includes(g))
+      );
+      if (matched) targetTitleMatched++;
+      else {
+        console.warn(`[TargetTitles mismatch] ${baseName}: expected ${JSON.stringify(golden.targetTitles)}, got ${JSON.stringify(p.targetTitles)}`);
+      }
+    }
+
     perFileResults.push({
       file: path.basename(filePath),
       format: path.extname(filePath).slice(1),
@@ -195,6 +210,8 @@ async function runExtractionEval(hasInstructModel: boolean) {
     avgExtractionMs: Number((totalMs / Math.max(1, perFileResults.length)).toFixed(1)),
     llmModeStatus: hasInstructModel ? 'measured' : 'no-local-gguf-downloaded-evidence-harness-verified',
     evidenceGuardBlocked: `${evidenceGuardBlocked}/5`,
+    targetTitleTotal,
+    targetTitleMatched,
     fields: {
       email: finalizePRF(emailTP, emailFP, emailFN),
       phone: finalizePRF(phoneTP, phoneFP, phoneFN),
@@ -390,6 +407,9 @@ async function main() {
   if (truthfulness.totalCases < 50) gateFailures.push(`Truthfulness cases ${truthfulness.totalCases} < 50`);
   if (truthfulness.attackCatchRate < 0.95) gateFailures.push(`Truthfulness catch rate ${truthfulness.attackCatchRate} < 0.95`);
   if (truthfulness.falsePositiveRate > 0.05) gateFailures.push(`Truthfulness false positive rate ${truthfulness.falsePositiveRate} > 0.05`);
+  if (extraction.targetTitleTotal > 0 && extraction.targetTitleMatched < extraction.targetTitleTotal) {
+    gateFailures.push(`TargetTitles matched ${extraction.targetTitleMatched}/${extraction.targetTitleTotal}`);
+  }
 
   if (gateFailures.length > 0) {
     console.error('\n❌ CI EVAL GATES FAILED:\n - ' + gateFailures.join('\n - '));

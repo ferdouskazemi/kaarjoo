@@ -1,18 +1,29 @@
 {
+  "comments": "Search results come 20 to a page.",
+  "updatedAt": 1774084500,
+  "offset": 0,
+  "limit": 20,
+  "totalCount": 1,
   "jobs": [
     {
-      "id": "hml-4433",
       "title": "Senior React Native Mobile Engineer",
-      "companyName": "MobileFirst Inc",
-      "applicationLink": "https://himalayas.app/companies/mobilefirst/jobs/hml-4433",
       "excerpt": "Build cross-platform iOS and Android apps with React Native.",
-      "description": "<p>Develop polished native performance animations and offline-first data sync.</p>",
-      "pubDate": "2026-03-21T09:15:00Z",
-      "categories": ["Engineering", "Mobile"],
+      "companyName": "MobileFirst Inc",
+      "companySlug": "mobilefirst",
+      "employmentType": "Full Time",
       "minSalary": 120000,
       "maxSalary": 150000,
-      "salaryCurrency": "USD",
-      "locationRestriction": "Everywhere"
+      "currency": "USD",
+      "seniority": ["Senior"],
+      "locationRestrictions": ["United States", "Canada"],
+      "timezoneRestrictions": [-8, -5],
+      "categories": ["Mobile-Developer", "Software-Engineer"],
+      "parentCategories": ["Developer"],
+      "description": "<p>Develop polished native performance animations and offline-first data sync.</p>",
+      "pubDate": 1774084500,
+      "expiryDate": 1779268500,
+      "applicationLink": "https://himalayas.app/companies/mobilefirst/jobs/senior-react-native-mobile-engineer?utm_source=api",
+      "guid": "https://himalayas.app/companies/mobilefirst/jobs/senior-react-native-mobile-engineer"
     }
   ]
 }

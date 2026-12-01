@@ -1,5 +1,11 @@
 import { load } from 'cheerio';
-import type { JobPosting, JobStub, SearchQuery } from '@kaarjoo/shared';
+import {
+  classifyRoleFamily,
+  matchesSearchTitleAndLocation,
+  type JobPosting,
+  type JobStub,
+  type SearchQuery,
+} from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -19,18 +25,54 @@ export class WeWorkRemotelyAdapter implements SourceAdapter {
   };
   public readonly needsBrowser = false;
 
-  private readonly feeds = [
-    'https://weworkremotely.com/categories/remote-programming-jobs.rss',
-    'https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss',
-    'https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss',
-  ];
+  private selectFeedsForQuery(query: SearchQuery): string[] {
+    const terms = (query.titles && query.titles.length > 0 ? query.titles : query.keywords) || [];
+    const families = new Set(terms.map((t) => classifyRoleFamily(t)).filter((f) => f !== 'other'));
+    const picked = new Set<string>();
+    if (
+      families.size === 0 ||
+      families.has('engineering') ||
+      families.has('frontend') ||
+      families.has('backend') ||
+      families.has('fullstack') ||
+      families.has('mobile') ||
+      families.has('qa') ||
+      families.has('data')
+    ) {
+      picked.add('https://weworkremotely.com/categories/remote-programming-jobs.rss');
+      picked.add('https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss');
+    }
+    if (families.has('devops') || families.has('engineering')) {
+      picked.add('https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss');
+    }
+    if (families.has('design')) {
+      picked.add('https://weworkremotely.com/categories/remote-design-jobs.rss');
+    }
+    if (families.has('product')) {
+      picked.add('https://weworkremotely.com/categories/remote-product-jobs.rss');
+    }
+    if (families.has('sales') || families.has('marketing')) {
+      picked.add('https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss');
+    }
+    if (families.has('finance') || families.has('operations')) {
+      picked.add('https://weworkremotely.com/categories/remote-management-and-finance-jobs.rss');
+    }
+    if (families.has('hr') || families.has('operations')) {
+      picked.add('https://weworkremotely.com/categories/remote-customer-support-jobs.rss');
+    }
+    if (picked.size === 0) {
+      picked.add('https://weworkremotely.com/categories/remote-programming-jobs.rss');
+      picked.add('https://weworkremotely.com/categories/remote-management-and-finance-jobs.rss');
+    }
+    return Array.from(picked);
+  }
 
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
-    const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
     let count = 0;
     const limit = query.limit ?? 50;
+    const feeds = this.selectFeedsForQuery(query);
 
-    for (const feedUrl of this.feeds) {
+    for (const feedUrl of feeds) {
       if (count >= limit) break;
 
       try {
@@ -63,14 +105,15 @@ export class WeWorkRemotelyAdapter implements SourceAdapter {
             title = parts.slice(1).join(':').trim();
           }
 
-          if (keywords.length > 0) {
-            const match = keywords.some(k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k));
-            if (!match) continue;
+          if (!matchesSearchTitleAndLocation(query, title, region || 'Worldwide Remote', 'remote')) {
+            continue;
           }
 
           const stub: JobStub = {
             id: `wwr_${encodeURIComponent(link)}`,
             sourceId: this.id,
+            // The RSS item only has the listing link (checked live 2026-11-30). Its Apply button asks
+            // job seekers to create an account first, so the review window stops with `login_wall`.
             url: link,
             title,
             company,

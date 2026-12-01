@@ -216,6 +216,10 @@ pub struct JobPostingDto {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct JobsSearchQueryDto {
     pub keywords: Option<Vec<String>>,
+    #[serde(default)]
+    pub titles: Option<Vec<String>>,
+    #[serde(default)]
+    pub skills: Option<Vec<String>>,
     pub locations: Option<Vec<String>>,
     #[serde(rename = "remoteOnly")]
     pub remote_only: Option<bool>,
@@ -292,7 +296,59 @@ pub struct ReviewChecklistItemDto {
     pub label: String,
     pub value: String,
     pub status: String,
+    #[serde(default)]
     pub category: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub required: Option<bool>,
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Field type on the form ("radio", "combobox", "text", ...), so the app can offer the same
+    /// answers the form accepts.
+    #[serde(default, rename = "fieldType")]
+    pub field_type: Option<String>,
+    #[serde(default)]
+    pub options: Option<Vec<ChecklistOptionDto>>,
+    #[serde(default, rename = "canonicalField")]
+    pub canonical_field: Option<String>,
+    /// Draft answer written by the local AI for the applicant to review (never filled by itself).
+    #[serde(default)]
+    pub suggestion: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct ChecklistOptionDto {
+    pub label: String,
+    pub value: String,
+}
+
+/// One answer given in the app for a question on the open application form.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct AnswerFieldInputDto {
+    #[serde(rename = "fieldId")]
+    pub field_id: String,
+    pub label: Option<String>,
+    pub value: String,
+    #[serde(rename = "canonicalField")]
+    pub canonical_field: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct AnswerFieldOutcomeDto {
+    #[serde(rename = "fieldId")]
+    pub field_id: String,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct AnswerFieldsResultDto {
+    #[serde(rename = "reviewChecklist")]
+    pub review_checklist: Vec<ReviewChecklistItemDto>,
+    #[serde(rename = "missingRequiredFields")]
+    pub missing_required_fields: Vec<String>,
+    pub results: Vec<AnswerFieldOutcomeDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -457,4 +513,32 @@ pub struct AiHardwareReportDto {
     pub vram_free_bytes: f64,
     #[serde(rename = "recommendedTier")]
     pub recommended_tier: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LogsSnapshotDto {
+    /// Full path of the log file the lines were read from (None when no log exists yet).
+    pub file_path: Option<String>,
+    /// Folder holding all daily log files.
+    pub logs_dir: String,
+    /// Most recent lines, oldest first.
+    pub lines: Vec<String>,
+    /// Problems recorded while setting up logging, if any.
+    pub setup_warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDownloadProgressDto {
+    pub model_id: String,
+    pub downloaded_bytes: f64,
+    pub total_bytes: f64,
+    pub percent: f64,
+    pub bytes_per_sec: f64,
+    pub eta_sec: Option<f64>,
+    pub connections: Option<u32>,
+    /// downloading | verifying | completed | error | paused
+    pub status: String,
+    pub error: Option<String>,
 }

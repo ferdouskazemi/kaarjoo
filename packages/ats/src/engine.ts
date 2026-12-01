@@ -19,7 +19,17 @@ import { GenericFormFiller } from './fillers/generic.js';
 import { discoverSystemBrowsers } from './discovery.js';
 import { seedChromiumProfile } from './utils/chromiumProfile.js';
 import { detectCaptchaInPage, detectLoginWall } from './detector.js';
-import { mapFields, type MappedFieldInfo } from './mapper.js';
+import { mapFields, resolveMapping, type MappedFieldInfo } from './mapper.js';
+import { readComboboxOptions, ensurePageNameShim } from './formQuestions.js';
+import type { FormAnswerAssistant } from './assistant.js';
+import {
+  APPLY_CANDIDATE_ATTR,
+  APPLY_LINK_MESSAGES,
+  findApplyTarget,
+  looksLikeApplicationForm,
+  looksLikeAuthUrl,
+  type ApplyTarget,
+} from './applyLink.js';
 
 export function sanitizeAutomationError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? 'Unknown automation error');
@@ -64,6 +74,9 @@ export interface ApplicationEngineOptions {
   maxConcurrentContexts?: number;
   windowBounds?: WindowBounds;
   onFieldChanged?: (appId: string, reviewChecklist: ReviewChecklistItem[]) => void;
+  onSessionClosed?: (record: ApplicationRecord) => void;
+  /** Optional local-AI helper for questions the rules cannot answer. */
+  answerAssistant?: FormAnswerAssistant;
 }
 
 interface ActiveBrowserSession {
@@ -73,6 +86,10 @@ interface ActiveBrowserSession {
   userEditedSelectors: Set<string>;
   mappedValues?: Map<string, MappedFieldInfo>;
   fillContext?: FormFillerContext;
+  /** Filler chosen for the page that was actually filled (it may differ from the listing's). */
+  filler?: AtsFiller;
+  /** Draft answers from the local AI, kept so later read-backs still show them. */
+  suggestions?: Map<string, string>;
 }
 
 export class ApplicationEngine {
@@ -80,7 +97,10 @@ export class ApplicationEngine {
   private applications: Map<string, ApplicationRecord> = new Map();
   private contexts: Map<string, ActiveBrowserSession> = new Map();
   private submittingIds: Set<string> = new Set();
+  private closingIds: Set<string> = new Set();
   private completedAttemptIds: Set<string> = new Set();
+  /** Job descriptions by application id, to ground AI drafts for open questions. */
+  private jobDescriptions: Map<string, string> = new Map();
   private options: ApplicationEngineOptions;
 
   constructor(options: ApplicationEngineOptions = {}) {
@@ -127,6 +147,59 @@ export class ApplicationEngine {
     return removed;
   }
 
+  getOpenSessionCount(): number {
+    return this.contexts.size;
+  }
+
+  async pruneDeadSessions(): Promise<number> {
+    let pruned = 0;
+    for (const [id, session] of Array.from(this.contexts.entries())) {
+      const browserConnected = session.context.browser()?.isConnected() ?? true;
+      if (session.page.isClosed() || !browserConnected) {
+        await this.cleanupSession(id);
+        pruned++;
+      }
+    }
+    return pruned;
+  }
+
+  private registerCloseListeners(id: string, browserContext: BrowserContext, page: Page): void {
+    const handleExternalClose = () => {
+      if (this.closingIds.has(id) || this.submittingIds.has(id)) return;
+      const session = this.contexts.get(id);
+      if (!session) return;
+
+      this.closingIds.add(id);
+      this.contexts.delete(id);
+      void session.context.close().catch(() => {});
+      if (session.tempDir) {
+        try {
+          fs.rmSync(session.tempDir, { recursive: true, force: true });
+        } catch {
+          // ignore temp cleanup failure
+        }
+      }
+
+      const record = this.applications.get(id);
+      if (
+        record &&
+        record.status !== 'submitted' &&
+        record.status !== 'cancelled' &&
+        record.status !== 'withdrawn'
+      ) {
+        record.status = 'needs_user';
+        record.stopReason = 'review_window_closed';
+        record.stopMessage = 'You closed the browser window. Click Reopen to continue.';
+        record.updatedAt = new Date().toISOString();
+        this.options.onSessionClosed?.(record);
+      }
+      this.closingIds.delete(id);
+    };
+
+    browserContext.on('close', handleExternalClose);
+    page.on('close', handleExternalClose);
+  }
+
   async closeAllSessions(): Promise<number> {
     const ids = Array.from(this.contexts.keys());
     for (const id of ids) {
@@ -142,6 +215,141 @@ export class ApplicationEngine {
       }
     }
     return this.fillers[this.fillers.length - 1]; // Generic fallback
+  }
+
+  /**
+   * Chooses the filler for the page that is open now: by URL first (boards.greenhouse.io,
+   * jobs.lever.co, ...), then by the page's markup when the URL says nothing (custom domains).
+   */
+  private async getFillerForPage(page: Page, fallbackUrl: string): Promise<AtsFiller> {
+    const url = page.url() && page.url() !== 'about:blank' ? page.url() : fallbackUrl;
+    const byUrl = this.getFiller(url);
+    if (byUrl.atsType !== 'generic') return byUrl;
+    const html = await page.content().catch(() => undefined);
+    return this.getFiller(url, html);
+  }
+
+  /**
+   * Fills the application on the session's page.
+   *
+   * Aggregator boards (Himalayas, Remote OK, ...) give us their listing page, not the employer's
+   * form. When the page is not an application form, this follows one clear "Apply" link or button
+   * once, in the same tab of the user's visible review window, and re-detects the ATS there.
+   * It never signs in, solves a CAPTCHA or passes a paywall: those stop with `needs_user`.
+   */
+  private async runFill(
+    id: string,
+    session: ActiveBrowserSession,
+    record: ApplicationRecord,
+    fillContext: FormFillerContext
+  ): Promise<FillResult> {
+    const page = session.page;
+    let followed = false;
+
+    for (;;) {
+      const filler = await this.getFillerForPage(page, record.applyUrl);
+      session.filler = filler;
+      record.atsType = filler.atsType;
+
+      // CAPTCHA and login walls are reported by the filler itself (never bypassed).
+      const blocked =
+        (await detectCaptchaInPage(page)).detected || (await detectLoginWall(page)).detected;
+      const detectedFields = blocked ? [] : await filler.detectFields(page);
+
+      if (blocked || looksLikeApplicationForm(detectedFields)) {
+        const { mappedValues } = mapFields(detectedFields, fillContext);
+        session.mappedValues = mappedValues;
+        const result = await filler.fillForm(page, fillContext);
+        if (result.mappedValues) session.mappedValues = result.mappedValues;
+        session.suggestions = result.suggestions;
+        return result;
+      }
+
+      if (followed) {
+        if (looksLikeAuthUrl(page.url())) {
+          return this.stopResult(page, 'login_wall', APPLY_LINK_MESSAGES.authTarget(hostOf(page.url())));
+        }
+        return this.stopResult(page, 'unrecognized_page', APPLY_LINK_MESSAGES.followedNoForm);
+      }
+
+      const target = await findApplyTarget(page);
+      if (target.kind === 'none') {
+        return this.stopResult(page, 'unrecognized_page', APPLY_LINK_MESSAGES.noApplyLink);
+      }
+      if (target.kind === 'ambiguous') {
+        return this.stopResult(page, 'unrecognized_page', APPLY_LINK_MESSAGES.ambiguous(target.labels));
+      }
+      if (target.kind === 'link' && looksLikeAuthUrl(target.href)) {
+        return this.stopResult(page, 'login_wall', APPLY_LINK_MESSAGES.authTarget(hostOf(target.href)));
+      }
+
+      await this.followApplyTarget(page, target);
+      followed = true;
+      record.timeline.push({
+        id: `tl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        status: 'filling',
+        timestamp: new Date().toISOString(),
+        title: `Followed the listing's "${target.label}" button to ${hostOf(page.url())}`,
+      });
+      await this.attachFieldWatchers(id, page);
+    }
+  }
+
+  /**
+   * Opens the Apply target in the same tab. Links are loaded directly (so `target="_blank"` does not
+   * spawn a second window); a button is clicked, and if the site opens a popup anyway, its URL is
+   * loaded in the review tab and the popup is closed.
+   */
+  private async followApplyTarget(page: Page, target: Exclude<ApplyTarget, { kind: 'none' | 'ambiguous' }>): Promise<void> {
+    if (target.kind === 'link') {
+      await page.goto(target.href, { waitUntil: 'load', timeout: 30000 });
+      return;
+    }
+
+    const context = page.context();
+    const before = page.url();
+    const popupPromise = context.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+    await page.locator(`[${APPLY_CANDIDATE_ATTR}="${target.index}"]`).first().click({ timeout: 5000 });
+
+    const popup = await Promise.race([
+      popupPromise,
+      page.waitForURL((u) => u.toString() !== before, { timeout: 5000 }).then(() => null).catch(() => null),
+    ]);
+    if (popup) {
+      await popup.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+      const popupUrl = popup.url();
+      await popup.close().catch(() => {});
+      if (popupUrl && popupUrl !== 'about:blank') {
+        await page.goto(popupUrl, { waitUntil: 'load', timeout: 30000 });
+        return;
+      }
+    }
+    // Same-tab navigation or an in-page form (modal): wait for the page to settle.
+    await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
+  }
+
+  private async stopResult(
+    page: Page,
+    stopReason: FillResult['stopReason'],
+    stopMessage: string
+  ): Promise<FillResult> {
+    let screenshot = '';
+    try {
+      const buffer = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 75 });
+      screenshot = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+    } catch {
+      // A missing screenshot never blocks the stop result.
+    }
+    return {
+      success: false,
+      status: 'needs_user',
+      stopReason,
+      stopMessage,
+      filledFields: [],
+      reviewChecklist: [],
+      screenshotBeforeSubmit: screenshot,
+      missingRequiredFields: [],
+    };
   }
 
   queueApplication(params: {
@@ -177,6 +385,7 @@ export class ApplicationEngine {
     };
 
     this.applications.set(id, record);
+    if (params.job.descriptionMarkdown) this.jobDescriptions.set(id, params.job.descriptionMarkdown);
     return record;
   }
 
@@ -202,8 +411,62 @@ export class ApplicationEngine {
       throw new Error(`Application with ID ${id} not found`);
     }
 
+    // B5: Clear any previous stop reason/message on new fill attempt
     record.status = 'filling';
+    record.stopReason = 'none';
+    record.stopMessage = undefined;
     record.updatedAt = new Date().toISOString();
+
+    // B4: Prune dead sessions before checking existing session or concurrency limits
+    await this.pruneDeadSessions();
+
+    // B3: Reuse existing live session (bring window to front & re-run fill) instead of relaunching
+    const existingSession = this.contexts.get(id);
+    if (existingSession) {
+      const alive =
+        !existingSession.page.isClosed() &&
+        existingSession.context.browser()?.isConnected() !== false;
+      if (alive) {
+        try {
+          await existingSession.page.bringToFront().catch(() => {});
+          const fillContext: FormFillerContext = {
+            profile: contextParams.profile,
+            tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
+            coverLetterText: contextParams.coverLetterText || record.coverLetterText,
+            answers: contextParams.answers,
+            company: record.company,
+            jobTitle: record.jobTitle,
+            jobDescription: this.jobDescriptions.get(id),
+            assistant: this.options.answerAssistant,
+            mode: record.mode,
+            userEditedSelectors: existingSession.userEditedSelectors,
+          };
+          existingSession.fillContext = fillContext;
+
+          const result: FillResult = await this.runFill(id, existingSession, record, fillContext);
+          record.status = result.status;
+          record.stopReason = result.stopReason;
+          record.stopMessage = result.stopMessage;
+          record.filledFields = result.filledFields;
+          record.reviewChecklist = result.reviewChecklist;
+          record.screenshotBeforeSubmit = result.screenshotBeforeSubmit;
+          record.screenshotConfirmation = result.screenshotConfirmation;
+          record.updatedAt = new Date().toISOString();
+
+          if (result.status === 'submitted') {
+            record.submittedAt = new Date().toISOString();
+            await this.cleanupSession(id);
+          } else if (result.status !== 'needs_review' && result.status !== 'needs_user') {
+            await this.cleanupSession(id);
+          }
+          return record;
+        } catch {
+          await this.cleanupSession(id);
+        }
+      } else {
+        await this.cleanupSession(id);
+      }
+    }
 
     const browserExe = this.options.browserExecutablePath || this.getBrowserPath();
     if (!browserExe) {
@@ -214,11 +477,12 @@ export class ApplicationEngine {
       return record;
     }
 
-    const maxContexts = this.options.maxConcurrentContexts ?? 2;
+    // B2: One review window at a time; never return failed because of the limit — queue instead
+    const maxContexts = this.options.maxConcurrentContexts ?? (record.mode === 'review' ? 1 : 2);
     if (this.contexts.size >= maxContexts && !this.contexts.has(id)) {
-      record.status = 'failed';
-      record.stopReason = 'unrecognized_page';
-      record.stopMessage = `Max concurrent browser contexts reached (limit: ${maxContexts}). Complete or cancel an open review first.`;
+      record.status = 'ready_to_fill';
+      record.stopReason = 'none';
+      record.stopMessage = undefined;
       record.updatedAt = new Date().toISOString();
       return record;
     }
@@ -265,6 +529,10 @@ export class ApplicationEngine {
         tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
         coverLetterText: contextParams.coverLetterText || record.coverLetterText,
         answers: contextParams.answers,
+        company: record.company,
+        jobTitle: record.jobTitle,
+        jobDescription: this.jobDescriptions.get(id),
+        assistant: this.options.answerAssistant,
         mode: record.mode,
         userEditedSelectors,
       };
@@ -275,21 +543,15 @@ export class ApplicationEngine {
         userEditedSelectors,
         fillContext,
       });
+      this.registerCloseListeners(id, browserContext, page);
 
       // Navigate to apply URL
       await page.goto(record.applyUrl, { waitUntil: 'load', timeout: 30000 });
       await this.attachFieldWatchers(id, page);
 
-      // Determine ATS Filler
-      const filler = this.getFiller(record.applyUrl);
-      record.atsType = filler.atsType;
-
-      const detectedFields = await filler.detectFields(page);
-      const { mappedValues } = mapFields(detectedFields, fillContext);
-      const sessionObj = this.contexts.get(id);
-      if (sessionObj) sessionObj.mappedValues = mappedValues;
-
-      const result: FillResult = await filler.fillForm(page, fillContext);
+      const session = this.contexts.get(id);
+      if (!session) throw new Error('The browser window was closed before form filling completed.');
+      const result: FillResult = await this.runFill(id, session, record, fillContext);
 
       record.status = result.status;
       record.stopReason = result.stopReason;
@@ -322,21 +584,48 @@ export class ApplicationEngine {
     }
   }
 
+  /**
+   * Watches the applicant's own edits in the review window. The page marks whatever was changed
+   * (an input, a Yes/No button, the dropdown an option was picked in) with data-kaarjoo-edited;
+   * the engine then maps those marks to questions, so it works for every selector style.
+   */
   private async attachFieldWatchers(appId: string, page: Page): Promise<void> {
     try {
-      await page.exposeFunction('__kaarjooFieldChanged', async (selector: string) => {
+      await page.exposeFunction('__kaarjooFieldChanged', async () => {
         const session = this.contexts.get(appId);
         const record = this.applications.get(appId);
         if (!session || !record) return;
-        session.userEditedSelectors.add(selector);
-        const filler = this.getFiller(record.applyUrl);
+        const filler = session.filler ?? this.getFiller(record.applyUrl);
         const fields = await filler.detectFields(session.page);
+        const edited = await session.page
+          .evaluate(
+            (groups) =>
+              groups
+                .filter((g) =>
+                  g.selectors.some((sel) => {
+                    try {
+                      const el = document.querySelector(sel);
+                      return !!el && (el.getAttribute('data-kaarjoo-edited') === '1' || !!el.closest('[data-kaarjoo-edited]'));
+                    } catch {
+                      return false;
+                    }
+                  })
+                )
+                .map((g) => g.selector),
+            fields.map((f) => ({
+              selector: f.selector,
+              selectors: [f.selector, ...((f.options ?? []).map((o) => o.selector).filter(Boolean) as string[])],
+            }))
+          )
+          .catch(() => [] as string[]);
+        for (const sel of edited) session.userEditedSelectors.add(sel);
         const { reviewChecklist } = await filler.readBackChecklist(
           session.page,
           fields,
           session.mappedValues,
           undefined,
-          session.userEditedSelectors
+          session.userEditedSelectors,
+          session.suggestions
         );
         record.reviewChecklist = reviewChecklist;
         record.updatedAt = new Date().toISOString();
@@ -346,29 +635,123 @@ export class ApplicationEngine {
       // Already exposed on this page
     }
 
+    await ensurePageNameShim(page);
     await page
       .evaluate(() => {
         if ((window as any).__kaarjooWatcherAttached) return;
         (window as any).__kaarjooWatcherAttached = true;
-        const computeSelector = (el: HTMLElement): string => {
-          if (el.id) return `#${el.id}`;
-          const name = el.getAttribute('name');
-          if (name) return `${el.tagName.toLowerCase()}[name="${name}"]`;
-          return el.tagName.toLowerCase();
+        let lastCombobox: Element | null = null;
+        const mark = (el: Element | null) => {
+          if (el) el.setAttribute('data-kaarjoo-edited', '1');
         };
-        const handler = (ev: Event) => {
+        const notify = () => (window as any).__kaarjooFieldChanged?.();
+        const onInput = (ev: Event) => {
           if ((window as any).__kaarjooFilling) return;
           const target = ev.target as HTMLElement | null;
-          if (!target) return;
-          const tag = target.tagName.toLowerCase();
-          if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
-          const sel = computeSelector(target);
-          (window as any).__kaarjooFieldChanged?.(sel);
+          if (!target || !/^(input|textarea|select)$/i.test(target.tagName)) return;
+          mark(target);
+          notify();
         };
-        document.addEventListener('input', handler, true);
-        document.addEventListener('change', handler, true);
+        document.addEventListener('input', onInput, true);
+        document.addEventListener('change', onInput, true);
+        document.addEventListener(
+          'focusin',
+          (ev) => {
+            const t = ev.target as Element | null;
+            if (t && t.getAttribute('role') === 'combobox') lastCombobox = t;
+          },
+          true
+        );
+        document.addEventListener(
+          'click',
+          (ev) => {
+            if ((window as any).__kaarjooFilling) return;
+            const target = ev.target as Element | null;
+            if (!target) return;
+            const button = target.closest('button[data-option]');
+            if (button) {
+              mark(button);
+              setTimeout(notify, 50);
+              return;
+            }
+            if (target.closest('[role="option"]') && lastCombobox) {
+              mark(lastCombobox);
+              setTimeout(notify, 80);
+            }
+          },
+          true
+        );
       })
       .catch(() => {});
+  }
+
+  /**
+   * Fills specific questions in the open review window with answers the applicant gave in the
+   * app (e.g. from the "Kaarjoo needs answers" card). A question with options only accepts one
+   * of its own options. Returns the refreshed checklist.
+   */
+  async answerFields(
+    id: string,
+    answers: Array<{ fieldId: string; label?: string; value: string }>
+  ): Promise<{
+    reviewChecklist: ReviewChecklistItem[];
+    missingRequiredFields: string[];
+    results: Array<{ fieldId: string; ok: boolean; error?: string }>;
+  }> {
+    const record = this.applications.get(id);
+    const session = this.contexts.get(id);
+    if (!record) throw new Error(`Application ${id} not found`);
+    if (!session || session.page.isClosed()) throw new Error(`Active browser session for application ${id} expired or closed`);
+
+    const page = session.page;
+    const filler = session.filler ?? this.getFiller(record.applyUrl);
+    const fields = await filler.detectFields(page);
+    const results: Array<{ fieldId: string; ok: boolean; error?: string }> = [];
+    session.mappedValues = session.mappedValues ?? new Map();
+
+    await page.evaluate(() => {
+      (window as any).__kaarjooFilling = true;
+    }).catch(() => {});
+    try {
+      const wanted = fields.filter((f) => answers.some((a) => a.fieldId === f.id || (a.label && a.label === f.label)));
+      await readComboboxOptions(page, wanted);
+      for (const answer of answers) {
+        const field = fields.find((f) => f.id === answer.fieldId) ?? fields.find((f) => answer.label !== undefined && f.label === answer.label);
+        if (!field) {
+          results.push({ fieldId: answer.fieldId, ok: false, error: 'This question is no longer on the form' });
+          continue;
+        }
+        const mapping = resolveMapping(field, { value: answer.value, confidence: 1, source: 'user', category: 'screening' });
+        if (!mapping) {
+          results.push({ fieldId: answer.fieldId, ok: false, error: `"${answer.value}" is not one of the choices` });
+          continue;
+        }
+        try {
+          await filler.fillOneField(page, field, mapping);
+          session.mappedValues.set(field.selector, mapping);
+          results.push({ fieldId: answer.fieldId, ok: true });
+        } catch (err) {
+          results.push({ fieldId: answer.fieldId, ok: false, error: err instanceof Error ? err.message : String(err) });
+        }
+      }
+    } finally {
+      await page.evaluate(() => {
+        (window as any).__kaarjooFilling = false;
+      }).catch(() => {});
+    }
+
+    const { reviewChecklist, missingRequiredFields } = await filler.readBackChecklist(
+      page,
+      fields,
+      session.mappedValues,
+      undefined,
+      session.userEditedSelectors,
+      session.suggestions
+    );
+    record.reviewChecklist = reviewChecklist;
+    record.updatedAt = new Date().toISOString();
+    this.options.onFieldChanged?.(id, reviewChecklist);
+    return { reviewChecklist, missingRequiredFields, results };
   }
 
   async resumeApplication(
@@ -406,7 +789,6 @@ export class ApplicationEngine {
       return record;
     }
 
-    const filler = this.getFiller(record.applyUrl);
     const fillContext: FormFillerContext = {
       profile: contextParams?.profile ?? session.fillContext!.profile,
       tailoredResumePath:
@@ -420,11 +802,7 @@ export class ApplicationEngine {
     session.fillContext = fillContext;
     await this.attachFieldWatchers(id, session.page);
 
-    const detectedFields = await filler.detectFields(session.page);
-    const { mappedValues } = mapFields(detectedFields, fillContext);
-    session.mappedValues = mappedValues;
-
-    const result = await filler.fillForm(session.page, fillContext);
+    const result = await this.runFill(id, session, record, fillContext);
     record.status = result.status;
     record.stopReason = result.stopReason;
     record.stopMessage = result.stopMessage;
@@ -491,7 +869,7 @@ export class ApplicationEngine {
       throw new Error(`Active browser session for application ${id} expired or closed`);
     }
 
-    const filler = this.getFiller(record.applyUrl);
+    const filler = session.filler ?? this.getFiller(record.applyUrl);
 
     // Re-read all fields from live DOM before submitting
     const fields = await filler.detectFields(session.page);
@@ -570,6 +948,8 @@ export class ApplicationEngine {
   private async cleanupSession(id: string): Promise<void> {
     const session = this.contexts.get(id);
     if (session) {
+      this.closingIds.add(id);
+      this.contexts.delete(id);
       try {
         await session.context.close();
       } catch {
@@ -582,7 +962,7 @@ export class ApplicationEngine {
           // ignore
         }
       }
-      this.contexts.delete(id);
+      this.closingIds.delete(id);
     }
   }
 
@@ -593,5 +973,13 @@ export class ApplicationEngine {
     const edge = browsers.find((b) => b.name === 'msedge');
     if (edge) return edge.executablePath;
     return browsers[0]?.executablePath;
+  }
+}
+
+function hostOf(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).host || rawUrl;
+  } catch {
+    return rawUrl;
   }
 }

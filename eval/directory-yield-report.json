@@ -1,0 +1,281 @@
+{
+  "generatedAt": "2026-11-30T10:12:46.420Z",
+  "profile": {
+    "titles": [
+      "Front-End Developer",
+      "Frontend Engineer",
+      "React Developer"
+    ],
+    "skills": [
+      "React",
+      "TypeScript",
+      "JavaScript",
+      "CSS",
+      "Next.js"
+    ]
+  },
+  "runs": [
+    {
+      "remoteOnly": 0,
+      "run": 1,
+      "seconds": 69,
+      "jobs": 200,
+      "fillableFrontendThisRun": 18,
+      "failedSources": 13
+    },
+    {
+      "remoteOnly": 0,
+      "run": 2,
+      "seconds": 45,
+      "jobs": 200,
+      "fillableFrontendThisRun": 15,
+      "failedSources": 2
+    },
+    {
+      "remoteOnly": 0,
+      "run": 3,
+      "seconds": 23,
+      "jobs": 200,
+      "fillableFrontendThisRun": 27,
+      "failedSources": 0
+    },
+    {
+      "remoteOnly": 1,
+      "run": 1,
+      "seconds": 26,
+      "jobs": 200,
+      "fillableFrontendThisRun": 27,
+      "failedSources": 2
+    },
+    {
+      "remoteOnly": 1,
+      "run": 2,
+      "seconds": 22,
+      "jobs": 200,
+      "fillableFrontendThisRun": 44,
+      "failedSources": 0
+    },
+    {
+      "remoteOnly": 1,
+      "run": 3,
+      "seconds": 12,
+      "jobs": 200,
+      "fillableFrontendThisRun": 47,
+      "failedSources": 0
+    }
+  ],
+  "summary": {
+    "directoryBoards": 3476,
+    "directoryFrontendOpeningsAtBuild": 491,
+    "distinctJobs": 668,
+    "distinctFrontend": 133,
+    "distinctFrontendFillable": 78,
+    "distinctFrontendManualOnly": 55,
+    "byMethod": {
+      "manual": 102,
+      "auto": 566
+    }
+  },
+  "examples": [
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Spain",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Indonesia",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Ireland",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Portugal",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "India",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Sydney, Australia",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Netherlands",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Germany",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Poland",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Engineer",
+      "company": "Bjakcareer",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "United States",
+      "source": "ashby"
+    },
+    {
+      "title": "Senior Fullstack Engineer",
+      "company": "Applied Intuition",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "London",
+      "source": "ashby"
+    },
+    {
+      "title": "Director, Product Management, Consumer Frontend",
+      "company": "Roblox",
+      "method": "auto",
+      "family": "frontend",
+      "location": "San Mateo, CA, United States",
+      "source": "greenhouse"
+    },
+    {
+      "title": "Member of Technical Staff / Fullstack Engineer",
+      "company": "Clera",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "San Francisco",
+      "source": "ashby"
+    },
+    {
+      "title": "Staff Software Engineer, Frontend",
+      "company": "Harvey",
+      "method": "auto",
+      "family": "frontend",
+      "location": "Toronto",
+      "source": "ashby"
+    },
+    {
+      "title": "Staff Software Engineer, Frontend",
+      "company": "Harvey",
+      "method": "auto",
+      "family": "frontend",
+      "location": "San Francisco",
+      "source": "ashby"
+    },
+    {
+      "title": "Senior Software Engineer, Full Stack - NYC",
+      "company": "Harvey",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "New York",
+      "source": "ashby"
+    },
+    {
+      "title": "Frontend Web Developer",
+      "company": "Airapps",
+      "method": "auto",
+      "family": "frontend",
+      "location": "Amsterdam",
+      "source": "ashby"
+    },
+    {
+      "title": "Frontend Web Developer",
+      "company": "Airapps",
+      "method": "auto",
+      "family": "frontend",
+      "location": "San Francisco",
+      "source": "ashby"
+    },
+    {
+      "title": "Senior Software Engineer (Typescript / Front-end) - AI/ML",
+      "company": "ClickHouse",
+      "method": "auto",
+      "family": "frontend",
+      "location": "United States",
+      "source": "ashby"
+    },
+    {
+      "title": "Senior Software Engineer (Typescript / Front-end) - AI/ML",
+      "company": "ClickHouse",
+      "method": "auto",
+      "family": "frontend",
+      "location": "Canada",
+      "source": "ashby"
+    },
+    {
+      "title": "Full Stack Software Engineer - Billing Team",
+      "company": "ClickHouse",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "Europe or US",
+      "source": "ashby"
+    },
+    {
+      "title": "Senior Full Stack Engineer - ClickStack",
+      "company": "ClickHouse",
+      "method": "auto",
+      "family": "fullstack",
+      "location": "United States",
+      "source": "ashby"
+    },
+    {
+      "title": "Engineering Director, Frontend",
+      "company": "OKX",
+      "method": "auto",
+      "family": "frontend",
+      "location": "Singapore, Singapore",
+      "source": "greenhouse"
+    },
+    {
+      "title": "Engineering Director, Frontend Business Lead",
+      "company": "OKX",
+      "method": "auto",
+      "family": "frontend",
+      "location": "Singapore, Singapore",
+      "source": "greenhouse"
+    },
+    {
+      "title": "Frontend Business Engineering Director",
+      "company": "OKX",
+      "method": "auto",
+      "family": "frontend",
+      "location": "APAC",
+      "source": "greenhouse"
+    }
+  ]
+}

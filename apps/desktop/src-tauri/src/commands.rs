@@ -11,6 +11,9 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 const MAX_RESUME_BYTES: u64 = 25 * 1024 * 1024; // 25 MB
+/// Minimum match score a discovered job needs before the pipeline shows it.
+/// eval/scripts/run-discovery-eval.ts asserts against the same value.
+pub(crate) const DISCOVERY_MIN_SCORE: f64 = 55.0;
 
 // -----------------------------------------------------------------------------
 // System
@@ -46,7 +49,10 @@ pub async fn profile_get(state: State<'_, AppState>) -> Result<Option<UserProfil
 
 #[tauri::command]
 #[specta::specta]
-pub async fn profile_save(state: State<'_, AppState>, profile: UserProfileDto) -> Result<(), String> {
+pub async fn profile_save(
+    state: State<'_, AppState>,
+    profile: UserProfileDto,
+) -> Result<(), String> {
     db::save_profile(&state.pool, &profile)
         .await
         .map_err(|e| format!("Database error saving profile: {}", e))
@@ -61,19 +67,26 @@ fn verify_magic_bytes(ext: &str, bytes: &[u8]) -> Result<(), String> {
         }
         "docx" | "odt" => {
             if !bytes.starts_with(&[0x50, 0x4B, 0x03, 0x04]) {
-                return Err(format!("File extension is .{} but magic bytes do not match ZIP (PK)", ext));
+                return Err(format!(
+                    "File extension is .{} but magic bytes do not match ZIP (PK)",
+                    ext
+                ));
             }
         }
         "doc" => {
             let is_ole = bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
             let is_text = std::str::from_utf8(bytes).is_ok();
             if !is_ole && !is_text {
-                return Err("File extension is .doc but content is neither OLE2 nor valid text".to_string());
+                return Err(
+                    "File extension is .doc but content is neither OLE2 nor valid text".to_string(),
+                );
             }
         }
         "rtf" => {
             if !bytes.starts_with(b"{\\rtf") {
-                return Err("File extension is .rtf but magic bytes do not match {\\rtf".to_string());
+                return Err(
+                    "File extension is .rtf but magic bytes do not match {\\rtf".to_string()
+                );
             }
         }
         "png" => {
@@ -83,17 +96,24 @@ fn verify_magic_bytes(ext: &str, bytes: &[u8]) -> Result<(), String> {
         }
         "jpg" | "jpeg" => {
             if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-                return Err("File extension is .jpg/.jpeg but magic bytes do not match JPEG".to_string());
+                return Err(
+                    "File extension is .jpg/.jpeg but magic bytes do not match JPEG".to_string(),
+                );
             }
         }
         "webp" => {
             if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
-                return Err("File extension is .webp but magic bytes do not match RIFF/WEBP".to_string());
+                return Err(
+                    "File extension is .webp but magic bytes do not match RIFF/WEBP".to_string(),
+                );
             }
         }
         "txt" | "md" => {
             if bytes.contains(&0) || std::str::from_utf8(bytes).is_err() {
-                return Err(format!("File extension is .{} but content is not valid UTF-8 text", ext));
+                return Err(format!(
+                    "File extension is .{} but content is not valid UTF-8 text",
+                    ext
+                ));
             }
         }
         _ => {
@@ -128,8 +148,8 @@ pub fn stage_resume_source_file(
         ));
     }
 
-    let bytes = std::fs::read(source_path)
-        .map_err(|e| format!("Failed to read selected file: {}", e))?;
+    let bytes =
+        std::fs::read(source_path).map_err(|e| format!("Failed to read selected file: {}", e))?;
     verify_magic_bytes(&ext, &bytes)?;
 
     let sha_hex = hex::encode(Sha256::digest(&bytes));
@@ -158,7 +178,9 @@ pub async fn profile_import_resume(
             .file()
             .add_filter(
                 "Resume & Scanned Documents",
-                &["pdf", "docx", "doc", "odt", "rtf", "txt", "md", "png", "jpg", "jpeg", "webp"],
+                &[
+                    "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "png", "jpg", "jpeg", "webp",
+                ],
             )
             .blocking_pick_file()
     })
@@ -236,7 +258,12 @@ pub async fn profile_import_resume(
 }
 
 fn detect_mime_from_ext(path: &std::path::Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
         Some("pdf") => "application/pdf",
         Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         Some("doc") => "application/msword",
@@ -294,29 +321,196 @@ pub async fn profile_clear(state: State<'_, AppState>) -> Result<(), String> {
 // Jobs
 // -----------------------------------------------------------------------------
 
-#[tauri::command]
-#[specta::specta]
-pub async fn jobs_search(
-    state: State<'_, AppState>,
+pub(crate) async fn enrich_search_query(
+    pool: &db::DbPool,
     mut query: JobsSearchQueryDto,
-) -> Result<JobsSearchResponseDto, String> {
-    // P1-7: Automatically include profile/preferences locations (e.g., Afghanistan/Kabul) when query.locations is empty
-    let profile_opt = db::get_profile(&state.pool).await.ok().flatten();
-    if query.locations.as_ref().map_or(true, |l| l.is_empty()) {
+) -> (Option<UserProfileDto>, JobsSearchQueryDto) {
+    let profile_opt = db::get_profile(pool).await.ok().flatten();
+    let settings = db::get_all_settings(pool).await.unwrap_or_default();
+
+    let mut titles: Vec<String> = query
+        .titles
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if titles.is_empty() {
         if let Some(ref prof) = profile_opt {
-            let mut locs = Vec::new();
-            if let Some(ref loc) = prof.contact.location {
-                if !loc.is_empty() {
-                    locs.push(loc.clone());
+            for t in &prof.target_titles {
+                let trimmed = t.trim();
+                if !trimmed.is_empty() && !titles.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
+                    titles.push(trimmed.to_string());
                 }
             }
-            if !locs.is_empty() {
-                query.locations = Some(locs);
+            if titles.is_empty() {
+                if let Some(first_exp) = prof.experiences.first() {
+                    if let Some(ref exp_title) = first_exp.title {
+                        let trimmed = exp_title.trim();
+                        if !trimmed.is_empty() {
+                            titles.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(pref_titles) = settings.get("pref.desiredTitles") {
+            let parsed: Vec<String> = if pref_titles.trim_start().starts_with('[') {
+                serde_json::from_str(pref_titles).unwrap_or_default()
+            } else {
+                pref_titles
+                    .split(|c| c == ',' || c == ';' || c == '\n')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            };
+            for t in parsed {
+                if !titles.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+                    titles.push(t);
+                }
+            }
+        }
+    }
+    if !titles.is_empty() {
+        query.titles = Some(titles);
+    }
+
+    if query.skills.as_ref().map_or(true, |s| s.is_empty()) {
+        if let Some(ref prof) = profile_opt {
+            let skills: Vec<String> = prof
+                .skills
+                .iter()
+                .map(|s| s.name.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !skills.is_empty() {
+                query.skills = Some(skills);
             }
         }
     }
 
-    let params = serde_json::to_value(&query).unwrap_or(json!({}));
+    let mut locs: Vec<String> = query
+        .locations
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if locs.is_empty() {
+        if let Some(pref_locs) = settings.get("pref.locations") {
+            for part in pref_locs.split(|c| c == ',' || c == ';' || c == '\n') {
+                let trimmed = part.trim();
+                if !trimmed.is_empty() && !locs.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
+                    locs.push(trimmed.to_string());
+                }
+            }
+        }
+        if locs.is_empty() {
+            if let Some(ref prof) = profile_opt {
+                if let Some(ref loc) = prof.contact.location {
+                    let trimmed = loc.trim();
+                    if !trimmed.is_empty() {
+                        locs.push(trimmed.to_string());
+                    }
+                }
+            }
+        }
+        if !locs.is_empty() {
+            query.locations = Some(locs.clone());
+        }
+    }
+
+    if query.remote_only.is_none() {
+        let pref_remote = settings
+            .get("pref.remote")
+            .map(|s| s.as_str())
+            .unwrap_or("");
+        let has_physical_loc = locs.iter().any(|l| !l.eq_ignore_ascii_case("remote"));
+        if pref_remote.eq_ignore_ascii_case("remote") && !has_physical_loc {
+            query.remote_only = Some(true);
+        }
+    }
+
+    (profile_opt, query)
+}
+
+pub(crate) fn apply_matches_to_search_jobs(
+    mut jobs: Vec<JobPostingDto>,
+    matches: &[MatchResultDto],
+) -> Vec<JobPostingDto> {
+    let score_map: std::collections::HashMap<&str, f64> = matches
+        .iter()
+        .map(|m| (m.job_id.as_str(), m.score))
+        .collect();
+
+    for job in &mut jobs {
+        if let Some(&score) = score_map.get(job.id.as_str()) {
+            job.match_score = Some(score);
+        }
+    }
+
+    jobs.sort_by(|a, b| {
+        let sa = a.match_score.unwrap_or(-1.0);
+        let sb = b.match_score.unwrap_or(-1.0);
+        sb.partial_cmp(&sa)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+
+    jobs
+}
+
+/// Keeps only jobs that cleared the discovery threshold. If ranking failed for the whole
+/// search (no job has a score), the unranked list is returned so the user still sees the
+/// role-filtered results instead of an empty drawer.
+pub(crate) fn filter_discovery_results(jobs: Vec<JobPostingDto>) -> Vec<JobPostingDto> {
+    if jobs.iter().all(|j| j.match_score.is_none()) {
+        if !jobs.is_empty() {
+            tracing::warn!(
+                count = jobs.len(),
+                "Discovery results are unranked; returning them without the score threshold"
+            );
+        }
+        return jobs;
+    }
+    jobs.into_iter()
+        .filter(|j| j.match_score.is_some_and(|s| s >= DISCOVERY_MIN_SCORE))
+        .collect()
+}
+
+pub(crate) async fn persist_search_results_and_matches(
+    pool: &db::DbPool,
+    mut jobs: Vec<JobPostingDto>,
+    matches: &[MatchResultDto],
+) -> Result<Vec<JobPostingDto>, String> {
+    let _ = db::mark_stale_jobs(pool, 14).await;
+    db::save_jobs_batch(pool, &mut jobs)
+        .await
+        .map_err(|e| format!("Database error saving search jobs: {}", e))?;
+
+    for m in matches {
+        if let Err(e) = db::save_match(pool, m).await {
+            tracing::warn!(job_id = %m.job_id, error = %e, "Failed to persist match row");
+        }
+    }
+
+    Ok(apply_matches_to_search_jobs(jobs, matches))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn jobs_search(
+    state: State<'_, AppState>,
+    query: JobsSearchQueryDto,
+) -> Result<JobsSearchResponseDto, String> {
+    let _ = db::mark_stale_jobs(&state.pool, 14).await;
+    let (profile_opt, enriched_query) = enrich_search_query(&state.pool, query).await;
+
+    let params = serde_json::to_value(&enriched_query).unwrap_or(json!({}));
     let res = state.engine.request("jobs.search", params).await?;
 
     let (jobs, sources): (Vec<JobPostingDto>, Vec<SourceSearchStatusDto>) =
@@ -334,60 +528,37 @@ pub async fn jobs_search(
             (j, Vec::new())
         };
 
-    // Persist discovered jobs into SQLite
-    let _ = db::save_jobs_batch(&state.pool, &jobs).await;
-
-    // Return current stored jobs
-    let mut stored = db::get_jobs(
-        &state.pool,
-        query.ats_type.as_deref(),
-        query.remote_only.map(|r| if r { "remote" } else { "all" }),
-        query.company.as_deref(),
-        query.limit.unwrap_or(50) as i64,
-    )
-    .await
-    .map_err(|e| format!("Database error querying jobs: {}", e))?;
-
-    // Score and rank against candidate profile so only CV-relevant jobs surface
-    if let Some(profile) = profile_opt {
-        if !stored.is_empty() {
-            if let Ok(rank_res) = state
+    // Score and rank ALL jobs returned by THIS search (never substituting old DB top 30)
+    let matches: Vec<MatchResultDto> = if let Some(profile) = profile_opt {
+        if !jobs.is_empty() {
+            match state
                 .engine
                 .request(
                     "matching.rankAllJobs",
-                    json!({ "profile": profile, "jobs": stored }),
+                    json!({ "profile": profile, "jobs": jobs }),
                 )
                 .await
             {
-                if let Ok(matches) = serde_json::from_value::<Vec<MatchResultDto>>(rank_res) {
-                    for m in &matches {
-                        let _ = db::save_match(&state.pool, m).await;
-                    }
-                    if let Ok(ranked_jobs) = db::get_jobs(
-                        &state.pool,
-                        query.ats_type.as_deref(),
-                        query.remote_only.map(|r| if r { "remote" } else { "all" }),
-                        query.company.as_deref(),
-                        query.limit.unwrap_or(50) as i64,
-                    )
-                    .await
-                    {
-                        stored = ranked_jobs;
-                    }
+                Ok(rank_res) => {
+                    serde_json::from_value::<Vec<MatchResultDto>>(rank_res).unwrap_or_default()
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "matching.rankAllJobs failed; returning unranked search results");
+                    Vec::new()
                 }
             }
+        } else {
+            Vec::new()
         }
+    } else {
+        Vec::new()
+    };
 
-        // Strictly filter to CV-matched jobs (score >= 55); never fall back to unfiltered list
-        let filtered: Vec<JobPostingDto> = stored
-            .into_iter()
-            .filter(|j| j.match_score.unwrap_or(0.0) >= 55.0)
-            .collect();
-        stored = filtered;
-    }
+    let ranked_this_search =
+        persist_search_results_and_matches(&state.pool, jobs, &matches).await?;
 
     Ok(JobsSearchResponseDto {
-        jobs: stored,
+        jobs: ranked_this_search,
         sources,
     })
 }
@@ -414,7 +585,10 @@ pub async fn jobs_get_all(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn jobs_get(state: State<'_, AppState>, id: String) -> Result<Option<JobPostingDto>, String> {
+pub async fn jobs_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<JobPostingDto>, String> {
     db::get_job_by_id(&state.pool, &id)
         .await
         .map_err(|e| format!("Database error fetching job: {}", e))
@@ -511,8 +685,8 @@ pub async fn matching_score_job(
 
     let res = state.engine.request("matching.scoreJob", params).await?;
 
-    let match_result: MatchResultDto = serde_json::from_value(res)
-        .map_err(|e| format!("Failed to parse match result: {}", e))?;
+    let match_result: MatchResultDto =
+        serde_json::from_value(res).map_err(|e| format!("Failed to parse match result: {}", e))?;
 
     // Persist match in database
     db::save_match(&state.pool, &match_result)
@@ -559,7 +733,10 @@ pub async fn matching_record_feedback(
     feedback: String,
 ) -> Result<(), String> {
     if feedback != "relevant" && feedback != "irrelevant" {
-        return Err(format!("Invalid feedback '{}': must be 'relevant' or 'irrelevant'", feedback));
+        return Err(format!(
+            "Invalid feedback '{}': must be 'relevant' or 'irrelevant'",
+            feedback
+        ));
     }
 
     db::save_feedback(&state.pool, &job_id, &feedback)
@@ -628,7 +805,10 @@ pub async fn documents_export_pdf(
 ) -> Result<String, String> {
     let res = state
         .engine
-        .request("documents.exportPdf", json!({ "html": html, "filename": filename }))
+        .request(
+            "documents.exportPdf",
+            json!({ "html": html, "filename": filename }),
+        )
         .await?;
 
     let path = res
@@ -668,7 +848,9 @@ pub async fn documents_export_docx(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn applications_get_all(state: State<'_, AppState>) -> Result<Vec<ApplicationRecordDto>, String> {
+pub async fn applications_get_all(
+    state: State<'_, AppState>,
+) -> Result<Vec<ApplicationRecordDto>, String> {
     db::get_all_applications(&state.pool)
         .await
         .map_err(|e| format!("Database error fetching applications: {}", e))
@@ -705,7 +887,9 @@ pub async fn applications_create(
         .ok_or_else(|| format!("Job '{}' not found", job_id))?;
 
     // P1-4: Return existing application row for (job_id, profile_id) instead of duplicating
-    if let Ok(Some(mut existing)) = db::get_application_by_job_and_profile(&state.pool, &job.id, &profile.id).await {
+    if let Ok(Some(mut existing)) =
+        db::get_application_by_job_and_profile(&state.pool, &job.id, &profile.id).await
+    {
         let mut changed = false;
         if existing.tailored_resume_path.is_none() && resume_path.is_some() {
             existing.tailored_resume_path = resume_path;
@@ -778,6 +962,18 @@ pub async fn applications_update_status(
 ) -> Result<(), String> {
     let event = application_fsm::user_event_from_status(&status)?;
     application_fsm::transition_application(&state.pool, &id, event, Some(&app_handle)).await?;
+    if matches!(status.as_str(), "withdrawn" | "cancelled") {
+        let _ = state
+            .engine
+            .request("application.cancel", json!({ "id": id }))
+            .await;
+        let handle = app_handle.clone();
+        let pool = state.pool.clone();
+        let engine = state.engine.clone();
+        tauri::async_runtime::spawn(async move {
+            promote_next_ready_to_fill(handle, pool, engine).await;
+        });
+    }
     Ok(())
 }
 
@@ -811,16 +1007,47 @@ pub async fn pipeline_start_discovery(
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "No candidate profile found.".to_string())?;
 
-    let keywords: Vec<String> = profile.skills.iter().map(|s| s.name.clone()).take(6).collect();
+    let mut titles: Vec<String> = profile
+        .target_titles
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if titles.is_empty() {
+        if let Some(first_exp) = profile.experiences.first() {
+            if let Some(ref exp_title) = first_exp.title {
+                let trimmed = exp_title.trim();
+                if !trimmed.is_empty() {
+                    titles.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+    let skills: Vec<String> = profile
+        .skills
+        .iter()
+        .map(|s| s.name.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     let search_res = jobs_search(
         state.clone(),
         JobsSearchQueryDto {
-            keywords: if keywords.is_empty() { None } else { Some(keywords) },
+            keywords: None,
+            titles: if titles.is_empty() {
+                None
+            } else {
+                Some(titles)
+            },
+            skills: if skills.is_empty() {
+                None
+            } else {
+                Some(skills)
+            },
             locations: None,
             remote_only: None,
             company: None,
             ats_type: None,
-            limit: Some(30),
+            limit: Some(200),
         },
     )
     .await?;
@@ -829,7 +1056,8 @@ pub async fn pipeline_start_discovery(
         && search_res.sources.iter().all(|s| s.status == "failed")
         && search_res.jobs.is_empty()
     {
-        let err_msg = "All job sources failed to respond. Check your internet connection and try again.";
+        let err_msg =
+            "All job sources failed to respond. Check your internet connection and try again.";
         let _ = db::update_task_status(&state.pool, &task_id, "failed", None, Some(err_msg)).await;
         return Err(err_msg.to_string());
     }
@@ -839,7 +1067,7 @@ pub async fn pipeline_start_discovery(
         "task:progress",
         json!({ "taskId": task_id, "stage": "discover", "pct": 100, "message": "Discovery complete" }),
     );
-    Ok(search_res.jobs)
+    Ok(filter_discovery_results(search_res.jobs))
 }
 
 pub(crate) fn extract_export_pdf_path(pdf_val: &serde_json::Value) -> Option<String> {
@@ -880,11 +1108,21 @@ pub async fn applications_prepare(
     let total = job_ids.len().max(1);
 
     for (idx, job_id) in job_ids.iter().enumerate() {
-        if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+        if state
+            .pipeline_cancelled
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             break;
         }
         let task_id = format!("task_prep_{}", uuid::Uuid::new_v4().simple());
-        if let Err(e) = db::create_task(&state.pool, &task_id, "tailor", &json!({ "jobId": job_id }).to_string()).await {
+        if let Err(e) = db::create_task(
+            &state.pool,
+            &task_id,
+            "tailor",
+            &json!({ "jobId": job_id }).to_string(),
+        )
+        .await
+        {
             tracing::warn!(job_id = %job_id, error = %e, "Failed to persist tailor task row");
         }
         let pct = ((idx + 1) * 100) / total;
@@ -899,7 +1137,11 @@ pub async fn applications_prepare(
 
         match db::get_job_by_id(&state.pool, job_id).await {
             Ok(Some(job)) => {
-                let doc_lang = if job.description_markdown.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+                let doc_lang = if job
+                    .description_markdown
+                    .chars()
+                    .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+                {
                     "fa"
                 } else {
                     "en"
@@ -977,7 +1219,8 @@ pub async fn applications_prepare(
                 "[]",
             )
             .await;
-            let _ = db::update_task_status(&state.pool, &task_id, "failed", None, Some(err_msg)).await;
+            let _ =
+                db::update_task_status(&state.pool, &task_id, "failed", None, Some(err_msg)).await;
             let updated = db::get_application_by_id(&state.pool, &created.id)
                 .await
                 .map_err(|e| format!("DB error: {}", e))?
@@ -1001,28 +1244,84 @@ pub async fn applications_prepare(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn applications_close_all(
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<i64, String> {
+    let res = state
+        .engine
+        .request("application.closeAll", json!({}))
+        .await?;
+    let closed_count = res.get("closedCount").and_then(|v| v.as_i64()).unwrap_or(0);
+    let _ = app_handle.emit("app:application-updated", json!({ "closedAll": true }));
+    Ok(closed_count)
+}
+
+pub(crate) fn promote_next_ready_to_fill<'a>(
+    app_handle: tauri::AppHandle,
+    pool: db::DbPool,
+    engine: std::sync::Arc<crate::engine::EngineClient>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    Box::pin(async move {
+        if let Ok(Some(next_id)) = db::claim_next_ready_to_fill_application(&pool).await {
+            if let Ok(Some(row)) = db::get_application_by_id(&pool, &next_id).await {
+                let _ = app_handle.emit("app:application-updated", &row);
+            }
+            if let Err(e) =
+                execute_review_internal(app_handle.clone(), pool.clone(), engine, next_id.clone())
+                    .await
+            {
+                tracing::warn!(app_id = %next_id, error = %e, "Failed to auto-promote next ready_to_fill application");
+            }
+        }
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn applications_fill(
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
     app_ids: Vec<String>,
 ) -> Result<Vec<ApplicationRecordDto>, String> {
-    let mut results = Vec::new();
-    let total = app_ids.len().max(1);
-    for (idx, app_id) in app_ids.iter().enumerate() {
-        if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-            let _ = state.engine.request("application.cancel", json!({ "id": app_id })).await;
-            break;
+    if app_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    if state
+        .pipeline_cancelled
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
+        return Ok(Vec::new());
+    }
+
+    // B2: One review window at a time. Fill ONLY the first application visibly; queue the rest as 'ready_to_fill'.
+    let first_id = app_ids[0].clone();
+    let rest_ids: Vec<String> = app_ids[1..].to_vec();
+    if !rest_ids.is_empty() {
+        let _ = db::mark_applications_ready_to_fill(&state.pool, &rest_ids).await;
+        for q_id in &rest_ids {
+            if let Ok(Some(q_app)) = db::get_application_by_id(&state.pool, q_id).await {
+                let _ = app_handle.emit("app:application-updated", &q_app);
+            }
         }
-        let pct = ((idx + 1) * 100) / total;
-        let _ = app_handle.emit(
-            "task:progress",
-            json!({ "taskId": app_id, "appId": app_id, "stage": "fill", "pct": pct, "message": "Filling form in Review Mode..." }),
-        );
-        let updated = applications_execute_review(app_handle.clone(), state.clone(), app_id.clone()).await?;
-        results.push(updated);
-        if state.pipeline_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-            let _ = state.engine.request("application.cancel", json!({ "id": app_id })).await;
-            break;
+    }
+
+    let _ = app_handle.emit(
+        "task:progress",
+        json!({ "taskId": first_id, "appId": first_id, "stage": "fill", "pct": 100, "message": "Opening review window..." }),
+    );
+    let first_res = execute_review_internal(
+        app_handle.clone(),
+        state.pool.clone(),
+        state.engine.clone(),
+        first_id,
+    )
+    .await?;
+
+    let mut results = vec![first_res];
+    for q_id in &rest_ids {
+        if let Ok(Some(q_app)) = db::get_application_by_id(&state.pool, q_id).await {
+            results.push(q_app);
         }
     }
     Ok(results)
@@ -1035,17 +1334,29 @@ pub async fn applications_execute_review(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<ApplicationRecordDto, String> {
-    let app = db::get_application_by_id(&state.pool, &id)
+    execute_review_internal(app_handle, state.pool.clone(), state.engine.clone(), id).await
+}
+
+pub(crate) async fn execute_review_internal(
+    app_handle: tauri::AppHandle,
+    pool: db::DbPool,
+    engine: std::sync::Arc<crate::engine::EngineClient>,
+    id: String,
+) -> Result<ApplicationRecordDto, String> {
+    // B5: Clear previous stop reason/message on retry
+    let _ = db::update_application_review_outcome(&pool, &id, "filling", None, None, "[]").await;
+
+    let app = db::get_application_by_id(&pool, &id)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| format!("Application '{}' not found", id))?;
 
-    let profile = db::get_profile(&state.pool)
+    let profile = db::get_profile(&pool)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Profile not found".to_string())?;
 
-    let job = db::get_job_by_id(&state.pool, &app.job_id)
+    let job = db::get_job_by_id(&pool, &app.job_id)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Job not found".to_string())?;
@@ -1053,7 +1364,7 @@ pub async fn applications_execute_review(
     // Create a task record in SQLite
     let task_id = format!("task_review_{}", uuid::Uuid::new_v4().simple());
     let _ = db::create_task(
-        &state.pool,
+        &pool,
         &task_id,
         "application_review",
         &serde_json::to_string(&app).unwrap_or_default(),
@@ -1089,27 +1400,55 @@ pub async fn applications_execute_review(
     });
 
     // Call engine sidecar RPC application.execute (which runs Playwright in Review mode)
+    let answers = build_fill_answers(&pool).await;
     let mut params = json!({
         "id": app.id,
         "job": job,
         "profile": profile,
         "mode": "review",
-        "resumePath": resolved_resume_path
+        "resumePath": resolved_resume_path,
+        "answers": answers
     });
     if let Some(bounds) = window_bounds {
         params["windowBounds"] = bounds;
     }
 
-    let res = match state.engine.request("application.execute", params).await {
+    let res = match engine.request("application.execute", params).await {
         Ok(v) => v,
         Err(e) => {
-            let _ = db::update_task_status(&state.pool, &task_id, "failed", None, Some(&e)).await;
+            let _ = db::update_task_status(&pool, &task_id, "failed", None, Some(&e)).await;
+            // Never leave the row in 'filling' (it would look like an open window and stall
+            // the queue): record the skip, close any half-open window, and move on.
+            tracing::warn!(app_id = %app.id, error = %e, "application.execute failed; skipping to next");
+            if let Err(cancel_err) = engine
+                .request("application.cancel", json!({ "id": app.id }))
+                .await
+            {
+                tracing::debug!(app_id = %app.id, error = %cancel_err, "No engine session to close after failure");
+            }
+            let skip_message = format!("Skipped automatically: {}", e);
+            if let Err(db_err) = db::update_application_review_outcome(
+                &pool,
+                &app.id,
+                "failed",
+                Some("browser_error"),
+                Some(&skip_message),
+                "[]",
+            )
+            .await
+            {
+                tracing::warn!(app_id = %app.id, error = %db_err, "Failed to record skipped application");
+            }
+            if let Ok(Some(row)) = db::get_application_by_id(&pool, &app.id).await {
+                let _ = app_handle.emit("app:application-updated", &row);
+            }
+            spawn_promote_next_unless_stopped(&app_handle, &pool, &engine);
             return Err(e);
         }
     };
 
     let _ = db::update_task_status(
-        &state.pool,
+        &pool,
         &task_id,
         "done",
         Some(&serde_json::to_string(&res).unwrap_or_default()),
@@ -1138,19 +1477,19 @@ pub async fn applications_execute_review(
     }
     let checklist_json = serde_json::to_string(&checklist_val).unwrap_or_else(|_| "[]".to_string());
 
-    let mapped_status = map_execute_status(&res);
+    let mapped_status = map_execute_status_with_queue(&res);
     let stop_reason = res
         .get("stopReason")
         .and_then(|v| v.as_str())
         .filter(|s| *s != "none");
     let stop_message = res.get("stopMessage").and_then(|v| v.as_str());
-    let missing_fields_val = res.get("missingRequiredFields").cloned().unwrap_or(json!([]));
+    let missing_fields_val = missing_required_fields(&res);
     let missing_fields_json =
         serde_json::to_string(&missing_fields_val).unwrap_or_else(|_| "[]".to_string());
 
     let step_id = format!("step_{}", uuid::Uuid::new_v4().simple());
     db::record_application_step(
-        &state.pool,
+        &pool,
         &step_id,
         &app.id,
         "review_ready",
@@ -1161,10 +1500,28 @@ pub async fn applications_execute_review(
     .await
     .map_err(|e| format!("DB error recording step: {}", e))?;
 
+    let step = batch_step_after_fill(mapped_status);
+    if step == BatchStep::CloseAndAdvance {
+        // The engine keeps a 'needs_user' window open; in a batch that would block every
+        // queued application, so close it and keep the reason for a later Retry.
+        if let Err(e) = engine
+            .request("application.cancel", json!({ "id": app.id }))
+            .await
+        {
+            tracing::warn!(app_id = %app.id, error = %e, "Failed to close review window before skipping");
+        }
+    }
+    let stored_status = if step == BatchStep::CloseAndAdvance {
+        "failed"
+    } else {
+        mapped_status
+    };
+    tracing::info!(app_id = %app.id, status = stored_status, reason = ?stop_reason, "Fill attempt finished");
+
     db::update_application_review_outcome(
-        &state.pool,
+        &pool,
         &app.id,
-        mapped_status,
+        stored_status,
         stop_reason,
         stop_message,
         &missing_fields_json,
@@ -1172,24 +1529,390 @@ pub async fn applications_execute_review(
     .await
     .map_err(|e| format!("DB error updating application review outcome: {}", e))?;
 
-    let updated = db::get_application_by_id(&state.pool, &app.id)
+    let updated = db::get_application_by_id(&pool, &app.id)
         .await
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Failed to reload updated application".to_string())?;
+    let _ = app_handle.emit("app:application-updated", &updated);
+
+    if matches!(step, BatchStep::CloseAndAdvance | BatchStep::Advance) {
+        spawn_promote_next_unless_stopped(&app_handle, &pool, &engine);
+    }
 
     Ok(updated)
 }
 
-pub(crate) fn map_execute_status(res: &serde_json::Value) -> &'static str {
+/// What the review queue does after one fill attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BatchStep {
+    /// A filled form is waiting for the user's Submit or Skip; keep its window open.
+    WaitForUser,
+    /// Queued behind another open window; nothing to do until that one finishes.
+    Queued,
+    /// The engine left a window open that cannot be completed automatically (no form,
+    /// sign-in page, unknown required answers): close it, keep the reason, open the next.
+    CloseAndAdvance,
+    /// The engine already closed the window (failed or submitted): open the next.
+    Advance,
+}
+
+pub(crate) fn batch_step_after_fill(mapped_status: &str) -> BatchStep {
+    match mapped_status {
+        "needs_review" => BatchStep::WaitForUser,
+        "ready_to_fill" => BatchStep::Queued,
+        "needs_user" => BatchStep::CloseAndAdvance,
+        _ => BatchStep::Advance,
+    }
+}
+
+/// Opens the next queued application in the background unless the user pressed Stop.
+pub(crate) fn spawn_promote_next_unless_stopped(
+    app_handle: &tauri::AppHandle,
+    pool: &db::DbPool,
+    engine: &std::sync::Arc<crate::engine::EngineClient>,
+) {
+    let stopped = app_handle
+        .try_state::<AppState>()
+        .map(|s| {
+            s.pipeline_cancelled
+                .load(std::sync::atomic::Ordering::SeqCst)
+        })
+        .unwrap_or(false);
+    if stopped {
+        tracing::info!("Batch stopped by user; not opening the next queued application");
+        return;
+    }
+    let (handle, pool, engine) = (app_handle.clone(), pool.clone(), engine.clone());
+    tauri::async_runtime::spawn(async move {
+        promote_next_ready_to_fill(handle, pool, engine).await;
+    });
+}
+
+/// Required questions still unanswered after a fill. The engine's application record has no
+/// `missingRequiredFields`, so the list is taken from the checklist (empty or failed required
+/// items) when the reply does not carry one; otherwise the batch panel showed "Ready" and a
+/// Submit that could only fail.
+pub(crate) fn missing_required_fields(res: &serde_json::Value) -> serde_json::Value {
+    if let Some(list) = res
+        .get("missingRequiredFields")
+        .and_then(|v| v.as_array())
+        .filter(|l| !l.is_empty())
+    {
+        return json!(list);
+    }
+    let labels: Vec<String> = res
+        .get("reviewChecklist")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter(|i| {
+                    let status = i.get("status").and_then(|s| s.as_str()).unwrap_or("");
+                    let required = i
+                        .get("required")
+                        .and_then(|r| r.as_bool())
+                        .unwrap_or(status == "empty_required");
+                    status == "empty_required" || (status == "failed" && required)
+                })
+                .filter_map(|i| i.get("label").and_then(|l| l.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    json!(labels)
+}
+
+/// Saved-answer keys for common screening questions ("Common questions" in Preferences).
+pub(crate) const SCREENING_ANSWER_KEYS: [&str; 16] = [
+    "work_authorization",
+    "visa_sponsorship",
+    "age_18",
+    "how_heard",
+    "relocation",
+    "onsite",
+    "notice_period",
+    "salary",
+    "years_of_experience",
+    "government_official",
+    "government_relative",
+    "referral",
+    "pronouns",
+    "us_person",
+    "security_clearance",
+    "employee_relative",
+];
+
+/// Answers the applicant saved, in the shape the engine's form mapper reads: the structured
+/// "Common questions" (`pref.answers`), the free-form answer bank (`pref.answerBank`, question
+/// text -> answer) and the older single fields (`pref.salaryFloor`, `pref.noticePeriod`).
+pub(crate) fn fill_answers_from_settings(
+    settings: &HashMap<String, String>,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut out = serde_json::Map::new();
+    if let Some(raw) = settings.get("pref.answerBank") {
+        if let Ok(rows) = serde_json::from_str::<Vec<serde_json::Value>>(raw) {
+            for row in rows {
+                let q = row
+                    .get("question")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let a = row
+                    .get("answer")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if !q.is_empty() && !a.is_empty() {
+                    out.insert(q.to_string(), json!(a));
+                }
+            }
+        }
+    }
+    let trimmed = |key: &str| {
+        settings
+            .get(key)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    if let Some(v) = trimmed("pref.salaryFloor") {
+        out.insert("salary".into(), json!(v));
+    }
+    if let Some(v) = trimmed("pref.noticePeriod") {
+        out.insert("notice_period".into(), json!(v));
+    }
+    if let Some(v) = trimmed("pref.workAuth") {
+        // Older free-text field; only a plain yes/no can answer the yes/no question.
+        if v.eq_ignore_ascii_case("yes") || v.eq_ignore_ascii_case("no") {
+            out.insert("work_authorization".into(), json!(v));
+        }
+    }
+    if let Some(raw) = settings.get("pref.answers") {
+        if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) {
+            for (k, v) in map {
+                if let Some(s) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    out.insert(k, json!(s));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub(crate) async fn build_fill_answers(
+    pool: &db::DbPool,
+) -> serde_json::Map<String, serde_json::Value> {
+    let settings = db::get_all_settings(pool).await.unwrap_or_default();
+    fill_answers_from_settings(&settings)
+}
+
+/// Saves answers given in the app for next time: common questions under their key, profile
+/// links into the profile, other questions into the answer bank. Consents and demographic
+/// questions are never remembered.
+async fn remember_answers(
+    pool: &db::DbPool,
+    answers: &[&AnswerFieldInputDto],
+) -> Result<(), String> {
+    let settings = db::get_all_settings(pool)
+        .await
+        .map_err(|e| format!("DB error reading settings: {}", e))?;
+    let mut structured: serde_json::Map<String, serde_json::Value> = settings
+        .get("pref.answers")
+        .and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    let mut bank: Vec<serde_json::Value> = settings
+        .get("pref.answerBank")
+        .and_then(|r| serde_json::from_str(r).ok())
+        .unwrap_or_default();
+    let (mut structured_changed, mut bank_changed) = (false, false);
+
+    for a in answers {
+        let value = a.value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        let canonical = a.canonical_field.as_deref().unwrap_or("");
+        if canonical == "consent" || canonical.starts_with("eeo_") {
+            continue;
+        }
+        if SCREENING_ANSWER_KEYS.contains(&canonical) {
+            structured.insert(canonical.to_string(), json!(value));
+            structured_changed = true;
+            continue;
+        }
+        let link_key = match canonical {
+            "linkedin" => Some(db::PROFILE_LINK_KEYS[0]),
+            "github" => Some(db::PROFILE_LINK_KEYS[1]),
+            "portfolio" => Some(db::PROFILE_LINK_KEYS[2]),
+            _ => None,
+        };
+        if let Some(key) = link_key {
+            db::set_setting(pool, key, value)
+                .await
+                .map_err(|e| format!("DB error saving link: {}", e))?;
+            continue;
+        }
+        if !canonical.is_empty() {
+            // Other profile facts (name, phone, employer...) belong in the profile itself.
+            continue;
+        }
+        let Some(label) = a.label.as_deref().map(str::trim).filter(|l| !l.is_empty()) else {
+            continue;
+        };
+        let existing = bank.iter_mut().find(|r| {
+            r.get("question")
+                .and_then(|q| q.as_str())
+                .map(|q| q.trim().eq_ignore_ascii_case(label))
+                .unwrap_or(false)
+        });
+        match existing {
+            Some(row) => row["answer"] = json!(value),
+            None => bank.push(json!({ "question": label, "answer": value })),
+        }
+        bank_changed = true;
+    }
+    if structured_changed {
+        db::set_setting(
+            pool,
+            "pref.answers",
+            &serde_json::Value::Object(structured).to_string(),
+        )
+        .await
+        .map_err(|e| format!("DB error saving answers: {}", e))?;
+    }
+    if bank_changed {
+        db::set_setting(
+            pool,
+            "pref.answerBank",
+            &serde_json::Value::Array(bank).to_string(),
+        )
+        .await
+        .map_err(|e| format!("DB error saving answer bank: {}", e))?;
+    }
+    Ok(())
+}
+
+/// Fills questions on the open review window with answers the applicant typed or picked in the
+/// app, optionally remembers them for later forms, and stores the refreshed checklist.
+#[tauri::command]
+#[specta::specta]
+pub async fn applications_answer_fields(
+    state: State<'_, AppState>,
+    id: String,
+    answers: Vec<AnswerFieldInputDto>,
+    remember: bool,
+) -> Result<AnswerFieldsResultDto, String> {
+    if answers.is_empty() {
+        return Err("No answers to fill".to_string());
+    }
+    let payload: Vec<serde_json::Value> = answers
+        .iter()
+        .map(|a| json!({ "fieldId": a.field_id, "label": a.label, "value": a.value }))
+        .collect();
+    let res = state
+        .engine
+        .request(
+            "application.answerFields",
+            json!({ "id": id, "answers": payload }),
+        )
+        .await?;
+    let result: AnswerFieldsResultDto = serde_json::from_value(res.clone())
+        .map_err(|e| format!("Unexpected reply from the form engine: {}", e))?;
+
+    if remember {
+        let filled: Vec<&AnswerFieldInputDto> = answers
+            .iter()
+            .filter(|a| {
+                result
+                    .results
+                    .iter()
+                    .any(|r| r.field_id == a.field_id && r.ok)
+            })
+            .collect();
+        remember_answers(&state.pool, &filled).await?;
+    }
+
+    let checklist_json =
+        serde_json::to_string(&res.get("reviewChecklist").cloned().unwrap_or(json!([])))
+            .unwrap_or_else(|_| "[]".to_string());
+    let step_id = format!("step_{}", uuid::Uuid::new_v4().simple());
+    db::record_application_step(
+        &state.pool,
+        &step_id,
+        &id,
+        "answers_filled",
+        "needs_review",
+        &checklist_json,
+        None,
+    )
+    .await
+    .map_err(|e| format!("DB error recording step: {}", e))?;
+    let missing_json =
+        serde_json::to_string(&result.missing_required_fields).unwrap_or_else(|_| "[]".to_string());
+    let message = (!result.missing_required_fields.is_empty()).then(|| {
+        format!(
+            "Please provide answers for required fields: {}",
+            result.missing_required_fields.join(", ")
+        )
+    });
+    let reason = message.as_ref().map(|_| "unknown_required_field");
+    db::update_application_review_outcome(
+        &state.pool,
+        &id,
+        "needs_review",
+        reason,
+        message.as_deref(),
+        &missing_json,
+    )
+    .await
+    .map_err(|e| format!("DB error updating application: {}", e))?;
+    Ok(result)
+}
+
+/// User chose "Skip" on a filled form: close its window, keep it for later, open the next.
+#[tauri::command]
+#[specta::specta]
+pub async fn applications_skip_review(
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<ApplicationRecordDto, String> {
+    if let Err(e) = state
+        .engine
+        .request("application.cancel", json!({ "id": id }))
+        .await
+    {
+        tracing::debug!(app_id = %id, error = %e, "No engine session to close on skip");
+    }
+    db::update_application_review_outcome(&state.pool, &id, "saved", None, None, "[]")
+        .await
+        .map_err(|e| format!("DB error skipping application: {}", e))?;
+    let updated = db::get_application_by_id(&state.pool, &id)
+        .await
+        .map_err(|e| format!("DB error: {}", e))?
+        .ok_or_else(|| format!("Application '{}' not found", id))?;
+    let _ = app_handle.emit("app:application-updated", &updated);
+    tracing::info!(app_id = %id, "User skipped review; opening next queued application");
+    spawn_promote_next_unless_stopped(&app_handle, &state.pool, &state.engine);
+    Ok(updated)
+}
+
+pub(crate) fn map_execute_status_with_queue(res: &serde_json::Value) -> &'static str {
     match res.get("status").and_then(|v| v.as_str()) {
         Some("needs_review") => "needs_review",
         Some("needs_user") => "needs_user",
+        Some("ready_to_fill") => "ready_to_fill",
         Some("submitted") => "submitted_unverified",
         _ => "failed",
     }
 }
 
-pub(crate) fn map_submit_outcome(res: &serde_json::Value) -> Result<(&'static str, Option<String>), String> {
+pub(crate) fn map_execute_status(res: &serde_json::Value) -> &'static str {
+    map_execute_status_with_queue(res)
+}
+
+pub(crate) fn map_submit_outcome(
+    res: &serde_json::Value,
+) -> Result<(&'static str, Option<String>), String> {
     if res.get("refilled").and_then(|v| v.as_bool()) == Some(true)
         || res.get("status").and_then(|v| v.as_str()) == Some("needs_review")
     {
@@ -1218,7 +1941,11 @@ pub(crate) fn map_submit_outcome(res: &serde_json::Value) -> Result<(&'static st
                 .get("stopMessage")
                 .and_then(|v| v.as_str())
                 .unwrap_or("Submission did not succeed");
-            Err(format!("Submission failed (engine status: {}): {}", other.unwrap_or("unknown"), msg))
+            Err(format!(
+                "Submission failed (engine status: {}): {}",
+                other.unwrap_or("unknown"),
+                msg
+            ))
         }
     }
 }
@@ -1241,6 +1968,7 @@ pub async fn applications_resume(
             json!({
                 "id": id,
                 "profile": profile,
+                "answers": build_fill_answers(&state.pool).await,
             }),
         )
         .await?;
@@ -1253,7 +1981,7 @@ pub async fn applications_resume(
     let stop_message = res.get("stopMessage").and_then(|v| v.as_str());
     let checklist_val = res.get("reviewChecklist").cloned().unwrap_or(json!([]));
     let checklist_json = serde_json::to_string(&checklist_val).unwrap_or_else(|_| "[]".to_string());
-    let missing_fields_val = res.get("missingRequiredFields").cloned().unwrap_or(json!([]));
+    let missing_fields_val = missing_required_fields(&res);
     let missing_fields_json =
         serde_json::to_string(&missing_fields_val).unwrap_or_else(|_| "[]".to_string());
 
@@ -1282,7 +2010,11 @@ pub async fn applications_resume(
         &state.pool,
         &id,
         status,
-        if stop_reason == "none" { None } else { Some(stop_reason) },
+        if stop_reason == "none" {
+            None
+        } else {
+            Some(stop_reason)
+        },
         stop_message,
         &missing_fields_json,
     )
@@ -1309,19 +2041,24 @@ pub async fn applications_submit_reviewed(
         .map_err(|e| format!("DB error: {}", e))?
         .ok_or_else(|| "Application not found".to_string())?;
 
-    if app.status == "submitted_verified" || app.status == "submitted_unverified" || app.status == "applied" {
-        return Err(format!("Application '{}' was already submitted ({}).", id, app.status));
-    }
-    if app.status != "needs_review" {
-        return Err(format!("Cannot submit application '{}': status is '{}', expected 'needs_review'.", id, app.status));
-    }
-    if !app.missing_required_fields.is_empty() {
+    if app.status == "submitted_verified"
+        || app.status == "submitted_unverified"
+        || app.status == "applied"
+    {
         return Err(format!(
-            "Cannot submit application '{}': missing required fields: {}",
-            id,
-            app.missing_required_fields.join(", ")
+            "Application '{}' was already submitted ({}).",
+            id, app.status
         ));
     }
+    if app.status != "needs_review" {
+        return Err(format!(
+            "Cannot submit application '{}': status is '{}', expected 'needs_review'.",
+            id, app.status
+        ));
+    }
+    // The engine re-reads the live form before submitting and refuses while a required answer is
+    // missing. The list stored at fill time is not checked here: the applicant may have answered
+    // since (in the window or in the app), and a stale list made Submit fail for good.
 
     let attempt_id = uuid::Uuid::new_v4().to_string();
     db::set_submit_attempt_id(&state.pool, &id, &attempt_id)
@@ -1330,7 +2067,10 @@ pub async fn applications_submit_reviewed(
     app.submit_attempt_id = Some(attempt_id.clone());
 
     let profile = db::get_profile(&state.pool).await.ok().flatten();
-    let job = db::get_job_by_id(&state.pool, &app.job_id).await.ok().flatten();
+    let job = db::get_job_by_id(&state.pool, &app.job_id)
+        .await
+        .ok()
+        .flatten();
 
     let res = state
         .engine
@@ -1353,11 +2093,16 @@ pub async fn applications_submit_reviewed(
     app.status = new_status.to_string();
     app.submitted_at = Some(chrono_lite_iso());
     app.screenshot_confirmation = screenshot;
+    app.stop_reason = None;
+    app.stop_message = None;
     app.updated_at = chrono_lite_iso();
 
     db::create_or_update_application(&state.pool, &app)
         .await
         .map_err(|e| format!("Database error updating application: {}", e))?;
+
+    let _ = app_handle.emit("app:application-updated", &app);
+    spawn_promote_next_unless_stopped(&app_handle, &state.pool, &state.engine);
 
     Ok(app)
 }
@@ -1368,7 +2113,9 @@ pub async fn applications_submit_reviewed(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_get_all(state: State<'_, AppState>) -> Result<HashMap<String, String>, String> {
+pub async fn settings_get_all(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, String>, String> {
     db::get_all_settings(&state.pool)
         .await
         .map_err(|e| format!("Database error fetching settings: {}", e))
@@ -1406,7 +2153,11 @@ pub async fn settings_wipe_all_data(
         .pipeline_cancelled
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
-    let browsers_closed = match state.engine.request("application.closeAll", json!({})).await {
+    let browsers_closed = match state
+        .engine
+        .request("application.closeAll", json!({}))
+        .await
+    {
         Ok(val) => val.get("closedCount").and_then(|v| v.as_i64()).unwrap_or(0),
         Err(_) => 0,
     };
@@ -1466,10 +2217,16 @@ pub async fn directory_check_update(
 ) -> Result<DirectoryUpdateCheckDto, String> {
     let res = state
         .engine
-        .request("directory.checkUpdate", json!({ "currentVersion": current_version }))
+        .request(
+            "directory.checkUpdate",
+            json!({ "currentVersion": current_version }),
+        )
         .await?;
 
-    let has_update = res.get("hasUpdate").and_then(|v| v.as_bool()).unwrap_or(false);
+    let has_update = res
+        .get("hasUpdate")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let new_manifest = res.get("newManifest");
     let latest_version = new_manifest
         .and_then(|m| m.get("version"))
@@ -1491,17 +2248,16 @@ pub async fn directory_check_update(
 #[tauri::command]
 #[specta::specta]
 pub async fn models_get_status(state: State<'_, AppState>) -> Result<Vec<ModelStatusDto>, String> {
-    let res = state
-        .engine
-        .request("models.getStatus", json!({}))
-        .await?;
+    let res = state.engine.request("models.getStatus", json!({})).await?;
 
     serde_json::from_value(res).map_err(|e| format!("Failed to parse model status: {}", e))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn models_detect_hardware(state: State<'_, AppState>) -> Result<AiHardwareReportDto, String> {
+pub async fn models_detect_hardware(
+    state: State<'_, AppState>,
+) -> Result<AiHardwareReportDto, String> {
     let res = state
         .engine
         .request("models.detectHardware", json!({}))
@@ -1521,7 +2277,86 @@ pub async fn models_download(
         .request("models.download", json!({ "modelId": model_id }))
         .await?;
 
-    serde_json::from_value(res).map_err(|e| format!("Failed to parse model download response: {}", e))
+    serde_json::from_value(res)
+        .map_err(|e| format!("Failed to parse model download response: {}", e))
+}
+
+/// Pauses a background model download; the next "Download" resumes from the saved chunks.
+#[tauri::command]
+#[specta::specta]
+pub async fn models_download_cancel(
+    state: State<'_, AppState>,
+    model_id: String,
+) -> Result<bool, String> {
+    let res = state
+        .engine
+        .request("models.downloadCancel", json!({ "modelId": model_id }))
+        .await?;
+    Ok(res
+        .get("cancelled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false))
+}
+
+/// Downloads still running in the engine, so the UI can show them after navigating away.
+#[tauri::command]
+#[specta::specta]
+pub async fn models_active_downloads(
+    state: State<'_, AppState>,
+) -> Result<Vec<ModelDownloadProgressDto>, String> {
+    let res = state
+        .engine
+        .request("models.activeDownloads", json!({}))
+        .await?;
+    serde_json::from_value(res).map_err(|e| format!("Failed to parse active downloads: {}", e))
+}
+
+/// Most recent `max_lines` lines of the newest daily log file (app + engine stderr).
+pub(crate) fn read_recent_log_lines(
+    logs_dir: &std::path::Path,
+    max_lines: usize,
+) -> (Option<std::path::PathBuf>, Vec<String>) {
+    let newest = std::fs::read_dir(logs_dir).ok().and_then(|entries| {
+        entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("log"))
+            .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+    });
+    let Some(path) = newest else {
+        return (None, Vec::new());
+    };
+    let text = std::fs::read(&path)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    let start = all.len().saturating_sub(max_lines);
+    let lines = all[start..].iter().map(|l| l.to_string()).collect();
+    (Some(path), lines)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn logs_get_recent(
+    app_handle: tauri::AppHandle,
+    max_lines: Option<u32>,
+) -> Result<LogsSnapshotDto, String> {
+    let logs_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("App data dir unavailable: {}", e))?
+        .join("logs");
+    let max = max_lines.unwrap_or(500).clamp(1, 5000) as usize;
+    let (file, lines) = read_recent_log_lines(&logs_dir, max);
+    let setup_warning = std::fs::read_to_string(logs_dir.join("logging-setup-warning.txt"))
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    Ok(LogsSnapshotDto {
+        file_path: file.map(|p| p.to_string_lossy().to_string()),
+        logs_dir: logs_dir.to_string_lossy().to_string(),
+        lines,
+        setup_warning,
+    })
 }
 
 fn chrono_lite_iso() -> String {
@@ -1534,10 +2369,160 @@ fn chrono_lite_iso() -> String {
 mod tests {
     use super::*;
 
+    fn discovery_job(id: &str, score: Option<f64>) -> JobPostingDto {
+        JobPostingDto {
+            id: id.to_string(),
+            source_id: "greenhouse".to_string(),
+            source_name: "Acme".to_string(),
+            canonical_url: format!("https://example.com/{}", id),
+            apply_url: format!("https://example.com/{}", id),
+            title: format!("Job {}", id),
+            company: "Acme".to_string(),
+            location: Some("Remote".to_string()),
+            remote_type: "remote".to_string(),
+            employment_type: None,
+            salary: None,
+            description_markdown: "Full description".to_string(),
+            requirements: vec![],
+            posted_at: None,
+            expires_at: None,
+            ats_type: "greenhouse".to_string(),
+            content_hash: format!("hash_{}", id),
+            sim_hash: None,
+            match_score: score,
+        }
+    }
+
+    #[test]
+    fn test_read_recent_log_lines_takes_tail_of_newest_file() {
+        let dir =
+            std::env::temp_dir().join(format!("kaarjoo_logs_{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("kaarjoo.2026-11-29.log"),
+            "old line
+",
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(
+            dir.join("kaarjoo.2026-11-30.log"),
+            "a
+b
+c
+d
+",
+        )
+        .unwrap();
+        std::fs::write(dir.join("logging-setup-warning.txt"), "ignored by reader").unwrap();
+
+        let (file, lines) = read_recent_log_lines(&dir, 2);
+        assert!(file.unwrap().ends_with("kaarjoo.2026-11-30.log"));
+        assert_eq!(lines, vec!["c".to_string(), "d".to_string()]);
+
+        let (none, empty) = read_recent_log_lines(&dir.join("missing"), 10);
+        assert!(none.is_none() && empty.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_missing_required_fields_falls_back_to_the_checklist() {
+        let reply = json!({
+            "status": "needs_review",
+            "reviewChecklist": [
+                { "label": "First Name", "status": "ok", "required": true },
+                { "label": "Are you at least 18?", "status": "empty_required", "required": true },
+                { "label": "Resume", "status": "failed", "required": true },
+                { "label": "Website", "status": "failed", "required": false },
+                { "label": "Gender", "status": "empty_optional", "required": false }
+            ]
+        });
+        assert_eq!(
+            missing_required_fields(&reply),
+            json!(["Are you at least 18?", "Resume"])
+        );
+        let explicit = json!({ "missingRequiredFields": ["Phone"], "reviewChecklist": [] });
+        assert_eq!(missing_required_fields(&explicit), json!(["Phone"]));
+        assert_eq!(missing_required_fields(&json!({})), json!([]));
+    }
+
+    #[test]
+    fn test_fill_answers_merge_saved_preferences() {
+        let mut settings = HashMap::new();
+        settings.insert(
+            "pref.answerBank".to_string(),
+            r#"[{"question":"Why do you want to join?","answer":"I like the product"},{"question":" ","answer":"x"}]"#.to_string(),
+        );
+        settings.insert("pref.salaryFloor".to_string(), "90000".to_string());
+        settings.insert("pref.noticePeriod".to_string(), "2 weeks".to_string());
+        settings.insert("pref.workAuth".to_string(), "US citizen".to_string());
+        settings.insert(
+            "pref.answers".to_string(),
+            r#"{"work_authorization":"Yes","visa_sponsorship":"No","salary":"120000","pronouns":""}"#.to_string(),
+        );
+        let answers = fill_answers_from_settings(&settings);
+        assert_eq!(answers["Why do you want to join?"], "I like the product");
+        assert_eq!(answers["visa_sponsorship"], "No");
+        // Structured "Common questions" win over the older single fields.
+        assert_eq!(answers["salary"], "120000");
+        assert_eq!(answers["notice_period"], "2 weeks");
+        // Free text that is not yes/no never answers the yes/no question; empty answers are dropped.
+        assert_eq!(answers["work_authorization"], "Yes");
+        assert!(!answers.contains_key("pronouns"));
+        assert!(!answers.contains_key(" "));
+        assert!(fill_answers_from_settings(&HashMap::new()).is_empty());
+    }
+
+    #[test]
+    fn test_batch_step_after_fill_never_stalls_the_queue() {
+        assert_eq!(
+            batch_step_after_fill("needs_review"),
+            BatchStep::WaitForUser
+        );
+        assert_eq!(batch_step_after_fill("ready_to_fill"), BatchStep::Queued);
+        assert_eq!(
+            batch_step_after_fill("needs_user"),
+            BatchStep::CloseAndAdvance
+        );
+        assert_eq!(batch_step_after_fill("failed"), BatchStep::Advance);
+        assert_eq!(
+            batch_step_after_fill("submitted_unverified"),
+            BatchStep::Advance
+        );
+    }
+
+    #[test]
+    fn test_filter_discovery_results_applies_threshold() {
+        let jobs = vec![
+            discovery_job("high", Some(81.0)),
+            discovery_job("edge", Some(DISCOVERY_MIN_SCORE)),
+            discovery_job("low", Some(54.9)),
+            discovery_job("unscored", None),
+        ];
+        let ids: Vec<String> = filter_discovery_results(jobs)
+            .into_iter()
+            .map(|j| j.id)
+            .collect();
+        assert_eq!(ids, vec!["high".to_string(), "edge".to_string()]);
+    }
+
+    #[test]
+    fn test_filter_discovery_results_keeps_unranked_search() {
+        let jobs = vec![discovery_job("a", None), discovery_job("b", None)];
+        assert_eq!(filter_discovery_results(jobs).len(), 2);
+        assert!(filter_discovery_results(vec![]).is_empty());
+    }
+
     #[test]
     fn test_map_execute_status_never_fabricates_needs_review() {
-        assert_eq!(map_execute_status(&json!({ "status": "needs_review" })), "needs_review");
-        assert_eq!(map_execute_status(&json!({ "status": "needs_user" })), "needs_user");
+        assert_eq!(
+            map_execute_status(&json!({ "status": "needs_review" })),
+            "needs_review"
+        );
+        assert_eq!(
+            map_execute_status(&json!({ "status": "needs_user" })),
+            "needs_user"
+        );
         assert_eq!(map_execute_status(&json!({ "status": "failed" })), "failed");
         assert_eq!(map_execute_status(&json!({})), "failed");
     }
@@ -1606,10 +2591,288 @@ mod tests {
         });
         assert_eq!(
             extract_export_pdf_path(&engine_obj),
-            Some("C:\\Users\\Test\\AppData\\Local\\Kaarjoo\\exports\\tailored_job1.pdf".to_string())
+            Some(
+                "C:\\Users\\Test\\AppData\\Local\\Kaarjoo\\exports\\tailored_job1.pdf".to_string()
+            )
         );
 
         let missing_obj = json!({ "success": false });
         assert_eq!(extract_export_pdf_path(&missing_obj), None);
+    }
+
+    #[tokio::test]
+    async fn test_search_returns_only_current_search_results_and_marks_stale() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let prof = UserProfileDto {
+            id: "p1".to_string(),
+            version: 1,
+            contact: ContactInfoDto {
+                full_name: Some("Test User".to_string()),
+                email: Some("test@example.com".to_string()),
+                phone: None,
+                location: Some("Kabul".to_string()),
+                linkedin_url: None,
+                github_url: None,
+                portfolio_url: None,
+                provenance: None,
+            },
+            summary: Some("Accountant".to_string()),
+            experiences: vec![],
+            education: vec![],
+            skills: vec![],
+            target_titles: vec!["Accountant".to_string()],
+            field_provenance: std::collections::HashMap::new(),
+            issues: vec![],
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        db::save_profile(&pool, &prof).await.unwrap();
+
+        let make_job = |id: &str, title: &str, url: &str| JobPostingDto {
+            id: id.to_string(),
+            source_id: "greenhouse".to_string(),
+            source_name: "Acme".to_string(),
+            canonical_url: url.to_string(),
+            apply_url: url.to_string(),
+            title: title.to_string(),
+            company: "Acme".to_string(),
+            location: Some("Remote".to_string()),
+            remote_type: "remote".to_string(),
+            employment_type: None,
+            salary: None,
+            description_markdown: format!("Full description for {}", title),
+            requirements: vec![],
+            posted_at: None,
+            expires_at: None,
+            ats_type: "greenhouse".to_string(),
+            content_hash: format!("hash_{}", id),
+            sim_hash: None,
+            match_score: None,
+        };
+        let make_match = |job_id: &str, score: f64| MatchResultDto {
+            job_id: job_id.to_string(),
+            profile_id: "p1".to_string(),
+            score,
+            breakdown: MatchBreakdownDto {
+                hard_filter: 100.0,
+                semantic: score,
+                skill_coverage: score,
+                rerank: score,
+            },
+            top_reasons: vec!["Match".to_string()],
+            matched_skills: vec![],
+            missing_skills: vec![],
+            why_not_higher: None,
+            user_feedback: None,
+        };
+
+        // Search 1 returns set X
+        let set_x = vec![
+            make_job("x1", "Data Scientist", "https://example.com/x1"),
+            make_job("x2", "ML Engineer", "https://example.com/x2"),
+        ];
+        let matches_x = vec![make_match("x1", 95.0), make_match("x2", 91.0)];
+        let res_1 = persist_search_results_and_matches(&pool, set_x, &matches_x)
+            .await
+            .unwrap();
+        assert_eq!(res_1.len(), 2);
+        assert_eq!(res_1[0].id, "x1");
+
+        // Search 2 returns set Y with lower scores than X; result must contain ONLY Y
+        let set_y = vec![
+            make_job("y2", "Junior Accountant", "https://example.com/y2"),
+            make_job("y1", "Senior Accountant", "https://example.com/y1"),
+        ];
+        let matches_y = vec![make_match("y2", 68.0), make_match("y1", 79.0)];
+        let res_2 = persist_search_results_and_matches(&pool, set_y, &matches_y)
+            .await
+            .unwrap();
+        let ids_2: Vec<String> = res_2.iter().map(|j| j.id.clone()).collect();
+        assert_eq!(ids_2, vec!["y1".to_string(), "y2".to_string()]);
+        assert_eq!(res_2[0].match_score, Some(79.0));
+
+        // Jobs not seen for 14 days become stale and are excluded
+        sqlx::query("UPDATE jobs SET last_seen = datetime('now', '-20 days') WHERE id = 'x1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let marked = db::mark_stale_jobs(&pool, 14).await.unwrap();
+        assert!(marked >= 1);
+        let active_jobs = db::get_jobs(&pool, None, None, None, 50).await.unwrap();
+        assert!(!active_jobs.iter().any(|j| j.id == "x1"));
+
+        // Updating/uploading profile clears old matches so rescore is forced
+        let mut updated_prof = prof.clone();
+        updated_prof.version = 2;
+        updated_prof.target_titles = vec!["Registered Nurse".to_string()];
+        db::save_profile(&pool, &updated_prof).await.unwrap();
+        assert!(db::get_match(&pool, "y1", "p1").await.unwrap().is_none());
+        let loaded = db::get_profile(&pool).await.unwrap().unwrap();
+        assert_eq!(loaded.target_titles, vec!["Registered Nurse".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn test_enrich_search_query_uses_titles_skills_and_preferences() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let prof = UserProfileDto {
+            id: "p_acc".to_string(),
+            version: 1,
+            contact: ContactInfoDto {
+                full_name: Some("Ahmad".to_string()),
+                email: Some("ahmad@example.com".to_string()),
+                phone: None,
+                location: Some("Kabul".to_string()),
+                linkedin_url: None,
+                github_url: None,
+                portfolio_url: None,
+                provenance: None,
+            },
+            summary: None,
+            experiences: vec![],
+            education: vec![],
+            skills: vec![SkillItemDto {
+                id: "s1".to_string(),
+                name: "IFRS".to_string(),
+                esco_id: None,
+                category: Some("finance".to_string()),
+                years_of_experience: None,
+                level: None,
+                confidence: Some(1.0),
+                provenance: None,
+            }],
+            target_titles: vec!["Senior Accountant".to_string()],
+            field_provenance: std::collections::HashMap::new(),
+            issues: vec![],
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        db::save_profile(&pool, &prof).await.unwrap();
+        db::set_setting(&pool, "pref.locations", "Kabul, Afghanistan")
+            .await
+            .unwrap();
+        db::set_setting(&pool, "pref.remote", "on-site")
+            .await
+            .unwrap();
+
+        let (_, enriched) = enrich_search_query(
+            &pool,
+            JobsSearchQueryDto {
+                keywords: None,
+                titles: None,
+                skills: None,
+                locations: None,
+                remote_only: None,
+                company: None,
+                ats_type: None,
+                limit: Some(50),
+            },
+        )
+        .await;
+
+        assert_eq!(enriched.titles, Some(vec!["Senior Accountant".to_string()]));
+        assert_eq!(enriched.skills, Some(vec!["IFRS".to_string()]));
+        assert_eq!(
+            enriched.locations,
+            Some(vec!["Kabul".to_string(), "Afghanistan".to_string()])
+        );
+        assert_ne!(enriched.remote_only, Some(true));
+    }
+
+    #[tokio::test]
+    async fn test_fill_queue_marks_rest_ready_to_fill_and_promotes_sequentially() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO profiles (id, version, full_name, email, phone, location, summary, created_at, updated_at) VALUES ('p1', 1, 'User', 'u@example.com', '', '', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        for (i, id) in ["a1", "a2", "a3"].iter().enumerate() {
+            let job_id = format!("j{}", i + 1);
+            sqlx::query(
+                "INSERT INTO jobs (id, source_id, canonical_url, apply_url, title, company, remote_type, employment_type, description_markdown, requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status) VALUES (?, 'src', ?, ?, 'Role', 'Org', 'remote', 'full-time', 'desc', '[]', 'generic', ?, 's', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'active')"
+            )
+            .bind(&job_id)
+            .bind(format!("https://example.com/{}", job_id))
+            .bind(format!("https://example.com/{}", job_id))
+            .bind(format!("hash_{}", job_id))
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            sqlx::query(
+                "INSERT INTO applications (id, job_id, profile_id, status, mode, stop_reason, stop_message, created_at, updated_at) VALUES (?, ?, 'p1', 'saved', 'review', 'unrecognized_page', 'old stale error', ?, ?)"
+            )
+            .bind(id)
+            .bind(&job_id)
+            .bind(format!("2026-01-0{}T00:00:00Z", i + 1))
+            .bind(format!("2026-01-0{}T00:00:00Z", i + 1))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        // Queue rest [a2, a3] while a1 fills; old stop_message clears cleanly
+        let count =
+            db::mark_applications_ready_to_fill(&pool, &["a2".to_string(), "a3".to_string()])
+                .await
+                .unwrap();
+        assert_eq!(count, 2);
+        let a2 = db::get_application_by_id(&pool, "a2")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(a2.status, "ready_to_fill");
+        assert_eq!(a2.stop_message, None);
+
+        // First claim opens a2 (oldest queued), then second claim opens a3
+        let next_1 = db::claim_next_ready_to_fill_application(&pool)
+            .await
+            .unwrap();
+        assert_eq!(next_1.as_deref(), Some("a2"));
+        assert_eq!(
+            db::get_application_by_id(&pool, "a2")
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            "filling"
+        );
+
+        let next_2 = db::claim_next_ready_to_fill_application(&pool)
+            .await
+            .unwrap();
+        assert_eq!(next_2.as_deref(), Some("a3"));
+        assert!(db::claim_next_ready_to_fill_application(&pool)
+            .await
+            .unwrap()
+            .is_none());
+
+        // Withdrawing clears any old stopMessage on a1
+        db::update_application_status(&pool, "a1", "withdrawn")
+            .await
+            .unwrap();
+        let a1 = db::get_application_by_id(&pool, "a1")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(a1.status, "withdrawn");
+        assert_eq!(a1.stop_message, None);
     }
 }

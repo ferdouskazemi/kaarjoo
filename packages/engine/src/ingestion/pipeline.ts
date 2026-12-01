@@ -2,9 +2,10 @@ import type { ProfileIssue, UserProfile } from '@kaarjoo/shared';
 import { parseDocument, type ParsedDocument } from './parsers/index.js';
 import { detectSectionType, type SectionType } from './sections.js';
 import { extractContactInfo } from './extractors/contact.js';
-import { extractExperiences } from './extractors/experience.js';
+import { extractExperiences, isDateLikeCandidate } from './extractors/experience.js';
 import { extractEducation } from './extractors/education.js';
 import { extractSkills } from './extractors/skills.js';
+import { normalizeDigits } from './normalizer.js';
 import { buildFieldProvenance, computeProfileIssues } from './provenance.js';
 import { extractProfileGapsWithLlm } from '../ai/prompts.js';
 import type { LocalLlamaRuntime } from '../ai/llamaRuntime.js';
@@ -91,9 +92,17 @@ export async function extractProfileFromParsedDocument(
     ...sectionTexts.summary,
     ...sectionTexts.unknown,
   ].join('\n');
-  const skills = extractSkills(skillsText);
+  const skills = extractSkills(skillsText, sectionTexts.skills);
 
   const summary = sectionTexts.summary.join(' ') || undefined;
+
+  const targetTitles = computeTargetTitles({
+    contactLines: sectionTexts.contact,
+    summary,
+    fullName: contact.fullName ?? undefined,
+    experiences,
+    education,
+  });
 
   const profile: UserProfile = {
     id: `profile_${Date.now()}`,
@@ -107,7 +116,7 @@ export async function extractProfileFromParsedDocument(
     skills,
     languages: [],
     certifications: [],
-    targetTitles: experiences.length > 0 && experiences[0].title ? [experiences[0].title] : [],
+    targetTitles,
     workAuthorization: [],
   };
 
@@ -197,6 +206,116 @@ export async function extractProfileFromParsedDocument(
     droppedUnverifiedCount,
     tokensPerSec,
   };
+}
+
+export function isValidTargetTitleCandidate(
+  raw: string | null | undefined,
+  excludedEntities: Set<string>
+): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/^[-–—|•·\s]+|[-–—|•·\s]+$/g, '');
+  if (cleaned.length < 3 || cleaned.length > 75) return null;
+  if (/@|https?:\/\/|linkedin\.com|github\.com/i.test(cleaned)) return null;
+  if (/^(?:email|phone|location|address|ایمیل|تلفن|موبایل|لینکدین|موقعیت|آدرس)\s*[:：]/i.test(cleaned)) {
+    return null;
+  }
+  if (isDateLikeCandidate(cleaned)) return null;
+  // Reject strings containing Persian/Arabic digits or phone-like numbers
+  if (/[\u06F0-\u06F9\u0660-\u0669]/.test(cleaned)) return null;
+  if (/^\+?\d[\d\s()-]{4,}$/.test(normalizeDigits(cleaned))) return null;
+
+  const norm = cleaned.toLowerCase().replace(/[\u200c\u200b\s]+/g, ' ').trim();
+  if (excludedEntities.has(norm)) return null;
+  return cleaned;
+}
+
+const TARGET_ROLE_HINT_RX =
+  /(?:^|[^a-zA-Z0-9_؀-ۿ])(engineer|developer|designer|programmer|accountant|nurse|officer|manager|analyst|specialist|coordinator|director|researcher|architect|consultant|scientist|administrator|teacher|مهندس|توسعه|برنامه|حسابدار|پرستار|مدیر|کارشناس|طراح|تحلیلگر|مسئول)(?:$|[^a-zA-Z0-9_؀-ۿ])/i;
+const EMPLOYMENT_PREFIX_RX = /^(?:part[- ]?time|full[- ]?time|freelance|contract(?:or)?|temporary|remote)\s*/i;
+
+/**
+ * Turns a raw title line into search-ready target titles. PDF text often glues an employment
+ * type onto the title ("Part-timeFront-End Developer") and lists several roles on one line
+ * ("Front-End Developer | UI & UX | WordPress Designer"); each role becomes its own candidate.
+ */
+export function splitTargetTitleCandidates(raw?: string | null): string[] {
+  if (!raw) return [];
+  const segments = raw
+    .split(/\s*[|•·]\s*/)
+    .map((seg) =>
+      seg
+        .replace(/\b(part[- ]?time|full[- ]?time|freelance)(?=[A-Z])/gi, '$1 ')
+        .replace(EMPLOYMENT_PREFIX_RX, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+  if (segments.length <= 1) return segments;
+  const roles = segments.filter((seg) => TARGET_ROLE_HINT_RX.test(seg));
+  return roles.length > 0 ? roles : segments.slice(0, 1);
+}
+
+function computeTargetTitles(args: {
+  contactLines: string[];
+  summary?: string;
+  fullName?: string;
+  experiences: Array<{ title?: string | null; company?: string | null }>;
+  education: Array<{ institution?: string | null }>;
+}): string[] {
+  const excluded = new Set<string>();
+  const addExcluded = (val?: string | null) => {
+    if (!val) return;
+    excluded.add(val.toLowerCase().replace(/[\u200c\u200b\s]+/g, ' ').trim());
+  };
+  addExcluded(args.fullName);
+  for (const exp of args.experiences) addExcluded(exp.company);
+  for (const edu of args.education) addExcluded(edu.institution);
+
+  const candidates: string[] = [];
+  const pushOne = (raw?: string | null) => {
+    const valid = isValidTargetTitleCandidate(raw, excluded);
+    if (!valid) return;
+    const norm = valid.toLowerCase();
+    if (!candidates.some((c) => c.toLowerCase() === norm)) {
+      candidates.push(valid);
+    }
+  };
+  const pushCandidate = (raw?: string | null) => {
+    for (const title of splitTargetTitleCandidates(raw)) pushOne(title);
+  };
+
+  // 1. Most recent experience title(s)
+  if (args.experiences.length > 0) {
+    pushCandidate(args.experiences[0].title);
+  }
+
+  // 2. Headline lines in contact header (right under name, e.g. "مهندس هوش مصنوعی | AI & Machine Learning Engineer")
+  const headlineRoleRx =
+    /(?:^|[^a-zA-Z0-9_\u0600-\u06FF])(engineer|developer|designer|accountant|nurse|officer|manager|analyst|specialist|coordinator|director|researcher|architect|consultant|lead|مهندس|حسابدار|پرستار|مدیر|کارشناس|طراح|تحلیلگر)(?:$|[^a-zA-Z0-9_\u0600-\u06FF])/i;
+  for (const line of args.contactLines.slice(0, 4)) {
+    if (line.includes('@') || /^http/i.test(line)) continue;
+    for (const part of line.split(/[|—]/)) {
+      const trimmed = part.trim();
+      if (
+        trimmed &&
+        !trimmed.includes('،') &&
+        !/^(?:تهران|کابل|هرات|kabul|tehran|iran|afghanistan)/i.test(trimmed) &&
+        headlineRoleRx.test(trimmed)
+      ) {
+        pushCandidate(trimmed);
+      }
+    }
+  }
+
+  // 3. Summary headline if short sentence/title at start
+  if (args.summary && candidates.length === 0) {
+    const firstClause = args.summary.split(/[.\n]/)[0]?.trim();
+    if (firstClause && firstClause.length <= 60 && headlineRoleRx.test(firstClause)) {
+      pushCandidate(firstClause);
+    }
+  }
+
+  return candidates.slice(0, 4);
 }
 
 export async function processAndExtractProfile(

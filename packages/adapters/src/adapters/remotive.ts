@@ -1,7 +1,8 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SalaryRange, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SalaryRange, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
+import { remoteSearchTerms, remotiveCategoryFor } from './remoteQuery.js';
 
 interface RemotiveJobRaw {
   id: number;
@@ -18,39 +19,74 @@ interface RemotiveJobRaw {
   description?: string;
 }
 
+const API_URL = 'https://remotive.com/api/remote-jobs';
+/** Remotive asks for at most ~4 fetches a day; its data changes slowly, so reuse responses for 6 hours. */
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const responseCache = new Map<string, { at: number; jobs: RemotiveJobRaw[] }>();
+
+function readCache(url: string): RemotiveJobRaw[] | undefined {
+  const hit = responseCache.get(url);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > CACHE_TTL_MS) {
+    responseCache.delete(url);
+    return undefined;
+  }
+  return hit.jobs;
+}
+
+/** Test hook: forget cached Remotive responses. */
+export function clearRemotiveCache(): void {
+  responseCache.clear();
+}
+
 export class RemotiveAdapter implements SourceAdapter {
   public readonly id = 'remotive';
   public readonly name = 'Remotive Remote Jobs';
   public readonly homepage = 'https://remotive.com';
   public readonly mode = 'link-only';
   public readonly termsReviewed = {
-    date: '2026-01-01',
-    notes: 'Remotive provides a free, unauthenticated public API (/api/remote-jobs) for syndicating remote opportunities.',
+    date: '2026-11-29',
+    notes:
+      'Public API documented at https://github.com/remotive-com/remote-jobs-api: GET /api/remote-jobs with ' +
+      'category, company_name, search (title + description, ilike) and limit. Terms: link back to the Remotive ' +
+      'URL and name Remotive as the source; max ~4 fetches a day, more than 2 per minute is blocked. NOTE: ' +
+      'remotive.com/robots.txt currently disallows /api/*, so the polite client refuses these requests and the ' +
+      'adapter yields nothing until that changes.',
   };
   public readonly rateLimit = {
-    requestsPerMinute: 30,
+    requestsPerMinute: 2,
     concurrency: 1,
   };
   public readonly needsBrowser = false;
 
+  /**
+   * One request per run: the role's category when the family maps to one (the whole category is
+   * small enough to filter locally), otherwise a search for the first title.
+   */
+  public buildSearchUrl(query: SearchQuery): string {
+    const category = remotiveCategoryFor(query);
+    if (category) return `${API_URL}?category=${encodeURIComponent(category)}`;
+    const [term] = remoteSearchTerms(query, 1);
+    if (term) return `${API_URL}?search=${encodeURIComponent(term)}&limit=100`;
+    return `${API_URL}?limit=50`;
+  }
+
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
     const limit = query.limit ?? 50;
-    let url = 'https://remotive.com/api/remote-jobs?limit=50';
-    if (query.keywords && query.keywords.length > 0) {
-      url += `&search=${encodeURIComponent(query.keywords.join(' '))}`;
-    }
+    const url = this.buildSearchUrl(query);
 
     try {
-      const res = await ctx.httpClient.fetch(url, {
-        rateLimitPerMinute: this.rateLimit.requestsPerMinute,
-        concurrency: this.rateLimit.concurrency,
-        signal: ctx.abortSignal,
-      });
-
-      const data = await res.json<{ jobs?: RemotiveJobRaw[] }>();
-      const jobs = data.jobs || [];
-
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
+      let jobs = readCache(url);
+      if (!jobs) {
+        const res = await ctx.httpClient.fetch(url, {
+          rateLimitPerMinute: this.rateLimit.requestsPerMinute,
+          concurrency: this.rateLimit.concurrency,
+          signal: ctx.abortSignal,
+        });
+        const data = await res.json<{ jobs?: RemotiveJobRaw[] }>();
+        jobs = data.jobs || [];
+        responseCache.set(url, { at: Date.now(), jobs });
+      }
 
       let count = 0;
       for (const item of jobs) {
@@ -60,9 +96,8 @@ export class RemotiveAdapter implements SourceAdapter {
         const company = item.company_name || 'Unknown';
         const locName = item.candidate_required_location || 'Worldwide Remote';
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k));
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, 'remote')) {
+          continue;
         }
 
         const stub: JobStub = {

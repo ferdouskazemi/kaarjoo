@@ -1,6 +1,8 @@
 export * from './types.js';
 export * from './matcher.js';
 export * from './detector.js';
+export * from './formQuestions.js';
+export * from './assistant.js';
 export * from './mapper.js';
 export * from './discovery.js';
 export * from './fillers/base.js';
@@ -9,4 +11,5 @@ export * from './fillers/lever.js';
 export * from './fillers/ashby.js';
 export * from './fillers/workable.js';
 export * from './fillers/generic.js';
+export * from './applyLink.js';
 export * from './engine.js';

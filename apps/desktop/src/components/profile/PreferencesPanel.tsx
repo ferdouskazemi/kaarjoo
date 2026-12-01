@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge.js';
 import { Input } from '../ui/Input.js';
 import { SegmentedControl } from '../ui/SegmentedControl.js';
 import { Plus, X, Check } from 'lucide-react';
+import { formatNumber } from '../../utils/formatters.js';
 
 export interface PreferencesPanelProps {
   profile: UserProfileDto;
@@ -14,16 +15,38 @@ export interface PreferencesPanelProps {
   onContinue: () => void;
 }
 
+/** Questions most application forms ask; keys match the engine's saved-answer keys. */
+const COMMON_QUESTIONS: Array<{ key: string; kind: 'yesno' | 'text'; ltr?: boolean }> = [
+  { key: 'work_authorization', kind: 'yesno' },
+  { key: 'visa_sponsorship', kind: 'yesno' },
+  { key: 'us_person', kind: 'yesno' },
+  { key: 'age_18', kind: 'yesno' },
+  { key: 'relocation', kind: 'yesno' },
+  { key: 'onsite', kind: 'yesno' },
+  { key: 'security_clearance', kind: 'yesno' },
+  { key: 'government_official', kind: 'yesno' },
+  { key: 'government_relative', kind: 'yesno' },
+  { key: 'employee_relative', kind: 'yesno' },
+  { key: 'referral', kind: 'yesno' },
+  { key: 'how_heard', kind: 'text' },
+  { key: 'notice_period', kind: 'text' },
+  { key: 'salary', kind: 'text', ltr: true },
+  { key: 'years_of_experience', kind: 'text', ltr: true },
+  { key: 'pronouns', kind: 'text' },
+];
+
 export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
   profile,
   onSaveProfile,
   onContinue,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [targetTitles, setTargetTitles] = useState<string[]>(profile.targetTitles ?? []);
   const [newTitle, setNewTitle] = useState('');
-  const [locations, setLocations] = useState('Remote');
-  const [remotePref, setRemotePref] = useState<'remote' | 'hybrid' | 'on-site'>('remote');
+  const [locations, setLocations] = useState(profile.contact.location || 'Remote');
+  const [remotePref, setRemotePref] = useState<'remote' | 'hybrid' | 'on-site'>(
+    profile.contact.location && !/remote/i.test(profile.contact.location) ? 'on-site' : 'remote'
+  );
   const [salaryFloor, setSalaryFloor] = useState('');
   const [workAuth, setWorkAuth] = useState('');
   const [noticePeriod, setNoticePeriod] = useState('2 weeks');
@@ -33,16 +56,38 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
     { question: 'Notice period', answer: '2 weeks' },
   ]);
   const [savedBanner, setSavedBanner] = useState(false);
+  // Answers to questions most application forms ask; filled in automatically on every form.
+  const [commonAnswers, setCommonAnswers] = useState<Record<string, string>>({});
 
   useEffect(() => {
     commands.settingsGetAll().then((res) => {
       if (res.status !== 'ok') return;
       const map = res.data as Partial<Record<string, string>>;
-      if (map['pref.locations']) setLocations(map['pref.locations']);
+      if (map['pref.locations']) {
+        setLocations(map['pref.locations']);
+      } else if (profile.contact.location) {
+        setLocations(profile.contact.location);
+      }
       if (map['pref.remote']) setRemotePref((map['pref.remote'] as any) || 'remote');
+      if (map['pref.desiredTitles'] && (!profile.targetTitles || profile.targetTitles.length === 0)) {
+        try {
+          const parsed = JSON.parse(map['pref.desiredTitles']);
+          if (Array.isArray(parsed) && parsed.length > 0) setTargetTitles(parsed);
+        } catch {
+          // ignore
+        }
+      }
       if (map['pref.salaryFloor']) setSalaryFloor(map['pref.salaryFloor']);
       if (map['pref.workAuth']) setWorkAuth(map['pref.workAuth']);
       if (map['pref.noticePeriod']) setNoticePeriod(map['pref.noticePeriod']);
+      if (map['pref.answers']) {
+        try {
+          const parsed = JSON.parse(map['pref.answers']);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) setCommonAnswers(parsed);
+        } catch {
+          // ignore
+        }
+      }
       if (map['pref.answerBank']) {
         try {
           const parsed = JSON.parse(map['pref.answerBank']);
@@ -52,7 +97,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
         }
       }
     });
-  }, []);
+  }, [profile.contact.location, profile.targetTitles]);
 
   const addTitle = () => {
     const trimmed = newTitle.trim();
@@ -61,17 +106,35 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
     setNewTitle('');
   };
 
+  const effectiveTitles = (() => {
+    const pending = newTitle.trim();
+    if (pending && !targetTitles.includes(pending)) {
+      return [...targetTitles, pending];
+    }
+    return targetTitles;
+  })();
+
   const handleSaveAll = async () => {
+    const nextTitles = effectiveTitles;
+    if (nextTitles !== targetTitles) {
+      setTargetTitles(nextTitles);
+      setNewTitle('');
+    }
     await Promise.all([
       commands.settingsSet('pref.locations', locations),
       commands.settingsSet('pref.remote', remotePref),
+      commands.settingsSet('pref.desiredTitles', JSON.stringify(nextTitles)),
       commands.settingsSet('pref.salaryFloor', salaryFloor),
       commands.settingsSet('pref.workAuth', workAuth),
       commands.settingsSet('pref.noticePeriod', noticePeriod),
       commands.settingsSet('pref.answerBank', JSON.stringify(answerBank)),
+      commands.settingsSet(
+        'pref.answers',
+        JSON.stringify(Object.fromEntries(Object.entries(commonAnswers).filter(([, v]) => v.trim() !== '')))
+      ),
       onSaveProfile({
         ...profile,
-        targetTitles,
+        targetTitles: nextTitles,
         contact: {
           ...profile.contact,
           linkedinUrl: linkedinUrl.trim() || null,
@@ -87,21 +150,26 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
     <div className="flex flex-col gap-4 max-w-4xl mx-auto w-full p-6">
       <Card>
         <CardHeader>
-          <CardTitle>Target Roles & Work Preferences</CardTitle>
+          <CardTitle>{t('preferences.title')}</CardTitle>
           <Badge tone={targetTitles.length > 0 ? 'ok' : 'bad'}>
-            {targetTitles.length > 0 ? `${targetTitles.length} target roles` : 'Add ≥ 1 target title'}
+            {targetTitles.length > 0
+              ? t('preferences.targetRolesCount', {
+                  count: targetTitles.length,
+                  n: formatNumber(targetTitles.length, i18n.language),
+                })
+              : t('preferences.addAtLeastOne')}
           </Badge>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <label className="text-xs font-medium text-muted">Target job titles</label>
+            <label className="text-xs font-medium text-muted">{t('preferences.targetTitles')}</label>
             <div className="flex flex-wrap gap-2">
               {targetTitles.map((title) => (
                 <Badge key={title} tone="info" className="gap-1.5">
                   <span>{title}</span>
                   <button
                     type="button"
-                    aria-label={`Remove ${title}`}
+                    aria-label={t('preferences.removeTitle', { title })}
                     onClick={() => setTargetTitles(targetTitles.filter((x) => x !== title))}
                     className="cursor-pointer hover:text-text"
                   >
@@ -120,53 +188,53 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
                     addTitle();
                   }
                 }}
-                placeholder="e.g. Senior Frontend Engineer"
-                aria-label="Add target job title"
+                placeholder={t('preferences.titlePlaceholder')}
+                aria-label={t('preferences.addTitle')}
               />
               <Button variant="secondary" size="sm" onClick={addTitle}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Add</span>
+                <span>{t('preferences.add')}</span>
               </Button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Preferred Locations</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.locations')}</label>
               <Input value={locations} onChange={(e) => setLocations(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Remote Preference</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.remotePreference')}</label>
               <SegmentedControl
                 value={remotePref}
                 onChange={setRemotePref}
-                ariaLabel="Remote preference"
+                ariaLabel={t('preferences.remotePreference')}
                 options={[
-                  { value: 'remote', label: 'Remote' },
-                  { value: 'hybrid', label: 'Hybrid' },
-                  { value: 'on-site', label: 'On-site' },
+                  { value: 'remote', label: t('preferences.remote') },
+                  { value: 'hybrid', label: t('preferences.hybrid') },
+                  { value: 'on-site', label: t('preferences.onSite') },
                 ]}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Minimum Salary (USD/yr)</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.minSalary')}</label>
               <Input
                 dir="ltr"
                 value={salaryFloor}
                 onChange={(e) => setSalaryFloor(e.target.value)}
-                placeholder="e.g. 60000"
+                placeholder={t('preferences.salaryPlaceholder')}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">Work Authorization</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.workAuth')}</label>
               <Input
                 value={workAuth}
                 onChange={(e) => setWorkAuth(e.target.value)}
-                placeholder="e.g. Remote contractor / US Citizen / EU Permit"
+                placeholder={t('preferences.workAuthPlaceholder')}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">LinkedIn URL</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.linkedinUrl')}</label>
               <Input
                 dir="ltr"
                 value={linkedinUrl}
@@ -175,7 +243,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted">GitHub URL</label>
+              <label className="text-xs font-medium text-muted">{t('preferences.githubUrl')}</label>
               <Input
                 dir="ltr"
                 value={githubUrl}
@@ -189,14 +257,58 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
 
       <Card>
         <CardHeader>
-          <CardTitle>Screening Answer Bank</CardTitle>
+          <CardTitle>{t('commonAnswers.title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-xs text-text-2">{t('commonAnswers.desc')}</p>
+          {COMMON_QUESTIONS.map((q) => (
+            <div key={q.key} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3 last:border-b-0 last:pb-0">
+              <span className="text-sm text-text">{t(`commonAnswers.q.${q.key}`)}</span>
+              {q.kind === 'yesno' ? (
+                <div className="flex gap-1.5 shrink-0" role="radiogroup" aria-label={t(`commonAnswers.q.${q.key}`)}>
+                  {(['Yes', 'No'] as const).map((v) => {
+                    const on = commonAnswers[q.key] === v;
+                    return (
+                      <button
+                        key={v}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setCommonAnswers((prev) => ({ ...prev, [q.key]: on ? '' : v }))}
+                        className={`min-h-[32px] min-w-[64px] px-3 rounded-full border text-xs cursor-pointer transition-colors ${
+                          on ? 'bg-accent-weak border-accent text-accent-text' : 'bg-surface border-border text-text-2 hover:border-border-strong'
+                        }`}
+                      >
+                        {v === 'Yes' ? t('common.yes') : t('common.no')}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Input
+                  className="sm:max-w-[220px]"
+                  dir={q.ltr ? 'ltr' : undefined}
+                  value={commonAnswers[q.key] ?? ''}
+                  onChange={(e) => setCommonAnswers((prev) => ({ ...prev, [q.key]: e.target.value }))}
+                  placeholder={t(`commonAnswers.placeholder.${q.key}`, { defaultValue: '' })}
+                  aria-label={t(`commonAnswers.q.${q.key}`)}
+                />
+              )}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('preferences.answerBank')}</CardTitle>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setAnswerBank([...answerBank, { question: '', answer: '' }])}
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Q&A</span>
+            <span>{t('preferences.addQa')}</span>
           </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -209,7 +321,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
                   next[idx] = { ...next[idx], question: e.target.value };
                   setAnswerBank(next);
                 }}
-                placeholder="Question keyword (e.g. years of React)"
+                placeholder={t('preferences.questionPlaceholder')}
               />
               <Input
                 value={row.answer}
@@ -218,7 +330,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
                   next[idx] = { ...next[idx], answer: e.target.value };
                   setAnswerBank(next);
                 }}
-                placeholder="Your truthful answer"
+                placeholder={t('preferences.answerPlaceholder')}
               />
             </div>
           ))}
@@ -233,13 +345,13 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
         <Button
           variant="primary"
           size="md"
-          disabled={targetTitles.length === 0}
-          disabledReason="Add at least one target job title to search"
+          disabled={effectiveTitles.length === 0}
+          disabledReason={t('preferences.needTitleReason')}
           onClick={() => {
             void handleSaveAll().then(onContinue);
           }}
         >
-          <span>Continue to Opportunities →</span>
+          <span>{t('preferences.continue')}</span>
         </Button>
       </div>
     </div>

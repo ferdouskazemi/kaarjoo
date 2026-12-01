@@ -309,7 +309,7 @@ export const ApplicationDetailDrawer: React.FC<ApplicationDetailDrawerProps> = (
                       <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-950 aspect-video">
                         <img
                           src={application.screenshotConfirmation}
-                          alt="Confirmation"
+                          alt={t('tracker.confirmationAlt')}
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -324,7 +324,7 @@ export const ApplicationDetailDrawer: React.FC<ApplicationDetailDrawerProps> = (
                       <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-950 aspect-video">
                         <img
                           src={application.screenshotBeforeSubmit}
-                          alt="Review Step"
+                          alt={t('tracker.reviewStepAlt')}
                           className="w-full h-full object-cover"
                         />
                       </div>

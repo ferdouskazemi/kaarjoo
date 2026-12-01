@@ -23,27 +23,22 @@ interface JobDetailDrawerProps {
   onClose: () => void;
   onApply: (job: DisplayJob) => void;
   onFeedback?: (jobId: string, feedback: 'relevant' | 'irrelevant') => void;
+  /** 'manual' when Kaarjoo cannot fill this job's form: the main action opens the posting instead. */
+  applyMode?: 'auto' | 'manual';
 }
 
-export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback }) => {
+export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto' }) => {
   const { t, i18n } = useTranslation();
   if (!job) return null;
 
-  const score = job.matchScore ?? 88;
-  const matchedSkills = job.matchedSkills || ['TypeScript', 'React', 'Node.js', 'Distributed Systems'];
-  const missingSkills = job.missingSkills || ['Kubernetes Operator SDK'];
-  const topReasons = job.topReasons || [
-    'Direct alignment with primary core resume skills',
-    'Seniority and responsibility matching verified',
-    'Remote setup aligned with work preferences',
-  ];
-  const whyNotHigher = job.whyNotHigher || t('matching.whyNotHigherTip');
-  const breakdown = job.breakdown || {
-    hardFilterScore: 100,
-    semanticScore: 88,
-    skillCoverageScore: 92,
-    llmRerankScore: 89,
-  };
+  // Only real match data is shown; a job that has not been scored yet says so instead of a made-up number.
+  const score = typeof job.matchScore === 'number' ? job.matchScore : null;
+  const matchedSkills = job.matchedSkills ?? [];
+  const missingSkills = job.missingSkills ?? [];
+  const topReasons = job.topReasons ?? [];
+  const breakdown = job.breakdown ?? null;
+  const manualOnly = applyMode === 'manual';
+  const postingUrl = job.canonicalUrl || job.applyUrl;
 
   return (
     <div
@@ -61,14 +56,10 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-800/50">
-                {job.remoteType === 'remote'
-                  ? t('jobs.remoteOnly')
-                  : job.remoteType === 'hybrid'
-                    ? t('jobs.hybrid')
-                    : t('jobs.onSite')}
+                {job.remoteType === 'remote' ? t('jobs.remoteOnly') : job.remoteType === 'hybrid' ? t('jobs.hybrid') : t('jobs.onSite')}
               </span>
               <span className="text-xs px-2 py-0.5 rounded font-mono uppercase text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
-                ATS: {job.atsType}
+                {t('jobs.atsFilterLabel')} {job.atsType}
               </span>
             </div>
             <h2 className="text-xl font-bold text-slate-100 leading-snug">{job.title}</h2>
@@ -80,14 +71,14 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
               <span>•</span>
               <span className="flex items-center gap-1">
                 <MapPin className="w-4 h-4 text-slate-400" />
-                {job.location || 'Worldwide'}
+                {job.location || t('jobs.worldwide')}
               </span>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            aria-label="Close job details"
+            aria-label={t('jobs.closeDetails')}
             className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -111,9 +102,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
                       title={t('jobs.feedbackRelevant')}
                       onClick={() => onFeedback(job.id, 'relevant')}
                       className={`p-1.5 rounded transition-colors cursor-pointer ${
-                        job.userFeedback === 'relevant'
-                          ? 'bg-emerald-950 text-emerald-400'
-                          : 'text-slate-500 hover:text-slate-300'
+                        job.userFeedback === 'relevant' ? 'bg-emerald-950 text-emerald-400' : 'text-slate-500 hover:text-slate-300'
                       }`}
                     >
                       <ThumbsUp className="w-3.5 h-3.5" />
@@ -123,9 +112,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
                       title={t('jobs.feedbackNotRelevant')}
                       onClick={() => onFeedback(job.id, 'irrelevant')}
                       className={`p-1.5 rounded transition-colors cursor-pointer ${
-                        job.userFeedback === 'irrelevant'
-                          ? 'bg-red-950 text-red-400'
-                          : 'text-slate-500 hover:text-slate-300'
+                        job.userFeedback === 'irrelevant' ? 'bg-red-950 text-red-400' : 'text-slate-500 hover:text-slate-300'
                       }`}
                     >
                       <ThumbsDown className="w-3.5 h-3.5" />
@@ -133,114 +120,123 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <span className="text-2xl font-bold text-emerald-400">
-                    {formatNumber(score, i18n.language)}%
-                  </span>
+                  {score === null ? (
+                    <span className="text-sm text-slate-400">{t('jobs.notScoredYet')}</span>
+                  ) : (
+                    <span className="text-2xl font-bold text-emerald-400">{formatNumber(score, i18n.language)}%</span>
+                  )}
                 </div>
               </div>
             </div>
 
             {/* Score Breakdown Progress Bars */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-slate-400">{t('matching.requirementsScore')}</span>
-                  <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.hardFilterScore, i18n.language)}%</span>
+            {breakdown && (
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-slate-400">{t('matching.requirementsScore')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.hardFilterScore, i18n.language)}%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-1.5">
+                    <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${breakdown.hardFilterScore}%` }} />
+                  </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1.5">
-                  <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${breakdown.hardFilterScore}%` }} />
-                </div>
-              </div>
 
-              <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-slate-400">{t('matching.titleScore')}</span>
-                  <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.semanticScore, i18n.language)}%</span>
+                <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-slate-400">{t('matching.titleScore')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.semanticScore, i18n.language)}%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-1.5">
+                    <div className="bg-sky-500 h-1.5 rounded-full" style={{ width: `${breakdown.semanticScore}%` }} />
+                  </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1.5">
-                  <div className="bg-sky-500 h-1.5 rounded-full" style={{ width: `${breakdown.semanticScore}%` }} />
-                </div>
-              </div>
 
-              <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-slate-400">{t('matching.skillCoverage')}</span>
-                  <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.skillCoverageScore, i18n.language)}%</span>
+                <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-slate-400">{t('matching.skillCoverage')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.skillCoverageScore, i18n.language)}%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-1.5">
+                    <div className="bg-purple-500 h-1.5 rounded-full" style={{ width: `${breakdown.skillCoverageScore}%` }} />
+                  </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1.5">
-                  <div className="bg-purple-500 h-1.5 rounded-full" style={{ width: `${breakdown.skillCoverageScore}%` }} />
-                </div>
-              </div>
 
-              <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-slate-400">{t('matching.overallScore')}</span>
-                  <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.llmRerankScore, i18n.language)}%</span>
-                </div>
-                <div className="w-full bg-slate-800 rounded-full h-1.5">
-                  <div className="bg-amber-500 h-1.5 rounded-full" style={{ width: `${breakdown.llmRerankScore}%` }} />
+                <div className="bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/60">
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-slate-400">{t('matching.overallScore')}</span>
+                    <span className="text-slate-200 font-mono font-semibold">{formatNumber(breakdown.llmRerankScore, i18n.language)}%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-1.5">
+                    <div className="bg-amber-500 h-1.5 rounded-full" style={{ width: `${breakdown.llmRerankScore}%` }} />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Top 3 Reasons */}
-            <div className="pt-3 border-t border-slate-800/60 flex flex-col gap-2">
-              <span className="text-xs font-semibold text-slate-300 block">{t('matching.topReasons')}:</span>
-              <ul className="space-y-1.5">
-                {topReasons.map((reason, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-xs text-slate-300">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>{reason}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {topReasons.length > 0 && (
+              <div className="pt-3 border-t border-slate-800/60 flex flex-col gap-2">
+                <span className="text-xs font-semibold text-slate-300 block">{t('matching.topReasons')}:</span>
+                <ul className="space-y-1.5">
+                  {topReasons.map((reason, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-xs text-slate-300">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-            {/* Why not higher? */}
-            {score < 95 && (
+            {job.whyNotHigher && (
               <div className="rounded-lg bg-slate-900/40 p-3 border border-slate-800/80 flex items-start gap-2.5 text-xs text-slate-300">
                 <HelpCircle className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-semibold text-sky-300 block mb-0.5">{t('matching.whyNotHigher')}</span>
-                  <span className="text-slate-400 text-[11px] leading-relaxed">{whyNotHigher}</span>
+                  <span className="text-slate-400 text-[11px] leading-relaxed">{job.whyNotHigher}</span>
                 </div>
               </div>
             )}
 
             {/* Matched & Missing Skills Chips */}
-            <div className="flex flex-col gap-3 pt-3 border-t border-slate-800/60">
-              <div>
-                <span className="text-xs font-medium text-slate-400 mb-2 block">{t('jobs.matchedSkills')}:</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {matchedSkills.map((s, i) => (
-                    <span
-                      key={i}
-                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-emerald-950/40 text-emerald-300 border border-emerald-800/40"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {missingSkills.length > 0 && (
-                <div>
-                  <span className="text-xs font-medium text-slate-400 mb-2 block">{t('jobs.missingSkills')}:</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {missingSkills.map((s, i) => (
-                      <span
-                        key={i}
-                        className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-amber-950/30 text-amber-300 border border-amber-800/40"
-                      >
-                        <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
-                        {s}
-                      </span>
-                    ))}
+            {(matchedSkills.length > 0 || missingSkills.length > 0) && (
+              <div className="flex flex-col gap-3 pt-3 border-t border-slate-800/60">
+                {matchedSkills.length > 0 && (
+                  <div>
+                    <span className="text-xs font-medium text-slate-400 mb-2 block">{t('jobs.matchedSkills')}:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {matchedSkills.map((s, i) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-emerald-950/40 text-emerald-300 border border-emerald-800/40"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                          {s}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+
+                {missingSkills.length > 0 && (
+                  <div>
+                    <span className="text-xs font-medium text-slate-400 mb-2 block">{t('jobs.missingSkills')}:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {missingSkills.map((s, i) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-amber-950/30 text-amber-300 border border-amber-800/40"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Salary Banner */}
@@ -269,22 +265,35 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
         {/* Footer CTAs */}
         <div className="p-4 border-t border-slate-800 bg-slate-900/90 flex items-center justify-between gap-3">
           <a
-            href={job.applyUrl}
+            href={postingUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/80 text-xs font-medium text-slate-200 transition-colors"
           >
-            <span>{t('jobs.viewOriginal')}</span>
+            <span>{t('jobs.viewPosting')}</span>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </a>
 
-          <button
-            onClick={() => onApply(job)}
-            className="flex items-center gap-2 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-all shadow-md hover:shadow-sky-900/30 cursor-pointer"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>{t('jobs.applyReview')}</span>
-          </button>
+          {manualOnly ? (
+            <a
+              href={postingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t('jobs.manualOnlyHint')}
+              className="flex items-center gap-2 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-all shadow-md"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>{t('jobs.applyYourself')}</span>
+            </a>
+          ) : (
+            <button
+              onClick={() => onApply(job)}
+              className="flex items-center gap-2 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-all shadow-md hover:shadow-sky-900/30 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{t('jobs.applyReview')}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

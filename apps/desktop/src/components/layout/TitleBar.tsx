@@ -47,7 +47,7 @@ export const TitleBar: React.FC = () => {
         <span className="text-sm font-semibold tracking-tight text-text">
           {t('app.name')}
         </span>
-        {demoMode && <Badge tone="warn">Demo</Badge>}
+        {demoMode && <Badge tone="warn">{t('titleBar.demo')}</Badge>}
       </div>
 
       <div className="flex items-center gap-0.5 -me-1" data-tauri-drag-region="false">
@@ -55,8 +55,8 @@ export const TitleBar: React.FC = () => {
           type="button"
           onClick={handleMinimize}
           className="w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          title="Minimize"
-          aria-label="Minimize window"
+          title={t('titleBar.minimize')}
+          aria-label={t('titleBar.minimizeWindow')}
         >
           <Minus className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
@@ -64,8 +64,8 @@ export const TitleBar: React.FC = () => {
           type="button"
           onClick={handleMaximize}
           className="w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          title="Maximize"
-          aria-label="Maximize window"
+          title={t('titleBar.maximize')}
+          aria-label={t('titleBar.maximizeWindow')}
         >
           <Square className="w-3 h-3" aria-hidden="true" />
         </button>
@@ -73,8 +73,8 @@ export const TitleBar: React.FC = () => {
           type="button"
           onClick={handleClose}
           className="w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center text-muted hover:text-text hover:bg-danger-weak hover:text-danger transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          title="Close"
-          aria-label="Close window"
+          title={t('titleBar.close')}
+          aria-label={t('titleBar.closeWindow')}
         >
           <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>

@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -82,17 +82,12 @@ export class AcbarAdapter implements SourceAdapter {
       const html = await res.text();
       const items = parseAcbarHtml(html);
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-
       let count = 0;
       for (const item of items) {
         if (count >= limit) break;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(
-            k => item.title.toLowerCase().includes(k) || item.organization.toLowerCase().includes(k) || item.location.toLowerCase().includes(k)
-          );
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, item.title, item.location, 'on-site')) {
+          continue;
         }
 
         const stub: JobStub = {

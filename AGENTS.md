@@ -9,7 +9,7 @@ It extracts structured profiles from multi-format resumes, searches reputable jo
 ## Stack Overview
 - **Desktop Shell:** Tauri 2 (Rust core, SQLite with `sqlx`, WAL mode, embedded migrations, `tauri-specta`).
 - **UI:** React 19 + TypeScript + Vite, Tailwind CSS v4, shadcn/ui primitives, Motion, TanStack Router & Query, Lucide icons.
-- **i18n & Typography:** Persian (fa, RTL, default) with `Vazirmatn` & English (en, LTR) with `Inter`. `date-fns` & `date-fns-jalali`.
+- **i18n & Typography:** English (en, LTR, default on first launch, owner decision 2026-11-30) with `Inter` & Persian (fa, RTL, fully supported, remembered once chosen) with `Vazirmatn`. `date-fns` & `date-fns-jalali`.
 - **Engine (Sidecar):** Node.js 22 LTS bundled with esbuild, JSON-RPC 2.0 over stdio.
 - **Browser Automation:** Playwright driving system Google Chrome / Microsoft Edge with an isolated profile.
 - **Local AI:** `node-llama-cpp` with GGUF models, JSON-schema grammars for guaranteed valid outputs, and local multilingual embeddings (`bge-m3` / `multilingual-e5`).

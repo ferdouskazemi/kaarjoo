@@ -124,7 +124,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3.5 items-start w-full">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-none lg:grid-flow-col lg:auto-cols-[minmax(240px,1fr)] lg:overflow-x-auto lg:pb-2 gap-3.5 items-start w-full">
       {KANBAN_COLUMNS.map((column, colIdx) => {
         const columnApps = applications.filter((a) => mapStatusToColumn(a.status) === column.id);
 

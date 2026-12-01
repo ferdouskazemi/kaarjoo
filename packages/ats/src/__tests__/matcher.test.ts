@@ -50,4 +50,47 @@ describe('ATS Option and Canonical Field Matcher', () => {
       expect(canonical).toBe(tc.expected);
     }
   });
+
+  it('matches whole words only and never gives a question a contact value', () => {
+    const f = (label: string, type: FormField['type'] = 'text') =>
+      identifyCanonicalField({ id: 'x', name: 'x', label, type, required: true, selector: '[id="x"]' } as FormField);
+    // Regressions from live forms (2026-11-30): "remotely" contains "tel", "capacity" contains "city".
+    expect(f('No, I’m only able to work remotely')).toBeUndefined();
+    expect(f('Have you previously been employed by Coinbase in any capacity?')).toBe('previously_employed');
+    expect(f('Legal First and Last Name')).toBe('full_name');
+    expect(f('Preferred Last Name')).toBe('last_name');
+    expect(f('Are you a current government official or were you a government official in the last five years?')).toBe('government_official');
+    expect(f('Are you a close relative of a government official?')).toBe('government_relative');
+    expect(f('Are you friends or relatives with any current employees at PsiQuantum?')).toBe('employee_relative');
+    expect(f('Are you a US citizen, US national, legal permanent resident, asylee, or refugee?')).toBe('us_person');
+    expect(f('Do you hold an active clearance?')).toBe('security_clearance');
+    expect(f('Which US State do you reside?')).toBe('state');
+    expect(f('Please specify the total number of years you have worked in roles relevant to this position')).toBe('years_of_experience');
+    expect(f('Please confirm receipt of the above linked Global Data Privacy Notice.')).toBe('consent');
+    expect(f('Are you at least 18 years of age?')).toBe('age_18');
+    expect(f('How did you hear about this job?')).toBe('how_heard');
+    expect(f('Start date month')).toBe('experience_start_month');
+    expect(f('What made you want to apply to Harvey?', 'textarea')).toBeUndefined();
+    // UUID ids are not read as words.
+    expect(identifyCanonicalField({ id: '05c647fe-127c', name: '05c647fe-127c', label: 'Phone Number', type: 'tel', required: true, selector: 'x' } as FormField)).toBe('phone');
+  });
+
+  it('answers yes/no to phrased options, but never guesses between several', () => {
+    const sponsorship = [
+      { label: 'Yes, I will require Acme to sponsor my employment', value: 'a' },
+      { label: 'No, I do not require sponsorship', value: 'b' },
+    ];
+    expect(matchOption(sponsorship, 'No')?.value).toBe('b');
+    expect(matchOption(sponsorship, 'Yes')?.value).toBe('a');
+    const office = [
+      { label: 'Yes, I’m based in this location', value: '1' },
+      { label: 'No, I’m not based here but willing to relocate', value: '2' },
+      { label: 'No, I’m only able to work remotely', value: '3' },
+    ];
+    expect(matchOption(office, 'No')).toBeNull(); // two "No, ..." options: left to the applicant
+    // "no" is not found inside "now" / "not".
+    expect(matchOption([{ label: 'Not now', value: 'x' }, { label: 'Later', value: 'y' }], 'no')).toBeNull();
+    // EEO: decline only, nothing else.
+    expect(matchOption([{ label: 'Male', value: 'm' }, { label: 'Female', value: 'f' }], 'x', true)).toBeNull();
+  });
 });

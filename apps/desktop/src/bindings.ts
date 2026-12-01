@@ -221,6 +221,14 @@ async applicationsSubmitReviewed(id: string) : Promise<Result<ApplicationRecordD
     else return { status: "error", error: e  as any };
 }
 },
+async applicationsCloseAll() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("applications_close_all") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async pipelineStartDiscovery() : Promise<Result<JobPostingDto[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("pipeline_start_discovery") };
@@ -308,6 +316,59 @@ async modelsDownload(modelId: string) : Promise<Result<ModelStatusDto, string>> 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Pauses a background model download; the next "Download" resumes from the saved chunks.
+ */
+async modelsDownloadCancel(modelId: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("models_download_cancel", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Downloads still running in the engine, so the UI can show them after navigating away.
+ */
+async modelsActiveDownloads() : Promise<Result<ModelDownloadProgressDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("models_active_downloads") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async logsGetRecent(maxLines: number | null) : Promise<Result<LogsSnapshotDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("logs_get_recent", { maxLines }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * User chose "Skip" on a filled form: close its window, keep it for later, open the next.
+ */
+async applicationsSkipReview(id: string) : Promise<Result<ApplicationRecordDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("applications_skip_review", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Fills questions on the open review window with answers the applicant typed or picked in the
+ * app, optionally remembers them for later forms, and stores the refreshed checklist.
+ */
+async applicationsAnswerFields(id: string, answers: AnswerFieldInputDto[], remember: boolean) : Promise<Result<AnswerFieldsResultDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("applications_answer_fields", { id, answers, remember }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -322,8 +383,15 @@ async modelsDownload(modelId: string) : Promise<Result<ModelStatusDto, string>> 
 /** user-defined types **/
 
 export type AiHardwareReportDto = { platform: string; arch: string; totalRamGb: number; cpuCores: number; gpuBackend: string; vramTotalBytes: number; vramFreeBytes: number; recommendedTier: string }
+/**
+ * One answer given in the app for a question on the open application form.
+ */
+export type AnswerFieldInputDto = { fieldId: string; label: string | null; value: string; canonicalField: string | null }
+export type AnswerFieldOutcomeDto = { fieldId: string; ok: boolean; error: string | null }
+export type AnswerFieldsResultDto = { reviewChecklist: ReviewChecklistItemDto[]; missingRequiredFields: string[]; results: AnswerFieldOutcomeDto[] }
 export type ApplicationRecordDto = { id: string; jobId: string; jobTitle: string; company: string; location: string | null; applyUrl: string; atsType: string; mode: string; status: string; matchScore: number | null; profileId: string; tailoredResumePath: string | null; coverLetterText: string | null; notes: string | null; interviewDate: string | null; submittedAt: string | null; screenshotBeforeSubmit: string | null; screenshotConfirmation: string | null; stopReason?: string | null; stopMessage?: string | null; missingRequiredFields?: string[]; submitAttemptId?: string | null; filledFields?: FilledFieldDto[]; reviewChecklist?: ReviewChecklistItemDto[]; timeline?: TimelineEventDto[]; createdAt: string; updatedAt: string }
 export type BoundingBoxDto = { x: number; y: number; width: number; height: number }
+export type ChecklistOptionDto = { label: string; value: string }
 export type CompanyBoardDto = { id: string; name: string; domain: string; atsType: string; boardSlug: string; boardUrl: string; country: string; headquarters: string | null; industry: string | null; active: boolean; lastSyncedAt: string | null; jobCount: number; logoUrl: string | null; sizeBucket: string | null; tags?: string[]; remotePolicy: string | null; isFollowed: boolean }
 export type ContactInfoDto = { fullName: string | null; email: string | null; phone: string | null; location: string | null; linkedinUrl: string | null; githubUrl: string | null; portfolioUrl: string | null; provenance: FactProvenanceDto | null }
 export type DirectoryUpdateCheckDto = { hasUpdate: boolean; currentVersion: string; latestVersion: string | null; sha256: string | null }
@@ -334,17 +402,48 @@ export type FactEvidenceDto = { sourceFileId: string; page: number; charStart: n
 export type FactProvenanceDto = { sourceFileId: string; page: number; textSpan: string; bbox: BoundingBoxDto | null; confidence: number; status: string }
 export type FilledFieldDto = { fieldId: string; label: string; value: string; displayValue: string; confidence: number; isRequired: boolean }
 export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null }
-export type JobsSearchQueryDto = { keywords: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
-export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
+export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
 export type JobsSearchResponseDto = { jobs: JobPostingDto[]; sources: SourceSearchStatusDto[] }
+export type LogsSnapshotDto = { 
+/**
+ * Full path of the log file the lines were read from (None when no log exists yet).
+ */
+filePath: string | null; 
+/**
+ * Folder holding all daily log files.
+ */
+logsDir: string; 
+/**
+ * Most recent lines, oldest first.
+ */
+lines: string[]; 
+/**
+ * Problems recorded while setting up logging, if any.
+ */
+setupWarning: string | null }
 export type MatchBreakdownDto = { hardFilter: number; semantic: number; skillCoverage: number; rerank: number }
 export type MatchResultDto = { jobId: string; profileId: string; score: number; breakdown: MatchBreakdownDto; topReasons: string[]; matchedSkills: string[]; missingSkills: string[]; whyNotHigher: string | null; userFeedback: string | null }
+export type ModelDownloadProgressDto = { modelId: string; downloadedBytes: number; totalBytes: number; percent: number; bytesPerSec: number; etaSec: number | null; connections: number | null; 
+/**
+ * downloading | verifying | completed | error | paused
+ */
+status: string; error: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
 export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string }
 export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey: string; suggestedAction: string }
-export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category: string }
+export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category?: string; note?: string | null; required?: boolean | null; source?: string | null; 
+/**
+ * Field type on the form ("radio", "combobox", "text", ...), so the app can offer the same
+ * answers the form accepts.
+ */
+fieldType?: string | null; options?: ChecklistOptionDto[] | null; canonicalField?: string | null; 
+/**
+ * Draft answer written by the local AI for the applicant to review (never filled by itself).
+ */
+suggestion?: string | null }
 export type SalaryRangeDto = { min: number | null; max: number | null; currency: string; period: string }
 export type SkillItemDto = { id: string; name: string; escoId: string | null; category: string | null; yearsOfExperience: number | null; level: string | null; confidence: number | null; provenance: FactProvenanceDto | null }
+export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
 export type SystemStatus = { app_version: string; os: string; is_ready: boolean }
 export type TailoredDocumentResultDto = { jobId: string; templateId: string; language: string; resumeHtml: string; coverLetterText: string; truthfulnessScore: number; truthfulnessPassed: boolean; warnings: string[] }
 export type TimelineEventDto = { id: string; status: string; timestamp: string; title: string; note: string | null }

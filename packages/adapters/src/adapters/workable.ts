@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -60,8 +60,6 @@ export class WorkableAdapter implements SourceAdapter {
 
       const data = await res.json<{ total?: number; results?: WorkableJobSummary[] }>();
       const jobs = data.results || [];
-
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
       const remoteOnly = query.remoteOnly ?? false;
 
       let count = 0;
@@ -77,12 +75,8 @@ export class WorkableAdapter implements SourceAdapter {
 
         if (remoteOnly && !isRemote) continue;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const remoteType: RemoteType = isRemote ? 'remote' : 'on-site';
+        if (!matchesSearchTitleAndLocation(query, title, locName, remoteType)) continue;
         const jobUrl = `https://apply.workable.com/${companySlug}/j/${job.shortcode}`;
 
         const stub: JobStub = {

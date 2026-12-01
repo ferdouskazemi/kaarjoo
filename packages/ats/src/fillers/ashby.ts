@@ -43,6 +43,7 @@ export class AshbyFiller extends BaseAtsFiller {
 
     // Ashby job pages often open on the Overview tab and require clicking "Apply for this job"
     const applyTriggers = [
+      '[role="tab"]:has-text("Application")',
       'a:has-text("Apply for this job")',
       'button:has-text("Apply for this job")',
       '[role="tab"]:has-text("Apply")',
@@ -53,7 +54,9 @@ export class AshbyFiller extends BaseAtsFiller {
       const btn = await page.$(sel).catch(() => null);
       if (btn) {
         await btn.click().catch(() => {});
-        await page.waitForTimeout(900);
+        // Wait for the form to render instead of a fixed pause (slow networks took longer than 0.9 s).
+        await page.waitForSelector('form input, form textarea, [data-field-path] input', { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(300);
         fields = await super.detectFields(page);
         if (fields.length > 0) break;
       }

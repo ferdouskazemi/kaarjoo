@@ -16,7 +16,9 @@ export interface PipelineJobItem {
   matchScore: number;
   matchedSkills: string[];
   itemStatus: DiscoveredJobItemStatus;
+  /** Raw stop message from the engine; render via formatStopReason(), never directly. */
   errorText?: string;
+  stopReason?: string;
 }
 
 export interface PipelineState {
@@ -49,6 +51,7 @@ export interface PipelineState {
   }) => Promise<void>;
   cancelPipeline: () => void;
   dismissPipeline: () => void;
+  removeJob: (jobId: string) => void;
 }
 
 function escapeRegex(str: string): string {
@@ -125,6 +128,12 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
     set({ isVisible: false, status: 'idle', discoveredJobs: [], errorMessage: null });
   },
 
+  removeJob: (jobId: string) => {
+    set((state) => ({
+      discoveredJobs: state.discoveredJobs.filter((j) => j.id !== jobId),
+    }));
+  },
+
   startDiscoveryStage: async ({ profile, demoMode, onInvalidate }) => {
     // Single-flight guard: prevent duplicate runs & duplicate cards on double-click
     if (get().isRunning) return;
@@ -167,7 +176,6 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
             seenIds.add(j.id);
             return true;
           })
-          .slice(0, 5)
           .map((j) => ({
           id: j.id,
           title: j.title,
@@ -180,12 +188,17 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
           itemStatus: 'pending',
         }));
 
-        for (let i = 0; i < matchedItems.length; i++) {
+        // Reveal the best few one by one, then the rest at once; the full list lives on the Jobs page.
+        const revealCount = Math.min(5, matchedItems.length);
+        for (let i = 0; i < revealCount; i++) {
           if (get().isCancelled) return;
           set((state) => ({
             discoveredJobs: [...state.discoveredJobs, matchedItems[i]],
           }));
           await new Promise((r) => setTimeout(r, 150));
+        }
+        if (matchedItems.length > revealCount) {
+          set((state) => ({ discoveredJobs: [...state.discoveredJobs, ...matchedItems.slice(revealCount)] }));
         }
 
         await onInvalidate();
@@ -315,11 +328,20 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
         set((state) => ({
           discoveredJobs: state.discoveredJobs.map((j) => {
             const matchApp = fillRes.data.find((a) => a.jobId === j.id);
+            if (matchApp?.status === 'ready_to_fill') {
+              return {
+                ...j,
+                itemStatus: 'pending',
+                errorText: undefined,
+                stopReason: undefined,
+              };
+            }
             const ok = matchApp && (matchApp.status === 'needs_review' || matchApp.status === 'needs_user');
             return {
               ...j,
               itemStatus: ok ? 'done' : 'error',
-              errorText: matchApp?.stopMessage ?? undefined,
+              errorText: ok ? undefined : (matchApp?.stopMessage ?? undefined),
+              stopReason: ok ? undefined : (matchApp?.stopReason ?? undefined),
             };
           }),
         }));

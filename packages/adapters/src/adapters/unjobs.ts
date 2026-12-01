@@ -1,4 +1,4 @@
-import type { JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -91,8 +91,6 @@ export class UNjobsAdapter implements SourceAdapter {
       const rssText = await res.text();
       const items = parseUNjobsRss(rssText);
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-
       let count = 0;
       for (const item of items) {
         if (count >= limit) break;
@@ -100,13 +98,11 @@ export class UNjobsAdapter implements SourceAdapter {
         const title = item.title || '';
         const company = item.organization || 'UN Agency';
         const locName = item.location || 'Global';
-
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const isRemote = locName.toLowerCase().includes('remote') || title.toLowerCase().includes('remote') || locName.toLowerCase().includes('home');
+
+        if (!matchesSearchTitleAndLocation(query, title, locName, isRemote ? 'remote' : 'on-site')) {
+          continue;
+        }
 
         const stub: JobStub = {
           id: `un_${item.id}`,

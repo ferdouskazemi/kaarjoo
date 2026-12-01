@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { setAppLanguage } from '../i18n';
+import { getInitialLanguage, setAppLanguage } from '../i18n';
 
 export type AppView =
   | 'home'
@@ -9,7 +9,8 @@ export type AppView =
   | 'queue'
   | 'applications'
   | 'answers'
-  | 'settings';
+  | 'settings'
+  | 'logs';
 export type AppTheme = 'dark' | 'light' | 'system';
 export type AppLanguage = 'fa' | 'en';
 
@@ -34,7 +35,7 @@ interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   currentView: 'home',
   theme: 'dark',
-  language: 'en',
+  language: getInitialLanguage(),
   isCommandPaletteOpen: false,
   engineConnected: false,
   hardwareTier: 'standard',

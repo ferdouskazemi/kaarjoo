@@ -1,0 +1,273 @@
+{
+  "generatedAt": "2026-11-30T10:09:24.290Z",
+  "mode": "directory",
+  "perSource": 8,
+  "summary": [
+    {
+      "source": "ashby",
+      "sampled": 8,
+      "form": 7,
+      "viaApplyLink": 0,
+      "loginWall": 0,
+      "captcha": 0,
+      "noForm": 1,
+      "error": 0,
+      "currentMethod": "auto",
+      "recommendation": "keep (partial): 7/8 with a form"
+    },
+    {
+      "source": "greenhouse",
+      "sampled": 8,
+      "form": 8,
+      "viaApplyLink": 0,
+      "loginWall": 0,
+      "captcha": 0,
+      "noForm": 0,
+      "error": 0,
+      "currentMethod": "auto",
+      "recommendation": "keep: forms detected on every sample"
+    },
+    {
+      "source": "lever",
+      "sampled": 8,
+      "form": 0,
+      "viaApplyLink": 8,
+      "loginWall": 0,
+      "captcha": 0,
+      "noForm": 0,
+      "error": 0,
+      "currentMethod": "auto",
+      "recommendation": "keep: forms detected on every sample"
+    },
+    {
+      "source": "workable",
+      "sampled": 0,
+      "form": 0,
+      "viaApplyLink": 0,
+      "loginWall": 0,
+      "captcha": 0,
+      "noForm": 0,
+      "error": 0,
+      "currentMethod": "n/a",
+      "recommendation": "no postings sampled"
+    }
+  ],
+  "samples": [
+    {
+      "source": "greenhouse",
+      "title": "Eatontown General Manager",
+      "company": "Van Leeuwen Ice Cream",
+      "applyUrl": "https://job-boards.greenhouse.io/embed/job_app?for=vanleeuwenicecream&token=5131427008",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 28
+    },
+    {
+      "source": "greenhouse",
+      "title": "Brand Field Representative",
+      "company": "Sunnyside*",
+      "applyUrl": "https://job-boards.greenhouse.io/sunnyside/jobs/8789437002",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 30
+    },
+    {
+      "source": "greenhouse",
+      "title": "Account Executive ",
+      "company": "Starburst",
+      "applyUrl": "https://job-boards.greenhouse.io/starburst/jobs/5462554008",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 28
+    },
+    {
+      "source": "greenhouse",
+      "title": "Account-Based Marketing Manager",
+      "company": "Fieldwire",
+      "applyUrl": "https://job-boards.greenhouse.io/embed/job_app?for=fieldwire&token=8937091002",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 28
+    },
+    {
+      "source": "greenhouse",
+      "title": "Boiler Service Technician",
+      "company": "Fix-It 24/7",
+      "applyUrl": "https://job-boards.greenhouse.io/fix-it24-7/jobs/4383412009",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 21
+    },
+    {
+      "source": "greenhouse",
+      "title": "Consultant Solicitor (Remote)",
+      "company": "Rocket Lawyer",
+      "applyUrl": "https://job-boards.greenhouse.io/rocketlawyer/jobs/5477055008",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 22
+    },
+    {
+      "source": "greenhouse",
+      "title": "Country Manager, EU (Head of Sales - EU)",
+      "company": "GumGum",
+      "applyUrl": "https://job-boards.greenhouse.io/gumgum/jobs/8046351003",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 26
+    },
+    {
+      "source": "greenhouse",
+      "title": "Account Executive (EU)",
+      "company": "Workshop",
+      "applyUrl": "https://job-boards.greenhouse.io/workshop/jobs/5232830007",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 15
+    },
+    {
+      "source": "lever",
+      "title": "5G Core System Engineering Lead",
+      "company": "E-Space",
+      "applyUrl": "https://jobs.lever.co/espace/09f2d5c2-5b63-4b2c-9e1c-f05d7824ebcc",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 27
+    },
+    {
+      "source": "lever",
+      "title": "Buyer/Planner",
+      "company": "Thea Energy",
+      "applyUrl": "https://jobs.lever.co/thea.energy/267aef69-3360-416d-a03f-aa5c3800da72",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 27
+    },
+    {
+      "source": "lever",
+      "title": "Account Executive, Commercial Sales",
+      "company": "Restaurant365",
+      "applyUrl": "https://jobs.lever.co/restaurant365/6b0f48ec-4c09-40d4-9721-137c1d1dab4d",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 28
+    },
+    {
+      "source": "lever",
+      "title": "Architecture - I/O Architect",
+      "company": "Eliyan",
+      "applyUrl": "https://jobs.lever.co/eliyan/685da76d-55f6-43b2-9ecb-c3c34a4c5e39",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 11
+    },
+    {
+      "source": "lever",
+      "title": "Director, Clinical Product Management",
+      "company": "H1",
+      "applyUrl": "https://jobs.lever.co/h1/c8040ea6-04f7-465a-a68d-b539f7e90104",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 32
+    },
+    {
+      "source": "lever",
+      "title": "Facilities Manager",
+      "company": "Dexterity",
+      "applyUrl": "https://jobs.lever.co/dexterity/a2dce298-e867-4fc4-93e5-fd62227a2003",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 25
+    },
+    {
+      "source": "lever",
+      "title": "Brand Designer",
+      "company": "Subsense",
+      "applyUrl": "https://jobs.lever.co/subsense/f2c44cb9-7868-4438-9c62-9a9e99e67432",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 19
+    },
+    {
+      "source": "lever",
+      "title": "Derivatives Trader (European Hours)",
+      "company": "Valkyrie Trading",
+      "applyUrl": "https://jobs.lever.co/valkyrietrading/f9b506db-fde4-430f-8d63-f1a8a025b23f",
+      "method": "auto",
+      "outcome": "form_via_apply_link",
+      "fields": 36
+    },
+    {
+      "source": "ashby",
+      "title": "Founder's Office Lead",
+      "company": "Bjakcareer",
+      "applyUrl": "https://jobs.ashbyhq.com/bjakcareer/576129bb-a15a-4db0-b38e-9c6dfd53a21c",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 12
+    },
+    {
+      "source": "ashby",
+      "title": "Software Engineer",
+      "company": "Cowboy Space",
+      "applyUrl": "https://jobs.ashbyhq.com/cowboyspace/7014b89b-8655-4a27-95a4-7a2300168abb",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 11
+    },
+    {
+      "source": "ashby",
+      "title": "Senior DevOps Engineer",
+      "company": "XYZ Reality",
+      "applyUrl": "https://jobs.ashbyhq.com/xyz-reality/4f9faf87-e81b-43be-b6d0-1611aedaab68",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 13
+    },
+    {
+      "source": "ashby",
+      "title": "Forward Deployed Engineer",
+      "company": "Gecko Robotics",
+      "applyUrl": "https://jobs.ashbyhq.com/gecko-robotics/1ae83c3f-565a-48c9-85f7-55ab1c75593d",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 24
+    },
+    {
+      "source": "ashby",
+      "title": "Billing Engineer",
+      "company": "E2b",
+      "applyUrl": "https://jobs.ashbyhq.com/e2b/efc5fc81-83b7-40f6-8c00-a5a8bf508fe5",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 10
+    },
+    {
+      "source": "ashby",
+      "title": "Director of Customer Success",
+      "company": "Auror",
+      "applyUrl": "https://jobs.ashbyhq.com/auror/f325ef28-747b-4cd4-8eab-50ad8f745cc6",
+      "method": "auto",
+      "outcome": "no_form",
+      "fields": 0
+    },
+    {
+      "source": "ashby",
+      "title": "Member of Technical Staff - Backend/Distributed Systems ",
+      "company": "Emerald AI",
+      "applyUrl": "https://jobs.ashbyhq.com/emerald-ai/ca65afd7-4b42-45ac-9e17-ea88f07240af",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 8
+    },
+    {
+      "source": "ashby",
+      "title": "Enterprise Account Executive",
+      "company": "Vantage",
+      "applyUrl": "https://jobs.ashbyhq.com/vantage/e0e069f8-659b-4783-89c8-21a5b9f9d72e",
+      "method": "auto",
+      "outcome": "form",
+      "fields": 13
+    }
+  ]
+}

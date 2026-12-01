@@ -1,19 +1,26 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
 
-interface WorkingNomadsHit {
-  _source: {
-    id: number | string;
-    title: string;
-    company_name?: string;
-    description?: string;
-    url?: string;
-    pub_date?: string;
-    location_base?: string;
-    category_name?: string;
-  };
+/** One item of the public feed at https://www.workingnomads.com/api/exposed_jobs/ (linked from the site footer). */
+interface WorkingNomadsJobRaw {
+  url?: string;
+  title?: string;
+  company_name?: string;
+  category_name?: string;
+  /** Comma-separated tag list. */
+  tags?: string;
+  location?: string;
+  pub_date?: string;
+  description?: string;
+}
+
+const FEED_URL = 'https://www.workingnomads.com/api/exposed_jobs/';
+
+function jobIdFromUrl(url: string | undefined, fallback: string): string {
+  const m = (url || '').match(/\/job\/go\/(\d+)/) || (url || '').match(/[?&]job=(\d+)/);
+  return m ? m[1] : fallback.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80);
 }
 
 export class WorkingNomadsAdapter implements SourceAdapter {
@@ -22,61 +29,61 @@ export class WorkingNomadsAdapter implements SourceAdapter {
   public readonly homepage = 'https://www.workingnomads.com';
   public readonly mode = 'link-only';
   public readonly termsReviewed = {
-    date: '2026-01-01',
-    notes: 'Working Nomads provides a public search API for remote job discovery.',
+    date: '2026-11-29',
+    notes:
+      'Public JSON feed /api/exposed_jobs/ linked from the site footer; robots.txt allows all. The feed takes no ' +
+      'filter parameters and lists the latest curated jobs, so results are filtered locally by title. The internal ' +
+      'Elasticsearch endpoint (/jobsapi/) answers 403 to Kaarjoo and is not used.',
   };
   public readonly rateLimit = {
-    requestsPerMinute: 30,
+    requestsPerMinute: 10,
     concurrency: 1,
   };
   public readonly needsBrowser = false;
 
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
     const limit = query.limit ?? 50;
-    const url = `https://www.workingnomads.com/jobsapi/job/_search?sort=pub_date:desc&size=${limit}`;
 
     try {
-      const res = await ctx.httpClient.fetch(url, {
+      const res = await ctx.httpClient.fetch(FEED_URL, {
         rateLimitPerMinute: this.rateLimit.requestsPerMinute,
         concurrency: this.rateLimit.concurrency,
         signal: ctx.abortSignal,
       });
 
-      const data = await res.json<{ hits?: { hits?: WorkingNomadsHit[] } }>();
-      const hits = data?.hits?.hits || [];
-
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
+      const data = await res.json<WorkingNomadsJobRaw[]>();
+      const jobs = Array.isArray(data) ? data : [];
 
       let count = 0;
-      for (const item of hits) {
+      for (const item of jobs) {
         if (count >= limit) break;
 
-        const s = item._source;
-        const title = s.title || '';
-        const company = s.company_name || 'Unknown';
-        const locName = s.location_base || 'Worldwide Remote';
+        const title = (item.title || '').trim();
+        if (!title || !item.url) continue;
+        const company = item.company_name || 'Unknown';
+        const locName = item.location ? `Remote (${item.location})` : 'Worldwide Remote';
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || company.toLowerCase().includes(k));
-          if (!match) continue;
+        if (!matchesSearchTitleAndLocation(query, title, locName, 'remote')) {
+          continue;
         }
 
-        const applyUrl = s.url || `https://www.workingnomads.com/jobs?job=${s.id}`;
-
+        const rawId = jobIdFromUrl(item.url, `${company}-${title}`);
         const stub: JobStub = {
-          id: `wn_${s.id}`,
+          id: `wn_${rawId}`,
           sourceId: this.id,
-          url: applyUrl,
+          // `/job/go/<id>/` redirects to the employer's own apply page (checked live 2026-11-30).
+          url: item.url,
           title,
           company,
           location: locName,
           remoteType: 'remote',
-          postedAt: s.pub_date,
+          postedAt: item.pub_date,
           atsType: 'workingnomads',
           extra: {
-            rawId: s.id,
-            category: s.category_name,
-            cachedDescription: s.description,
+            rawId,
+            category: item.category_name,
+            tags: (item.tags || '').split(',').map((t) => t.trim()).filter(Boolean),
+            cachedDescription: item.description,
           },
         };
 

@@ -5,6 +5,7 @@ import { useAppStore, AppView } from '../../stores/appStore.js';
 import { useApplications, useProfile } from '../../queries/index.js';
 import { TARGET_LANGUAGE_LABELS } from '../../i18n/constants.js';
 import { cn } from '../ui/cn.js';
+import { formatNumber } from '../../utils/formatters.js';
 import { cardEnterVariants } from '../../styles/motion.js';
 import {
   Sun,
@@ -18,6 +19,7 @@ import {
   Settings,
   Languages,
   Command,
+  ScrollText,
 } from 'lucide-react';
 
 interface RailItem {
@@ -35,7 +37,7 @@ const railItems: RailItem[] = [
 ];
 
 export const Sidebar: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     currentView,
     setCurrentView,
@@ -97,7 +99,7 @@ export const Sidebar: React.FC = () => {
       </button>
 
       {/* 3 Primary Destinations */}
-      <nav className="flex flex-col items-center gap-1.5 w-full px-2" aria-label="Main navigation">
+      <nav className="flex flex-col items-center gap-1.5 w-full px-2" aria-label={t('nav.mainNavigation')}>
         {railItems.map((item) => {
           const Icon = item.icon;
           const isActive =
@@ -120,12 +122,12 @@ export const Sidebar: React.FC = () => {
             >
               <Icon className={cn('w-5 h-5', isActive ? 'text-accent-text' : 'text-current')} aria-hidden="true" />
               <span className="truncate max-w-full px-1">
-                {t(item.labelKey, { defaultValue: item.fallback })}
+                {t(item.labelKey)}
               </span>
               {showDot && (
                 <span
                   className="absolute top-1.5 end-2.5 w-2 h-2 rounded-full bg-danger"
-                  aria-label={`${needsYouCount} need attention`}
+                  aria-label={t('nav.needAttention', { count: needsYouCount, n: formatNumber(needsYouCount, i18n.language) })}
                 />
               )}
             </button>
@@ -141,7 +143,7 @@ export const Sidebar: React.FC = () => {
           type="button"
           onClick={() => setMenuOpen((o) => !o)}
           aria-expanded={menuOpen}
-          aria-label="Account and settings menu"
+          aria-label={t('nav.accountMenu')}
           className="w-10 h-10 rounded-full bg-surface-3 hover:bg-border-strong text-text-2 font-bold text-sm grid place-items-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {initials}
@@ -173,7 +175,7 @@ export const Sidebar: React.FC = () => {
                 className="min-h-[40px] px-3 py-2 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-sm text-text-2 hover:text-text hover:bg-surface-2 cursor-pointer text-start"
               >
                 <SlidersHorizontal className="w-4 h-4 text-muted" aria-hidden="true" />
-                <span>What I&apos;m looking for</span>
+                <span>{t('nav.preferences')}</span>
               </button>
               <button
                 type="button"
@@ -182,7 +184,7 @@ export const Sidebar: React.FC = () => {
                 className="min-h-[40px] px-3 py-2 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-sm text-text-2 hover:text-text hover:bg-surface-2 cursor-pointer text-start"
               >
                 <MessageSquareText className="w-4 h-4 text-muted" aria-hidden="true" />
-                <span>Answer bank</span>
+                <span>{t('nav.answerBank')}</span>
               </button>
               <button
                 type="button"
@@ -192,6 +194,15 @@ export const Sidebar: React.FC = () => {
               >
                 <Settings className="w-4 h-4 text-muted" aria-hidden="true" />
                 <span>{t('nav.settings')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => navigate('logs')}
+                className="min-h-[40px] px-3 py-2 rounded-[var(--radius-sm)] flex items-center gap-2.5 text-sm text-text-2 hover:text-text hover:bg-surface-2 cursor-pointer text-start"
+              >
+                <ScrollText className="w-4 h-4 text-muted" aria-hidden="true" />
+                <span>{t('nav.logs')}</span>
               </button>
 
               <div className="my-1 border-t border-border" />
@@ -245,7 +256,7 @@ export const Sidebar: React.FC = () => {
               >
                 <span className="flex items-center gap-2.5">
                   <Command className="w-4 h-4 text-muted" aria-hidden="true" />
-                  <span>Quick search</span>
+                  <span>{t('nav.quickSearch')}</span>
                 </span>
                 <kbd className="text-xs font-mono text-muted">⌘K</kbd>
               </button>

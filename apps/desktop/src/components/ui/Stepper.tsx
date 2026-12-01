@@ -1,6 +1,8 @@
 import React from 'react';
 import { Check } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { cn } from './cn.js';
+import { formatNumber } from '../../utils/formatters.js';
 
 export interface StepItem {
   id: string;
@@ -14,8 +16,10 @@ export interface StepperProps {
   className?: string;
 }
 
-export const Stepper: React.FC<StepperProps> = ({ steps, onStepClick, className }) => (
-  <nav aria-label="Progress steps" className={cn('flex items-center gap-2 flex-wrap', className)}>
+export const Stepper: React.FC<StepperProps> = ({ steps, onStepClick, className }) => {
+  const { t, i18n } = useTranslation();
+  return (
+  <nav aria-label={t('a11y.progressSteps')} className={cn('flex items-center gap-2 flex-wrap', className)}>
     {steps.map((step, idx) => {
       const isDone = step.status === 'done';
       const isCurrent = step.status === 'current';
@@ -42,7 +46,7 @@ export const Stepper: React.FC<StepperProps> = ({ steps, onStepClick, className 
                 step.status === 'upcoming' && 'bg-surface-3 text-muted'
               )}
             >
-              {isDone ? <Check className="w-3 h-3" aria-hidden="true" /> : idx + 1}
+              {isDone ? <Check className="w-3 h-3" aria-hidden="true" /> : formatNumber(idx + 1, i18n.language)}
             </span>
             <span>{step.label}</span>
           </button>
@@ -51,4 +55,5 @@ export const Stepper: React.FC<StepperProps> = ({ steps, onStepClick, className 
       );
     })}
   </nav>
-);
+  );
+};

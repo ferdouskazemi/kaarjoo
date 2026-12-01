@@ -12,23 +12,35 @@ vi.mock('../../../bindings.js', () => ({
   commands: {
     applicationsPrepare: (...args: unknown[]) => applicationsPrepareMock(...args),
     applicationsFill: (...args: unknown[]) => applicationsFillMock(...args),
+    applicationsCloseAll: vi.fn().mockResolvedValue({ status: 'ok', data: 0 }),
     jobsDiscover: vi.fn(),
   },
 }));
 
-vi.mock('react-i18next', () => ({
-  initReactI18next: { type: '3rdParty', init: () => {} },
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'en' },
-  }),
-}));
+vi.mock('react-i18next', async () => {
+  const en = (await import('../../../i18n/en.json')).default as Record<string, unknown>;
+  const lookup = (key: string): unknown =>
+    key.split('.').reduce<unknown>(
+      (node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
+      en
+    );
+  const t = (key: string, opts: Record<string, unknown> = {}) => {
+    const pluralKey =
+      typeof opts.count === 'number' ? `${key}_${opts.count === 1 ? 'one' : 'other'}` : undefined;
+    const raw = (pluralKey && lookup(pluralKey)) ?? lookup(key) ?? opts.defaultValue ?? key;
+    return String(raw).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(opts[name] ?? ''));
+  };
+  return {
+    initReactI18next: { type: '3rdParty', init: () => {} },
+    useTranslation: () => ({ t, i18n: { language: 'en' } }),
+  };
+});
 
 import { ActivityPill } from '../ActivityPill.js';
 import { usePipelineStore } from '../../../stores/pipelineStore.js';
 import { useAppStore } from '../../../stores/appStore.js';
 
-describe('ActivityPill P0-1 discovery -> Prepare & fill flow', () => {
+describe('ActivityPill discovery -> Jobs page flow', () => {
   let container: HTMLDivElement;
   let root: Root;
   let queryClient: QueryClient;
@@ -85,16 +97,7 @@ describe('ActivityPill P0-1 discovery -> Prepare & fill flow', () => {
     container.remove();
   });
 
-  it('shows Prepare & fill (N) for discovered jobs and calls commands.applicationsPrepare with selected job IDs', async () => {
-    applicationsPrepareMock.mockResolvedValue({
-      status: 'ok',
-      data: [{ id: 'app_1', jobId: 'job_1' }],
-    });
-    applicationsFillMock.mockResolvedValue({
-      status: 'ok',
-      data: [{ id: 'app_1', jobId: 'job_1', status: 'needs_review' }],
-    });
-
+  it('sends discovered jobs to the Jobs page instead of applying from the drawer', async () => {
     await act(async () => {
       root.render(
         <QueryClientProvider client={queryClient}>
@@ -103,32 +106,16 @@ describe('ActivityPill P0-1 discovery -> Prepare & fill flow', () => {
       );
     });
 
-    // Click floating pill to open drawer
+    // The pill now offers the list, and clicking it opens the Jobs page.
     const pillButton = container.querySelector('button');
-    expect(pillButton).toBeTruthy();
+    expect(pillButton?.textContent).toContain('2 matching jobs · View list');
     await act(async () => {
       pillButton!.click();
     });
 
-    // Uncheck job_2 so only job_1 is selected
-    const job2Checkbox = container.querySelector(
-      'input[aria-label="Select Frontend Platform Engineer"]'
-    ) as HTMLInputElement | null;
-    expect(job2Checkbox).toBeTruthy();
-    await act(async () => {
-      job2Checkbox!.click();
-    });
-
-    // Find "Prepare & fill (1)" button and click it
-    const buttons = Array.from(container.querySelectorAll('button'));
-    const prepareBtn = buttons.find((b) => b.textContent?.includes('Prepare & fill (1)'));
-    expect(prepareBtn).toBeTruthy();
-
-    await act(async () => {
-      prepareBtn!.click();
-    });
-
-    expect(applicationsPrepareMock).toHaveBeenCalledTimes(1);
-    expect(applicationsPrepareMock).toHaveBeenCalledWith(['job_1']);
+    expect(useAppStore.getState().currentView).toBe('jobs');
+    expect(usePipelineStore.getState().isVisible).toBe(false);
+    expect(applicationsPrepareMock).not.toHaveBeenCalled();
+    expect(applicationsFillMock).not.toHaveBeenCalled();
   });
 });

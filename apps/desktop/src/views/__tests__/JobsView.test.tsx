@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const applicationsPrepareMock = vi.fn();
+const applicationsFillMock = vi.fn();
+const jobsSearchMock = vi.fn();
+const jobsGetAllMock = vi.fn();
+
+const { SAVED_JOBS } = vi.hoisted(() => {
+  const job = (id: string, title: string, score: number, atsType: string, applyUrl: string) => ({
+    id,
+    sourceId: atsType,
+    sourceName: atsType,
+    canonicalUrl: applyUrl,
+    applyUrl,
+    title,
+    company: `Company ${id}`,
+    location: 'Remote',
+    remoteType: 'remote',
+    employmentType: null,
+    salary: null,
+    descriptionMarkdown: 'React and TypeScript role',
+    requirements: [],
+    postedAt: null,
+    expiresAt: null,
+    atsType,
+    contentHash: `h_${id}`,
+    simHash: null,
+    matchScore: score,
+  });
+
+  const SAVED_JOBS = [
+    job('j_low', 'Frontend Engineer (low)', 61, 'lever', 'https://jobs.lever.co/acme/1'),
+    job('j_top', 'Senior Frontend Engineer', 92, 'greenhouse', 'https://boards.greenhouse.io/acme/jobs/2'),
+    job('j_manual', 'React Developer', 88, 'generic', 'https://www.linkedin.com/jobs/view/3'),
+    job('j_weak', 'Office Manager', 20, 'greenhouse', 'https://boards.greenhouse.io/acme/jobs/4'),
+  ];
+  return { SAVED_JOBS };
+});
+
+vi.mock('../../bindings.js', () => ({
+  commands: {
+    profileGet: vi.fn().mockResolvedValue({
+      status: 'ok',
+      data: {
+        id: 'p1',
+        targetTitles: ['Frontend Engineer'],
+        skills: [{ name: 'React' }],
+        contact: {},
+        experiences: [],
+      },
+    }),
+    settingsGetAll: vi.fn().mockResolvedValue({ status: 'ok', data: {} }),
+    jobsGetAll: (...args: unknown[]) => jobsGetAllMock(...args),
+    jobsSearch: (...args: unknown[]) => jobsSearchMock(...args),
+    applicationsPrepare: (...args: unknown[]) => applicationsPrepareMock(...args),
+    applicationsFill: (...args: unknown[]) => applicationsFillMock(...args),
+    applicationsGetAll: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
+    matchingRecordFeedback: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
+    pipelineCancel: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
+  },
+}));
+
+vi.mock('react-i18next', async () => {
+  const en = (await import('../../i18n/en.json')).default as Record<string, unknown>;
+  const lookup = (key: string): unknown =>
+    key.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), en);
+  const t = (key: string, opts: Record<string, unknown> = {}) => {
+    const pluralKey = typeof opts.count === 'number' ? `${key}_${opts.count === 1 ? 'one' : 'other'}` : undefined;
+    const raw = (pluralKey && lookup(pluralKey)) ?? lookup(key) ?? opts.defaultValue ?? key;
+    return String(raw).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(opts[name] ?? ''));
+  };
+  return {
+    initReactI18next: { type: '3rdParty', init: () => {} },
+    useTranslation: () => ({ t, i18n: { language: 'en' } }),
+  };
+});
+
+import { JobsView } from '../JobsView.js';
+import { useBatchStore } from '../../stores/batchStore.js';
+
+async function flush() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+describe('JobsView: choose jobs and start a batch', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    applicationsPrepareMock.mockReset();
+    applicationsFillMock.mockReset();
+    jobsSearchMock.mockReset();
+    jobsGetAllMock.mockReset();
+    jobsGetAllMock.mockResolvedValue({ status: 'ok', data: SAVED_JOBS });
+    useBatchStore.getState().dismiss();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const render = async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <JobsView />
+        </QueryClientProvider>
+      );
+    });
+    await flush();
+    await flush();
+  };
+
+  const tabCount = (label: string) => {
+    const tab = Array.from(container.querySelectorAll('[role="tab"], button')).find((b) => b.textContent?.startsWith(label));
+    return Number(tab?.textContent?.replace(label, '').trim());
+  };
+  const rowTitles = () => Array.from(container.querySelectorAll('ul[role="list"] li')).map((li) => li.textContent ?? '');
+
+  it('shows every good match the tab counts, with manual-only jobs marked and not selectable', async () => {
+    await render();
+    const text = container.textContent ?? '';
+    expect(text).toContain('Senior Frontend Engineer');
+    expect(text).toContain('React Developer'); // manual-only (LinkedIn) is listed, not hidden
+    expect(text).not.toContain('Office Manager'); // below 55%: only on the "All" tab
+    expect(jobsSearchMock).not.toHaveBeenCalled(); // saved jobs exist, so no automatic search
+
+    // Regression: the tab said "71" while the list was empty because manual jobs were hidden.
+    expect(tabCount('Good matches')).toBe(rowTitles().length);
+    expect(rowTitles().length).toBe(3);
+
+    expect(text).toContain('Manual only');
+    const manualBox = container.querySelector('input[aria-label="Select React Developer at Company j_manual"]') as HTMLInputElement;
+    expect(manualBox.disabled).toBe(true);
+
+    const fillableOnly = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Only jobs Kaarjoo can fill'));
+    await act(async () => fillableOnly!.click());
+    expect(container.textContent).not.toContain('React Developer');
+    expect(tabCount('Good matches')).toBe(rowTitles().length);
+    expect(rowTitles().length).toBe(2);
+  });
+
+  it('explains when none of the good matches can be filled instead of claiming there are none', async () => {
+    jobsGetAllMock.mockResolvedValueOnce({
+      status: 'ok',
+      data: SAVED_JOBS.filter((j) => j.id === 'j_manual' || j.id === 'j_weak'),
+    });
+    await render();
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('No good matches yet');
+    expect(text).toContain('React Developer');
+    expect(text).toContain("Kaarjoo can't fill the form for this job");
+    expect(tabCount('Good matches')).toBe(1);
+  });
+
+  it('opens a manual-only job with an apply-on-site link and never shows a made-up score', async () => {
+    jobsGetAllMock.mockResolvedValueOnce({
+      status: 'ok',
+      data: SAVED_JOBS.map((j) => (j.id === 'j_manual' ? { ...j, matchScore: null } : j)),
+    });
+    await render();
+    await act(async () => setTabAll());
+    const row = Array.from(container.querySelectorAll('ul[role="list"] li')).find((li) => li.textContent?.includes('React Developer')) as HTMLElement;
+    await act(async () => row.click());
+    const dialog = container.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('Not scored yet');
+    expect(dialog.textContent).not.toMatch(/88%|Kubernetes Operator SDK/);
+    const applyLink = Array.from(dialog.querySelectorAll('a')).find((a) => a.textContent?.includes('Apply on the site'));
+    expect(applyLink?.getAttribute('href')).toBe('https://www.linkedin.com/jobs/view/3');
+    expect(dialog.textContent).not.toContain('Review Mode Apply');
+  });
+
+  const setTabAll = () => {
+    const allTab = Array.from(container.querySelectorAll('[role="tab"], button')).find((b) => b.textContent?.startsWith('All jobs')) as HTMLElement;
+    allTab.click();
+  };
+
+  it('selects every applicable job and starts the batch best match first', async () => {
+    applicationsPrepareMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { id: 'a_low', jobId: 'j_low' },
+        { id: 'a_top', jobId: 'j_top' },
+      ],
+    });
+    applicationsFillMock.mockResolvedValue({ status: 'ok', data: [] });
+    await render();
+
+    const selectAll = container.querySelector('input[aria-label="Select all jobs in this list"]') as HTMLInputElement;
+    await act(async () => selectAll.click());
+
+    const startBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Prepare & apply (2)'));
+    expect(startBtn).toBeTruthy();
+    await act(async () => startBtn!.click());
+    await flush();
+
+    expect(applicationsPrepareMock).toHaveBeenCalledWith(['j_top', 'j_low']);
+    expect(applicationsFillMock).toHaveBeenCalledWith(['a_top', 'a_low']);
+    expect(useBatchStore.getState().phase).toBe('filling');
+  });
+});

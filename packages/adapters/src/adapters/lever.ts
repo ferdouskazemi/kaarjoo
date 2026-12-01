@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -65,7 +65,6 @@ export class LeverAdapter implements SourceAdapter {
       const postings = await res.json<LeverPostingRaw[]>();
       if (!Array.isArray(postings)) return;
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
       const remoteOnly = query.remoteOnly ?? false;
 
       let count = 0;
@@ -87,16 +86,13 @@ export class LeverAdapter implements SourceAdapter {
 
         if (remoteOnly && !isRemote) continue;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(k => title.toLowerCase().includes(k) || locName.toLowerCase().includes(k));
-          if (!match) continue;
-        }
-
         const remoteType: RemoteType = isRemote
           ? 'remote'
           : workplaceType === 'hybrid' || locName.toLowerCase().includes('hybrid')
             ? 'hybrid'
             : 'on-site';
+
+        if (!matchesSearchTitleAndLocation(query, title, locName, remoteType)) continue;
 
         const stub: JobStub = {
           id: `lever_${companySlug}_${posting.id}`,

@@ -1,4 +1,4 @@
-import type { EmploymentType, JobPosting, JobStub, RemoteType, SearchQuery } from '@kaarjoo/shared';
+import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, type JobStub, type RemoteType, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
@@ -34,7 +34,20 @@ function parseJobsAfRss(rss: string): JobsAfItemParsed[] {
     const id = idMatch ? idMatch[1] : link.replace(/[^a-zA-Z0-9]/g, '_');
 
     let company = extract('author') || extract('creator') || 'Afghanistan Employer';
-    let location = 'Afghanistan';
+    const description = extract('description');
+    let location = extract('location') || '';
+    if (!location && description) {
+      const locMatch = description.match(/Location\s*[:：]\s*([^<\n.]+)/i);
+      if (locMatch) location = locMatch[1].trim();
+    }
+    if (!location) {
+      const combined = `${title} ${description}`;
+      if (/\bkabul\b/i.test(combined)) location = 'Kabul, Afghanistan';
+      else if (/\bherat\b/i.test(combined)) location = 'Herat, Afghanistan';
+      else if (/\bmazar\b/i.test(combined)) location = 'Mazar-i-Sharif, Afghanistan';
+      else if (/\bkandahar\b/i.test(combined)) location = 'Kandahar, Afghanistan';
+      else location = 'Afghanistan';
+    }
 
     if (title.includes(' - ')) {
       const parts = title.split(' - ');
@@ -47,7 +60,7 @@ function parseJobsAfRss(rss: string): JobsAfItemParsed[] {
       link,
       company,
       location,
-      description: extract('description'),
+      description,
       pubDate: extract('pubDate'),
     });
   }
@@ -84,20 +97,14 @@ export class JobsAfAdapter implements SourceAdapter {
       const text = await res.text();
       const items = parseJobsAfRss(text);
 
-      const keywords = query.keywords?.map(k => k.toLowerCase()) || [];
-
       let count = 0;
       for (const item of items) {
         if (count >= limit) break;
 
-        if (keywords.length > 0) {
-          const match = keywords.some(
-            k => item.title.toLowerCase().includes(k) || item.company.toLowerCase().includes(k) || item.location.toLowerCase().includes(k)
-          );
-          if (!match) continue;
-        }
-
         const isRemote = item.location.toLowerCase().includes('remote') || item.title.toLowerCase().includes('remote');
+        if (!matchesSearchTitleAndLocation(query, item.title, item.location, isRemote ? 'remote' : 'on-site')) {
+          continue;
+        }
 
         const stub: JobStub = {
           id: `jaf_${item.id}`,

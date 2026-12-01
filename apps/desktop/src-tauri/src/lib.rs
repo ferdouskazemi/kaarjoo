@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri_specta::{collect_commands, Builder};
 use tauri::Manager;
+use tauri_specta::{collect_commands, Builder};
 
 pub mod application_fsm;
 pub mod commands;
@@ -50,6 +50,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         commands::applications_execute_review,
         commands::applications_resume,
         commands::applications_submit_reviewed,
+        commands::applications_close_all,
         commands::pipeline_start_discovery,
         commands::pipeline_cancel,
         commands::applications_prepare,
@@ -61,6 +62,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         commands::models_get_status,
         commands::models_detect_hardware,
         commands::models_download,
+        commands::models_download_cancel,
+        commands::models_active_downloads,
+        commands::logs_get_recent,
+        commands::applications_skip_review,
+        commands::applications_answer_fields,
     ])
 }
 
@@ -73,12 +79,21 @@ pub fn run() {
             .or_else(|| info.payload().downcast_ref::<String>().map(|s| s.as_str()))
             .unwrap_or("Unknown panic payload");
         let bt = std::backtrace::Backtrace::force_capture();
-        let log_msg = format!("PANIC: {}\nLocation: {:?}\nBacktrace:\n{}\n---\n", payload, info.location(), bt);
+        let log_msg = format!(
+            "PANIC: {}\nLocation: {:?}\nBacktrace:\n{}\n---\n",
+            payload,
+            info.location(),
+            bt
+        );
         let panic_path = dirs_or_temp_panic_path();
         if let Some(parent) = panic_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&panic_path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&panic_path)
+        {
             use std::io::Write;
             let _ = f.write_all(log_msg.as_bytes());
         }
@@ -88,7 +103,8 @@ pub fn run() {
 
     #[cfg(debug_assertions)]
     {
-        let bindings_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
+        let bindings_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
         if let Err(err) = specta_builder.export(
             specta_typescript::Typescript::default()
                 .bigint(specta_typescript::BigIntExportBehavior::Number),
@@ -107,7 +123,8 @@ pub fn run() {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(|app| {
             #[cfg(desktop)]
-            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
 
             let app_data_dir = app
                 .path()
@@ -127,19 +144,18 @@ pub fn run() {
                 .build(&logs_dir)
                 .expect("Failed to initialize log appender");
             let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
-            let _ = tracing_subscriber::fmt()
-                .with_writer(non_blocking)
-                .with_ansi(false)
-                .try_init();
+            init_file_logging(non_blocking, &logs_dir);
             std::mem::forget(_guard);
 
             // Initialize SQLite DB with WAL mode & embedded migrations
             let pool = tauri::async_runtime::block_on(async {
-                db::init_db(&app_data_dir).await.expect("Failed to initialize SQLite database")
+                db::init_db(&app_data_dir)
+                    .await
+                    .expect("Failed to initialize SQLite database")
             });
 
             // Initialize Node Engine sidecar client
-            let engine = EngineClient::new(app.handle().clone(), &app_data_dir);
+            let engine = EngineClient::new(app.handle().clone(), &app_data_dir, pool.clone());
 
             // Spawn sidecar asynchronously
             let engine_spawn = engine.clone();
@@ -163,15 +179,61 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building kaarjoo desktop application")
         .run(|app_handle, event| {
-            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
                 if let Some(state) = app_handle.try_state::<AppState>() {
                     let engine = state.engine.clone();
                     tauri::async_runtime::block_on(async move {
+                        if let Err(e) = engine
+                            .request("application.closeAll", serde_json::json!({}))
+                            .await
+                        {
+                            tracing::warn!("application.closeAll on exit failed: {}", e);
+                        }
                         engine.shutdown().await;
                     });
                 }
             }
         });
+}
+
+/// Installs the file subscriber as the global tracing dispatcher.
+///
+/// `fmt().try_init()` first installs a `log` -> `tracing` bridge and returns early (without
+/// installing the subscriber) if any dependency already registered a `log` logger. That made
+/// log files appear but stay empty. Here the subscriber is installed first and the bridge is
+/// optional; any failure is written into the logs folder instead of being swallowed.
+fn init_file_logging(
+    writer: tracing_appender::non_blocking::NonBlocking,
+    logs_dir: &std::path::Path,
+) {
+    let filter = tracing_subscriber::EnvFilter::try_from_env("KAARJOO_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(writer)
+        .with_ansi(false)
+        .with_env_filter(filter)
+        .finish();
+    let mut problems = Vec::new();
+    if let Err(e) = tracing::subscriber::set_global_default(subscriber) {
+        problems.push(format!("tracing subscriber not installed: {e}"));
+    }
+    if let Err(e) = tracing_log::LogTracer::init() {
+        // Non-fatal: tracing events are still written; only `log`-crate records are skipped.
+        problems.push(format!(
+            "log bridge not installed (another log logger exists): {e}"
+        ));
+    }
+    if !problems.is_empty() {
+        let note = format!("{}\n", problems.join("\n"));
+        let _ = std::fs::write(logs_dir.join("logging-setup-warning.txt"), note);
+    }
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        "Kaarjoo started; file logging active"
+    );
 }
 
 fn dirs_or_temp_panic_path() -> std::path::PathBuf {
@@ -182,7 +244,8 @@ fn dirs_or_temp_panic_path() -> std::path::PathBuf {
             .join("logs")
             .join("kaarjoo-panic.log");
     }
-    std::env::temp_dir().join("com.kaarjoo.desktop").join("logs").join("kaarjoo-panic.log")
+    std::env::temp_dir()
+        .join("com.kaarjoo.desktop")
+        .join("logs")
+        .join("kaarjoo-panic.log")
 }
-
-

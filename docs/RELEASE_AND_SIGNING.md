@@ -10,7 +10,7 @@ Kaarjoo targets native desktop installation on **macOS 11+ (Universal Apple Sili
 - **Staged Engine Bundle:** [`scripts/stage-engine-resources.mjs`](../scripts/stage-engine-resources.mjs) copies into `apps/desktop/src-tauri/resources/engine/`:
   - `bundle.mjs` (esbuild ESM bundle of `@kaarjoo/engine`)
   - `pdf.worker.mjs` (`pdfjs-dist` worker)
-  - `directory.json.gz` & `manifest.json` (offline 5,650+ company ATS directory)
+  - `directory.json.gz` & `manifest.json` (offline directory of verified, account-free company job boards; see `docs/DIRECTORY.md`)
   - `traineddata/eng.traineddata.gz` & `traineddata/fas.traineddata.gz` (offline `tesseract.js` OCR languages)
   - Dereferenced native/external packages (`playwright-core`, `tesseract.js`, `tesseract.js-core`, `node-llama-cpp`, `@node-llama-cpp`)
 - **AI Weights Never Bundled:** Local `.gguf` LLMs (`Qwen3-4B/8B/14B`, `Qwen2.5-1.5B`) and `BGE-M3` embeddings are downloaded on demand on first run into `<appDataDir>/models` via resumable HTTPS Range requests verified against exact SHA-256 digests in [`modelManifest.json`](../packages/engine/src/ai/modelManifest.json).

@@ -5,6 +5,7 @@ export const ApplicationStatusSchema = z.enum([
   'saved',
   'draft',
   'queued',
+  'ready_to_fill',
   'filling',
   'needs_user',
   'needs_review',
@@ -45,6 +46,7 @@ export const StopReasonSchema = z.enum([
   'unrecognized_page',
   'browser_launch_failed',
   'tailoring_failed',
+  'review_window_closed',
 ]);
 export type StopReason = z.infer<typeof StopReasonSchema>;
 
@@ -60,6 +62,8 @@ export const FormFieldTypeSchema = z.enum([
   'file',
   'date',
   'number',
+  /** A custom dropdown (role="combobox", e.g. react-select): options appear only once it is opened. */
+  'combobox',
   'unknown',
 ]);
 export type FormFieldType = z.infer<typeof FormFieldTypeSchema>;
@@ -67,6 +71,8 @@ export type FormFieldType = z.infer<typeof FormFieldTypeSchema>;
 export const FormFieldOptionSchema = z.object({
   label: z.string(),
   value: z.string(),
+  /** For radio groups and yes/no buttons: the element to click to pick this option. */
+  selector: z.string().optional(),
 });
 export type FormFieldOption = z.infer<typeof FormFieldOptionSchema>;
 
@@ -80,6 +86,8 @@ export const FormFieldSchema = z.object({
   options: z.array(FormFieldOptionSchema).optional(),
   placeholder: z.string().optional(),
   canonicalField: z.string().optional(),
+  /** Heading of the form section the field sits in (e.g. "Employment", "Work Eligibility"). */
+  section: z.string().optional(),
 });
 export type FormField = z.infer<typeof FormFieldSchema>;
 
@@ -121,6 +129,12 @@ export const ReviewChecklistItemSchema = z.object({
   error: z.string().optional(),
   required: z.boolean().optional(),
   acceptedMismatch: z.boolean().optional(),
+  /** Field type and choices, so the review screen can offer the same answers the form accepts. */
+  fieldType: FormFieldTypeSchema.optional(),
+  options: z.array(FormFieldOptionSchema).optional(),
+  canonicalField: z.string().optional(),
+  /** A draft answer written by the local AI for the applicant to review; never filled by itself. */
+  suggestion: z.string().optional(),
 });
 export type ReviewChecklistItem = z.infer<typeof ReviewChecklistItemSchema>;
 

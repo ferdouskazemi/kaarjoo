@@ -4,6 +4,8 @@ import type {
   UserProfileDto,
   JobPostingDto,
   JobsSearchQueryDto,
+  JobsSearchResponseDto,
+  SourceSearchStatusDto,
   ApplicationRecordDto,
   ProfileExtractionResultDto,
   TailoredDocumentResultDto,
@@ -67,17 +69,19 @@ export function useClearProfile() {
 }
 
 // --- Jobs Hooks ---
-export function useJobs(query?: JobsSearchQueryDto) {
-  return useQuery<JobPostingDto[]>({
-    queryKey: ['jobs', query],
+export function useJobsWithSources(query?: JobsSearchQueryDto) {
+  return useQuery<JobsSearchResponseDto>({
+    queryKey: ['jobs', 'with-sources', query],
     queryFn: async () => {
       const res = await commands.jobsSearch(query ?? {
         keywords: null,
+        titles: null,
+        skills: null,
         locations: null,
         remoteOnly: null,
         company: null,
         atsType: null,
-        limit: 50,
+        limit: 200,
       });
       if (res.status === 'error') throw new Error(res.error);
       if (
@@ -87,9 +91,33 @@ export function useJobs(query?: JobsSearchQueryDto) {
       ) {
         throw new Error('ALL_SOURCES_FAILED');
       }
-      return res.data.jobs;
+      return res.data;
     },
   });
+}
+
+/**
+ * Jobs already found and scored for the current profile, best match first. Reads the local
+ * database only (instant); use commands.jobsSearch to look for new jobs.
+ */
+export function useSavedJobs(limit = 500) {
+  return useQuery<JobPostingDto[]>({
+    queryKey: ['jobs', 'saved', limit],
+    queryFn: async () => {
+      const res = await commands.jobsGetAll(null, null, null, limit);
+      if (res.status === 'error') throw new Error(res.error);
+      return res.data;
+    },
+  });
+}
+
+export function useJobs(query?: JobsSearchQueryDto) {
+  const q = useJobsWithSources(query);
+  return {
+    ...q,
+    data: q.data?.jobs,
+    sources: q.data?.sources ?? ([] as SourceSearchStatusDto[]),
+  };
 }
 
 export function useJob(id: string | null) {

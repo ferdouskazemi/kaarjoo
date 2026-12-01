@@ -28,7 +28,9 @@ import { commands } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatStopReason, formatUserFriendlyError } from '../utils/errorMessages.js';
 import { resolveSnapshotSrc } from '../utils/media.js';
+import { describeApplication, findReviewWindowHolder } from '../utils/reviewWindow.js';
 import { Badge } from '../components/ui/Badge.js';
+import { NeedsAnswersCard } from '../components/review/NeedsAnswersCard.js';
 import { Button } from '../components/ui/Button.js';
 import type { ApplicationRecord, AtsType, ReviewChecklistItem } from '@kaarjoo/shared';
 
@@ -61,29 +63,38 @@ export const QueueView: React.FC = () => {
   const [liveChecklists, setLiveChecklists] = useState<Record<string, ReviewChecklistItem[]>>({});
 
   React.useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    const unlisteners: Array<() => void> = [];
     import('@tauri-apps/api/event')
-      .then(({ listen }) =>
-        listen<{ appId?: string; reviewChecklist?: ReviewChecklistItem[] }>(
-          'engine:application.fieldChanged',
-          (ev) => {
-            if (ev.payload?.appId && ev.payload?.reviewChecklist) {
-              setLiveChecklists((prev) => ({
-                ...prev,
-                [ev.payload.appId!]: ev.payload.reviewChecklist!,
-              }));
+      .then(async ({ listen }) => {
+        unlisteners.push(
+          await listen<{ appId?: string; reviewChecklist?: ReviewChecklistItem[] }>(
+            'engine:application:fieldChanged',
+            (ev) => {
+              if (ev.payload?.appId && ev.payload?.reviewChecklist) {
+                setLiveChecklists((prev) => ({
+                  ...prev,
+                  [ev.payload.appId!]: ev.payload.reviewChecklist!,
+                }));
+              }
             }
-          }
-        )
-      )
-      .then((fn) => {
-        unlisten = fn;
+          )
+        );
+        unlisteners.push(
+          await listen('engine:application:sessionClosed', () => {
+            void refetchApps();
+          })
+        );
+        unlisteners.push(
+          await listen('app:application-updated', () => {
+            void refetchApps();
+          })
+        );
       })
       .catch(() => {});
     return () => {
-      if (unlisten) unlisten();
+      for (const fn of unlisteners) fn();
     };
-  }, []);
+  }, [refetchApps]);
 
   // Single source of truth: SQLite DB in production; storeApps only when demoMode is explicitly ON
   const applications: ApplicationRecord[] = (demoMode
@@ -126,6 +137,8 @@ export const QueueView: React.FC = () => {
       }
     : undefined;
 
+  const [queuedBehind, setQueuedBehind] = React.useState<{ appId: string; holder: string } | null>(null);
+
   React.useEffect(() => {
     setActionError(null);
   }, [activeApp?.id]);
@@ -145,13 +158,32 @@ export const QueueView: React.FC = () => {
 
   const handleExecute = async (id: string) => {
     setActionError(null);
+    setQueuedBehind(null);
     try {
       if (isUsingDb) {
-        await executeReviewMutation.mutateAsync(id);
+        const record = await executeReviewMutation.mutateAsync(id);
         await refetchApps();
+        if (record?.status === 'ready_to_fill') {
+          // Queued behind another open review window: say so instead of a silent refresh.
+          setQueuedBehind({ appId: id, holder: describeApplication(findReviewWindowHolder(applications, id)) });
+        }
       } else {
         await executeApplication(id);
       }
+    } catch (err) {
+      setActionError(formatUserFriendlyError(err, t));
+    }
+  };
+
+  const handleSwitchToApplication = async (id: string) => {
+    setQueuedBehind(null);
+    setActionError(null);
+    try {
+      // Closing via closeAll does not auto-promote another queued application, so the
+      // window that opens next is the one the user chose.
+      const closed = await commands.applicationsCloseAll();
+      if (closed.status === 'error') throw new Error(closed.error);
+      await handleExecute(id);
     } catch (err) {
       setActionError(formatUserFriendlyError(err, t));
     }
@@ -195,10 +227,11 @@ export const QueueView: React.FC = () => {
           </span>
         );
       case 'queued':
+      case 'ready_to_fill':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#142332] text-sky-300 border border-sky-500/40 font-mono">
             <Clock className="w-3 h-3 text-sky-400" />
-            {t('status.queued')}
+            {status === 'ready_to_fill' ? t('status.ready_to_fill') : t('status.queued')}
           </span>
         );
       case 'filling':
@@ -279,14 +312,14 @@ export const QueueView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6 max-w-7xl mx-auto w-full text-[#f4f4f5]">
+    <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6 w-full text-[#f4f4f5]">
       {/* Top Banner / Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[#282828]">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold text-[#f4f4f5]">{t('queue.title')}</h1>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-sky-500/10 text-sky-400 border border-sky-500/30">
-              {formatNumber(applications.length, i18n.language)} {t('queue.openings')}
+              {t('queue.openingsCount', { count: applications.length, n: formatNumber(applications.length, i18n.language) })}
             </span>
           </div>
           <p className="text-xs text-[#a1a1aa] leading-relaxed">
@@ -294,7 +327,17 @@ export const QueueView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void commands.applicationsCloseAll().then(() => refetchApps());
+            }}
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t('queue.closeAllWindows', { defaultValue: 'Close all browser windows' })}</span>
+          </Button>
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1a1a] border border-[#2b2b2b] text-[11px] font-medium text-emerald-400 font-mono">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>{t('queue.reviewMode')}</span>
@@ -335,7 +378,7 @@ export const QueueView: React.FC = () => {
               [
                 {
                   key: 'needs_you',
-                  title: 'Needs you',
+                  title: t('queue.lanes.needsYou'),
                   items: applications.filter(
                     (a) =>
                       a.status === 'needs_user' ||
@@ -347,7 +390,7 @@ export const QueueView: React.FC = () => {
                 },
                 {
                   key: 'ready',
-                  title: 'Ready to review',
+                  title: t('queue.lanes.ready'),
                   items: applications.filter(
                     (a) =>
                       a.status !== 'needs_user' &&
@@ -363,7 +406,7 @@ export const QueueView: React.FC = () => {
                 },
                 {
                   key: 'submitted',
-                  title: 'Submitted',
+                  title: t('queue.lanes.submitted'),
                   items: applications.filter(
                     (a) =>
                       a.status === 'submitted' ||
@@ -478,6 +521,29 @@ export const QueueView: React.FC = () => {
                 </div>
               )}
 
+              {queuedBehind && queuedBehind.appId === activeApp.id && activeApp.status === 'ready_to_fill' && (
+                <div
+                  role="status"
+                  className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200"
+                >
+                  <div className="flex items-start gap-2">
+                    <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      {queuedBehind.holder
+                        ? t('queue.queuedBehindNamed', { holder: queuedBehind.holder })
+                        : t('queue.queuedBehind')}
+                    </span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleSwitchToApplication(activeApp.id)}
+                  >
+                    <span>{t('queue.switchToThis')}</span>
+                  </Button>
+                </div>
+              )}
+
               {(activeApp.status === 'failed' || activeApp.status === 'needs_user') && (
                 <div
                   className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs leading-relaxed ${
@@ -538,7 +604,7 @@ export const QueueView: React.FC = () => {
                       <>
                         <img
                           src={resolveSnapshotSrc(activeApp.screenshotBeforeSubmit)}
-                          alt="Browser snapshot"
+                          alt={t('queue.snapshotAlt')}
                           className="w-full h-full object-cover object-top opacity-90 group-hover:opacity-100 transition-opacity"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#111111]/90 via-transparent to-transparent flex items-end p-2.5">
@@ -618,30 +684,18 @@ export const QueueView: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* ONLY blocking items expanded */}
+                        {/* Blocking items: answered right here, filled into the open form window */}
                         {blockingItems.length > 0 && (
-                          <div className="rounded-[14px] border border-warning/40 bg-warning-weak p-4 flex flex-col gap-2">
-                            <div className="text-sm font-semibold text-warning flex items-center gap-2">
-                              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                              <span>
-                                {t('queue.attentionNeeded', {
-                                  total: formatNumber(blockingItems.length, i18n.language),
-                                })}
-                              </span>
-                            </div>
-                            {blockingItems.map((item) => (
-                              <div
-                                key={item.id}
-                                className="flex items-center justify-between gap-2 text-xs bg-surface p-2.5 rounded-[var(--radius-sm)] border border-border"
-                              >
-                                <div>
-                                  <div className="font-medium text-text">{item.label}</div>
-                                  {item.note && <div className="text-muted">{item.note}</div>}
-                                </div>
-                                <Badge tone="bad">{t(`queue.checklistStatus.${item.status}`, { defaultValue: item.status })}</Badge>
-                              </div>
-                            ))}
-                          </div>
+                          <NeedsAnswersCard
+                            key={activeApp.id}
+                            appId={activeApp.id}
+                            items={blockingItems}
+                            canFill={activeApp.status === 'needs_review'}
+                            onAnswered={(next) => {
+                              setLiveChecklists((prev) => ({ ...prev, [activeApp.id]: next }));
+                              void refetchApps();
+                            }}
+                          />
                         )}
 
                         {showFullFieldTable && checklist.length > 0 && (
@@ -677,16 +731,36 @@ export const QueueView: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="flex flex-col items-end gap-2 pt-4 border-t border-border">
-                {activeApp.status === 'queued' || activeApp.status === 'saved' || activeApp.status === 'failed' ? (
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    loading={isExecuting}
-                    onClick={() => void handleExecute(activeApp.id)}
-                  >
-                    <Play className="w-4 h-4" aria-hidden="true" />
-                    <span>{activeApp.status === 'failed' ? t('queue.retryFill') : t('queue.startFilling')}</span>
-                  </Button>
+                {activeApp.status === 'queued' ||
+                activeApp.status === 'ready_to_fill' ||
+                activeApp.status === 'saved' ||
+                activeApp.status === 'failed' ||
+                activeApp.status === 'needs_user' ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => void handleRemove(activeApp.id)}
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      <span>{t('queue.removeShort', { defaultValue: 'Remove' })}</span>
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      loading={isExecuting}
+                      onClick={() => void handleExecute(activeApp.id)}
+                    >
+                      <Play className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {activeApp.stopReason === 'review_window_closed'
+                          ? t('queue.reopenWindow', { defaultValue: 'Reopen' })
+                          : activeApp.status === 'failed'
+                          ? t('queue.retryShort', { defaultValue: 'Retry' })
+                          : t('queue.startFilling')}
+                      </span>
+                    </Button>
+                  </div>
                 ) : activeApp.status === 'needs_review' ? (
                   (() => {
                     const hasBlockers = (activeApp.reviewChecklist ?? []).some(
@@ -733,7 +807,7 @@ export const QueueView: React.FC = () => {
           </button>
           <img
             src={resolveSnapshotSrc(previewModalImg)}
-            alt="Preview"
+            alt={t('queue.previewAlt')}
             className="max-w-full max-h-[90vh] rounded-xl object-contain shadow-2xl border border-slate-800"
           />
         </div>

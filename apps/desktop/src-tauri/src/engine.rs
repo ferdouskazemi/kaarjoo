@@ -2,7 +2,7 @@ use serde_json::json;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
@@ -38,7 +38,9 @@ pub struct ByteLineFramer {
 
 impl ByteLineFramer {
     pub fn new() -> Self {
-        Self { buf: Vec::with_capacity(4096) }
+        Self {
+            buf: Vec::with_capacity(4096),
+        }
     }
 
     pub fn push_bytes(&mut self, chunk: &[u8]) -> Vec<String> {
@@ -128,13 +130,14 @@ pub struct EngineClient {
 pub type EngineSupervisor = EngineClient;
 
 impl EngineClient {
-    pub fn new(app_handle: AppHandle, app_data_dir: &Path) -> Arc<Self> {
+    pub fn new(app_handle: AppHandle, app_data_dir: &Path, pool: crate::db::DbPool) -> Arc<Self> {
         let logs_dir = app_data_dir.join("logs");
         let _ = std::fs::create_dir_all(&logs_dir);
 
         let is_running = Arc::new(AtomicBool::new(false));
         let is_shutting_down = Arc::new(AtomicBool::new(false));
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+        let self_ref: Arc<OnceLock<Weak<EngineClient>>> = Arc::new(OnceLock::new());
 
         let client = Arc::new(Self {
             _app_handle: app_handle.clone(),
@@ -144,6 +147,7 @@ impl EngineClient {
             _app_data_dir: app_data_dir.to_path_buf(),
             cmd_tx: cmd_tx.clone(),
         });
+        let _ = self_ref.set(Arc::downgrade(&client));
 
         let actor_handle = app_handle;
         let actor_data_dir = app_data_dir.to_path_buf();
@@ -151,6 +155,8 @@ impl EngineClient {
             run_supervisor_actor(
                 actor_handle,
                 actor_data_dir,
+                pool,
+                self_ref,
                 is_running,
                 is_shutting_down,
                 cmd_tx,
@@ -167,11 +173,17 @@ impl EngineClient {
         self.cmd_tx
             .send(SupervisorCmd::Spawn { reply: tx })
             .map_err(|_| "Engine supervisor actor is closed".to_string())?;
-        rx.await.map_err(|_| "Engine supervisor spawn channel closed".to_string())?
+        rx.await
+            .map_err(|_| "Engine supervisor spawn channel closed".to_string())?
     }
 
-    pub async fn request(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
-        self.request_with_options(method, params, RequestOptions::default()).await
+    pub async fn request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.request_with_options(method, params, RequestOptions::default())
+            .await
     }
 
     pub async fn request_with_options(
@@ -181,7 +193,9 @@ impl EngineClient {
         options: RequestOptions,
     ) -> Result<serde_json::Value, String> {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let timeout = options.timeout.unwrap_or_else(|| timeout_for_method(method));
+        let timeout = options
+            .timeout
+            .unwrap_or_else(|| timeout_for_method(method));
         let (tx, rx) = oneshot::channel();
 
         self.cmd_tx
@@ -194,7 +208,8 @@ impl EngineClient {
             })
             .map_err(|_| "EngineUnavailable: supervisor closed".to_string())?;
 
-        rx.await.map_err(|_| "EngineUnavailable: response channel dropped".to_string())?
+        rx.await
+            .map_err(|_| "EngineUnavailable: response channel dropped".to_string())?
     }
 
     pub async fn restart(&self) -> Result<(), String> {
@@ -202,7 +217,8 @@ impl EngineClient {
         self.cmd_tx
             .send(SupervisorCmd::Restart { reply: tx })
             .map_err(|_| "Engine supervisor closed".to_string())?;
-        rx.await.map_err(|_| "Engine restart channel closed".to_string())?
+        rx.await
+            .map_err(|_| "Engine restart channel closed".to_string())?
     }
 
     pub async fn ping(&self) -> Result<bool, String> {
@@ -236,7 +252,11 @@ impl EngineClient {
                                 .unwrap_or_default()
                                 .subsec_millis()
                                 % 500) as u64;
-                            tokio::time::sleep(Duration::from_secs(backoff_secs) + Duration::from_millis(jitter_ms)).await;
+                            tokio::time::sleep(
+                                Duration::from_secs(backoff_secs)
+                                    + Duration::from_millis(jitter_ms),
+                            )
+                            .await;
                             let _ = client.restart().await;
                             backoff_secs = (backoff_secs * 2).min(30);
                             consecutive_failures = 0;
@@ -250,7 +270,11 @@ impl EngineClient {
     pub async fn shutdown(&self) {
         self.is_shutting_down.store(true, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
-        if self.cmd_tx.send(SupervisorCmd::Shutdown { reply: tx }).is_ok() {
+        if self
+            .cmd_tx
+            .send(SupervisorCmd::Shutdown { reply: tx })
+            .is_ok()
+        {
             let _ = tokio::time::timeout(Duration::from_secs(5), rx).await;
         }
     }
@@ -289,20 +313,67 @@ fn find_bundle_path(app_handle: &AppHandle) -> PathBuf {
     PathBuf::from("packages/engine/dist/bundle.mjs")
 }
 
+fn kill_leftover_browser_sessions(app_data_dir: &Path) {
+    let sessions_dir = app_data_dir.join("browser-sessions");
+    let pattern = sessions_dir.to_string_lossy().to_string();
+    if pattern.is_empty() {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let escaped = pattern.replace('\'', "''");
+        let script = format!(
+            "Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -and $_.CommandLine -like '*{}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
+            escaped
+        );
+        if let Err(e) = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+        {
+            tracing::warn!(
+                "Failed to sweep leftover Chromium sessions via PowerShell: {}",
+                e
+            );
+        }
+    }
+    #[cfg(unix)]
+    {
+        // pkill exits non-zero when zero matching processes remain, so only log spawn failures
+        if let Err(e) = std::process::Command::new("pkill")
+            .args(["-f", &pattern])
+            .output()
+        {
+            tracing::warn!("Failed to run pkill for leftover Chromium sessions: {}", e);
+        }
+    }
+}
+
 fn kill_child_process_tree(child: CommandChild) {
     let pid = child.pid();
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("taskkill")
+        if let Err(e) = std::process::Command::new("taskkill")
             .args(["/F", "/PID", &pid.to_string(), "/T"])
-            .output();
+            .output()
+        {
+            tracing::warn!("taskkill failed for sidecar PID {}: {}", pid, e);
+        }
     }
-    let _ = child.kill();
+    // child.kill() is a best-effort fallback after taskkill may already have reaped the PID.
+    if let Err(e) = child.kill() {
+        tracing::debug!(
+            "Sidecar child.kill() fallback for PID {} returned: {}",
+            pid,
+            e
+        );
+    }
 }
 
 async fn run_supervisor_actor(
     app_handle: AppHandle,
     app_data_dir: PathBuf,
+    pool: crate::db::DbPool,
+    self_ref: Arc<OnceLock<Weak<EngineClient>>>,
     is_running: Arc<AtomicBool>,
     is_shutting_down: Arc<AtomicBool>,
     cmd_tx: mpsc::UnboundedSender<SupervisorCmd>,
@@ -346,9 +417,15 @@ async fn run_supervisor_actor(
                     }
                 }
                 if restart_times.len() >= MAX_RESTARTS_IN_WINDOW {
-                    error!("Engine exceeded {} restarts in 5 minutes; emitting engine:fatal", MAX_RESTARTS_IN_WINDOW);
-                    let _ = app_handle.emit("engine:fatal", json!({ "reason": "max_restarts_exceeded" }));
-                    let _ = reply.send(Err("EngineFatal: maximum restart limit exceeded".to_string()));
+                    error!(
+                        "Engine exceeded {} restarts in 5 minutes; emitting engine:fatal",
+                        MAX_RESTARTS_IN_WINDOW
+                    );
+                    let _ = app_handle
+                        .emit("engine:fatal", json!({ "reason": "max_restarts_exceeded" }));
+                    let _ = reply.send(Err(
+                        "EngineFatal: maximum restart limit exceeded".to_string()
+                    ));
                     continue;
                 }
                 restart_times.push_back(now);
@@ -356,6 +433,7 @@ async fn run_supervisor_actor(
                 if let Some(old_child) = child.take() {
                     kill_child_process_tree(old_child);
                 }
+                kill_leftover_browser_sessions(&app_data_dir);
                 is_running.store(false, Ordering::SeqCst);
 
                 match spawn_sidecar(&app_handle, &app_data_dir, &cmd_tx, generation + 1) {
@@ -435,11 +513,17 @@ async fn run_supervisor_actor(
                 });
             }
 
-            SupervisorCmd::TimeoutCheck { id, generation: req_gen } => {
+            SupervisorCmd::TimeoutCheck {
+                id,
+                generation: req_gen,
+            } => {
                 if let Some(entry) = pending.get(&id) {
                     if entry.generation == req_gen {
                         if let Some(removed) = pending.remove(&id) {
-                            warn!("JSON-RPC '{}' (id={}) timed out; sending $/cancelRequest", removed.method, id);
+                            warn!(
+                                "JSON-RPC '{}' (id={}) timed out; sending $/cancelRequest",
+                                removed.method, id
+                            );
                             if let Some(ref mut c) = child {
                                 let cancel = format!(
                                     "{}\n",
@@ -447,9 +531,10 @@ async fn run_supervisor_actor(
                                 );
                                 let _ = c.write(cancel.as_bytes());
                             }
-                            let _ = removed
-                                .tx
-                                .send(Err(format!("EngineTimeout: '{}' timed out", removed.method)));
+                            let _ = removed.tx.send(Err(format!(
+                                "EngineTimeout: '{}' timed out",
+                                removed.method
+                            )));
                         }
                     }
                 }
@@ -468,7 +553,8 @@ async fn run_supervisor_actor(
                             if let Some(entry) = pending.remove(&id_val) {
                                 let elapsed = entry.started_at.elapsed().as_millis();
                                 if let Some(err) = val.get("error") {
-                                    let code = err.get("code").and_then(|c| c.as_i64()).unwrap_or(-32000);
+                                    let code =
+                                        err.get("code").and_then(|c| c.as_i64()).unwrap_or(-32000);
                                     let msg = err
                                         .get("message")
                                         .and_then(|m| m.as_str())
@@ -477,7 +563,10 @@ async fn run_supervisor_actor(
                                     let _ = entry.tx.send(Err(msg.to_string()));
                                 } else {
                                     info!(method = %entry.method, id = id_val, duration_ms = elapsed, "RPC ok");
-                                    let res = val.get("result").cloned().unwrap_or(serde_json::Value::Null);
+                                    let res = val
+                                        .get("result")
+                                        .cloned()
+                                        .unwrap_or(serde_json::Value::Null);
                                     let _ = entry.tx.send(Ok(res));
                                 }
                             }
@@ -488,8 +577,56 @@ async fn run_supervisor_actor(
                                 }
                             }
                             let event_name = format!("engine:{}", method.replace('.', ":"));
-                            let params = val.get("params").cloned().unwrap_or(serde_json::Value::Null);
-                            let _ = app_handle.emit(&event_name, params);
+                            let params = val
+                                .get("params")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null);
+                            let _ = app_handle.emit(&event_name, params.clone());
+
+                            if method == "application.sessionClosed" {
+                                if let Some(closed_id) = params
+                                    .get("id")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string())
+                                {
+                                    let handle_clone = app_handle.clone();
+                                    let pool_clone = pool.clone();
+                                    let stop_msg = params
+                                        .get("stopMessage")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("You closed the browser window. Click Reopen to continue.")
+                                        .to_string();
+                                    let engine_opt = self_ref.get().and_then(|w| w.upgrade());
+                                    tauri::async_runtime::spawn(async move {
+                                        let _ = crate::db::update_application_review_outcome(
+                                            &pool_clone,
+                                            &closed_id,
+                                            "needs_user",
+                                            Some("review_window_closed"),
+                                            Some(&stop_msg),
+                                            "[]",
+                                        )
+                                        .await;
+                                        if let Ok(Some(updated)) = crate::db::get_application_by_id(
+                                            &pool_clone,
+                                            &closed_id,
+                                        )
+                                        .await
+                                        {
+                                            let _ = handle_clone
+                                                .emit("app:application-updated", &updated);
+                                        }
+                                        if let Some(engine_arc) = engine_opt {
+                                            crate::commands::promote_next_ready_to_fill(
+                                                handle_clone,
+                                                pool_clone,
+                                                engine_arc,
+                                            )
+                                            .await;
+                                        }
+                                    });
+                                }
+                            }
                         }
                     }
                 }
@@ -537,7 +674,9 @@ async fn run_supervisor_actor(
                 }
                 is_running.store(false, Ordering::SeqCst);
                 for (_, entry) in pending.drain() {
-                    let _ = entry.tx.send(Err("EngineUnavailable: shutting down".to_string()));
+                    let _ = entry
+                        .tx
+                        .send(Err("EngineUnavailable: shutting down".to_string()));
                 }
                 let _ = reply.send(());
                 break;
@@ -555,18 +694,33 @@ fn spawn_sidecar(
     let bundle_path = find_bundle_path(app_handle);
     info!(generation = new_generation, bundle = ?bundle_path, "Spawning Node engine sidecar");
 
-    let bundle_dir = bundle_path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let bundle_dir = bundle_path
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
     let node_modules_dir = bundle_dir.join("node_modules");
     let models_dir = app_data_dir.join("models");
 
     let mut env_vars = HashMap::new();
-    env_vars.insert("KAARJOO_APP_DATA_DIR".to_string(), app_data_dir.to_string_lossy().to_string());
-    env_vars.insert("KAARJOO_MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string());
+    env_vars.insert(
+        "KAARJOO_APP_DATA_DIR".to_string(),
+        app_data_dir.to_string_lossy().to_string(),
+    );
+    env_vars.insert(
+        "KAARJOO_MODELS_DIR".to_string(),
+        models_dir.to_string_lossy().to_string(),
+    );
     if let Ok(res_dir) = app_handle.path().resource_dir() {
-        env_vars.insert("KAARJOO_RESOURCES_DIR".to_string(), res_dir.to_string_lossy().to_string());
+        env_vars.insert(
+            "KAARJOO_RESOURCES_DIR".to_string(),
+            res_dir.to_string_lossy().to_string(),
+        );
     }
     if node_modules_dir.exists() {
-        env_vars.insert("NODE_PATH".to_string(), node_modules_dir.to_string_lossy().to_string());
+        env_vars.insert(
+            "NODE_PATH".to_string(),
+            node_modules_dir.to_string_lossy().to_string(),
+        );
     }
 
     let sidecar_name = std::env::current_exe()
@@ -587,7 +741,12 @@ fn spawn_sidecar(
     let sidecar_cmd = app_handle
         .shell()
         .sidecar(sidecar_name)
-        .map_err(|e| format!("Failed to locate bundled node sidecar '{}': {}", sidecar_name, e))?
+        .map_err(|e| {
+            format!(
+                "Failed to locate bundled node sidecar '{}': {}",
+                sidecar_name, e
+            )
+        })?
         .args([bundle_path.to_string_lossy().to_string()])
         .envs(env_vars);
 
@@ -658,9 +817,18 @@ mod tests {
     #[test]
     fn test_per_method_timeouts_are_configured() {
         assert_eq!(timeout_for_method("system.ping"), Duration::from_secs(5));
-        assert_eq!(timeout_for_method("profile.parseAndExtract"), Duration::from_secs(180));
-        assert_eq!(timeout_for_method("application.execute"), Duration::from_secs(180));
-        assert_eq!(timeout_for_method("application.submitReviewed"), Duration::from_secs(120));
+        assert_eq!(
+            timeout_for_method("profile.parseAndExtract"),
+            Duration::from_secs(180)
+        );
+        assert_eq!(
+            timeout_for_method("application.execute"),
+            Duration::from_secs(180)
+        );
+        assert_eq!(
+            timeout_for_method("application.submitReviewed"),
+            Duration::from_secs(120)
+        );
         assert_eq!(timeout_for_method("other.method"), Duration::from_secs(60));
     }
 
@@ -696,13 +864,21 @@ mod tests {
         let stdout = child.stdout.take().unwrap();
         let mut reader = BufReader::new(stdout);
 
-        stdin.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"echo.persian\"}\n").await.unwrap();
+        stdin
+            .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"echo.persian\"}\n")
+            .await
+            .unwrap();
         let mut buf = Vec::new();
         reader.read_until(b'\n', &mut buf).await.unwrap();
         let s = String::from_utf8(buf).unwrap();
         assert!(s.contains("سلام"));
 
-        stdin.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":2}}\n").await.unwrap();
+        stdin
+            .write_all(
+                b"{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":2}}\n",
+            )
+            .await
+            .unwrap();
         let mut buf2 = Vec::new();
         reader.read_until(b'\n', &mut buf2).await.unwrap();
         let s2 = String::from_utf8(buf2).unwrap();

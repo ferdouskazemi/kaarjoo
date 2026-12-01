@@ -1,0 +1,117 @@
+import type { FormAnswerAssistant, SavedAnswerCandidate } from '@kaarjoo/ats';
+import { cosineSimilarity } from '../matching/embeddings.js';
+import { defaultLlamaRuntime } from './llamaRuntime.js';
+
+/** The parts of the local runtime the assistant needs (a fake can stand in for tests). */
+export interface FormAssistantRuntime {
+  isInstructModelAvailable(): boolean;
+  isEmbeddingModelAvailable(): boolean;
+  embedText(text: string): Promise<{ vector: Float32Array }>;
+  generateStructured<T>(options: {
+    systemPrompt: string;
+    userPrompt: string;
+    jsonSchema: unknown;
+    maxTokens?: number;
+    temperature?: number;
+  }): Promise<{ data: T }>;
+}
+
+/** Two saved questions closer than this (cosine, bge-m3) are taken to ask the same thing. */
+export const SAME_QUESTION_SIMILARITY = 0.82;
+const SIMILARITY_MARGIN = 0.03;
+
+function indexSchema(count: number) {
+  return {
+    type: 'object',
+    properties: { index: { type: 'string', enum: ['-1', ...Array.from({ length: count }, (_, i) => String(i))] } },
+    required: ['index'],
+  };
+}
+
+function parseIndex(value: unknown, count: number): number | null {
+  const n = Number((value as { index?: string } | null)?.index);
+  return Number.isInteger(n) && n >= 0 && n < count ? n : null;
+}
+
+/**
+ * Local-AI helper for application forms. Uses the embedding model (bge-m3) to recognise a
+ * question the applicant already answered under different wording, and the instruct model with
+ * a JSON grammar to pick one of the form's options or to draft an open answer from the résumé.
+ * Without models every method returns null, and the applicant is asked instead.
+ */
+export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaultLlamaRuntime as unknown as FormAssistantRuntime): FormAnswerAssistant {
+  const vectors = new Map<string, Float32Array>();
+  const embed = async (text: string) => {
+    const key = text.trim().toLowerCase();
+    let v = vectors.get(key);
+    if (!v) {
+      v = (await runtime.embedText(text)).vector;
+      vectors.set(key, v);
+    }
+    return v;
+  };
+
+  return {
+    async matchSavedAnswer(question: string, candidates: SavedAnswerCandidate[]) {
+      if (candidates.length === 0) return null;
+      if (runtime.isEmbeddingModelAvailable()) {
+        const q = await embed(question);
+        const scored: Array<{ key: string; sim: number }> = [];
+        for (const c of candidates) scored.push({ key: c.key, sim: cosineSimilarity(q, await embed(c.question)) });
+        scored.sort((a, b) => b.sim - a.sim);
+        const [best, second] = scored;
+        if (best && best.sim >= SAME_QUESTION_SIMILARITY && (!second || best.sim - second.sim >= SIMILARITY_MARGIN)) {
+          return { key: best.key, confidence: best.sim };
+        }
+        if (!runtime.isInstructModelAvailable()) return null;
+      }
+      if (!runtime.isInstructModelAvailable()) return null;
+      const list = candidates.map((c, i) => `${i}. ${c.question}`).join('\n');
+      const { data } = await runtime.generateStructured<{ index: string }>({
+        systemPrompt:
+          'You match questions on job application forms. Answer only with the number of the saved question that asks exactly the same thing, so its saved answer can be reused unchanged. If none asks the same thing, answer -1.',
+        userPrompt: `Form question: ${question}\n\nSaved questions:\n${list}`,
+        jsonSchema: indexSchema(candidates.length),
+        maxTokens: 16,
+        temperature: 0,
+      });
+      const idx = parseIndex(data, candidates.length);
+      return idx === null ? null : { key: candidates[idx].key, confidence: 0.8 };
+    },
+
+    async chooseOption(question: string, answer: string, options: string[]) {
+      if (options.length === 0 || !runtime.isInstructModelAvailable()) return null;
+      const list = options.map((o, i) => `${i}. ${o}`).join('\n');
+      const { data } = await runtime.generateStructured<{ index: string }>({
+        systemPrompt:
+          "You pick the option on a job application form that states the applicant's answer. Answer with the option's number. If no option states exactly that answer, answer -1. Never pick an option that adds facts the answer does not contain.",
+        userPrompt: `Question: ${question}\nApplicant's answer: ${answer}\n\nOptions:\n${list}`,
+        jsonSchema: indexSchema(options.length),
+        maxTokens: 16,
+        temperature: 0,
+      });
+      return parseIndex(data, options.length);
+    },
+
+    async draftOpenAnswer(question, context) {
+      if (!runtime.isInstructModelAvailable() || !context.resume.trim()) return null;
+      const { data } = await runtime.generateStructured<{ answer: string }>({
+        systemPrompt:
+          'You draft a short first-person answer (2 to 4 sentences) to a job application question for the applicant to review and edit. Use ONLY facts stated in the résumé and the job description below. Never invent employers, dates, numbers, degrees, skills or experiences. If the question asks for facts that are not given (salary, visa status, references, personal details), return an empty answer.',
+        userPrompt: [
+          `Question: ${question}`,
+          context.jobTitle || context.company ? `Job: ${context.jobTitle ?? ''} at ${context.company ?? ''}` : '',
+          context.jobDescription ? `Job description:\n${context.jobDescription}` : '',
+          `Résumé:\n${context.resume}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        jsonSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] },
+        maxTokens: 220,
+        temperature: 0.3,
+      });
+      const text = String(data?.answer ?? '').trim();
+      return text.length >= 20 ? text : null;
+    },
+  };
+}

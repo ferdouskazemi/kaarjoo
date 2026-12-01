@@ -8,6 +8,7 @@ import { resolveAllowedEnginePath, resolveExportPath } from './utils/pathGuard.j
 import {
   getModelManifestWithStatus,
   downloadModelWithResume,
+  type DownloadProgressEvent,
 } from './ai/modelManifest.js';
 import { defaultLlamaRuntime } from './ai/llamaRuntime.js';
 import {
@@ -17,6 +18,7 @@ import {
 import { processAndExtractProfile } from './ingestion/pipeline.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
+import { toJobPostingDto } from './sources/dto.js';
 import { defaultMatchingService } from './matching/handler.js';
 import {
   tailorResume,
@@ -30,7 +32,12 @@ import {
   renderResumeHtml,
 } from './documents/index.js';
 import { ApplicationEngine } from '@kaarjoo/ats';
-import { loadBundledDirectory, checkDirectoryUpdate, defaultPoliteClient } from '@kaarjoo/adapters';
+import { createFormAnswerAssistant } from './ai/formAssistant.js';
+import {
+  loadBundledDirectory,
+  checkDirectoryUpdate,
+  defaultPoliteClient,
+} from '@kaarjoo/adapters';
 import {
   z,
   UserProfileSchema,
@@ -45,9 +52,19 @@ import {
 
 const server = new StdioRpcServer();
 const applicationEngine = new ApplicationEngine({
-  maxConcurrentContexts: 2,
+  maxConcurrentContexts: 1,
+  // Local AI for questions the rules cannot answer; does nothing until a model is downloaded.
+  answerAssistant: createFormAnswerAssistant(),
   onFieldChanged: (appId, reviewChecklist) => {
     server.sendNotification('application.fieldChanged', { appId, reviewChecklist });
+  },
+  onSessionClosed: (record) => {
+    server.sendNotification('application.sessionClosed', {
+      id: record.id,
+      status: record.status,
+      stopReason: record.stopReason,
+      stopMessage: record.stopMessage,
+    });
   },
 });
 
@@ -66,6 +83,13 @@ server.register('system.discoverBrowsers', {
   inputSchema: z.unknown().optional(),
   handler: () => discoverSystemBrowsers(),
 });
+
+interface ActiveModelDownload {
+  controller: AbortController;
+  last?: DownloadProgressEvent;
+}
+/** Model downloads running in the background, keyed by model id (one at most per model). */
+const activeModelDownloads = new Map<string, ActiveModelDownload>();
 
 server.register('models.getStatus', {
   inputSchema: z.unknown().optional(),
@@ -94,11 +118,56 @@ server.register('models.download', {
   inputSchema: z.object({
     modelId: z.string().min(1),
   }),
+  // Starts (or joins) a background download and returns the model's status right away, so a
+  // multi-gigabyte file is never cut off by the RPC timeout. Progress, pause, completion and
+  // errors arrive as 'models.downloadProgress' notifications.
   handler: async ({ modelId }) => {
-    return downloadModelWithResume(modelId, (ev) => {
-      server.sendNotification('models.downloadProgress', ev);
-    });
+    const status = getModelManifestWithStatus().find((m) => m.id === modelId);
+    if (!status) throw new Error(`Unknown model id '${modelId}' in manifest`);
+    if (!status.installed && !activeModelDownloads.has(modelId)) {
+      const job: ActiveModelDownload = { controller: new AbortController() };
+      activeModelDownloads.set(modelId, job);
+      void downloadModelWithResume(
+        modelId,
+        (ev) => {
+          job.last = ev;
+          server.sendNotification('models.downloadProgress', ev);
+        },
+        job.controller.signal
+      )
+        .catch((err) => {
+          // The failure (or pause) was already sent as a progress event with its message.
+          console.warn(`[models] download ${modelId} stopped:`, err instanceof Error ? err.message : String(err));
+        })
+        .finally(() => activeModelDownloads.delete(modelId));
+    }
+    return status;
   },
+});
+
+server.register('models.downloadCancel', {
+  inputSchema: z.object({ modelId: z.string().min(1) }),
+  handler: async ({ modelId }) => {
+    const job = activeModelDownloads.get(modelId);
+    job?.controller.abort();
+    return { cancelled: Boolean(job) };
+  },
+});
+
+server.register('models.activeDownloads', {
+  inputSchema: z.unknown().optional(),
+  handler: () =>
+    Array.from(activeModelDownloads.entries()).map(([modelId, job]) => ({
+      modelId,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      bytesPerSec: 0,
+      etaSec: null,
+      connections: 0,
+      status: 'downloading',
+      ...job.last,
+    })),
 });
 
 server.register('system.getHardwareSpecs', {
@@ -201,33 +270,6 @@ server.register('jobs.checkHealth', {
   handler: async () => defaultJobSourcesManager.checkHealth(),
 });
 
-function toJobPostingDto(raw: any) {
-  const canonicalUrl = raw.canonicalUrl || raw.url || `https://kaarjoo.local/jobs/${raw.id}`;
-  return {
-    id: raw.id,
-    sourceId: raw.sourceId || 'directory',
-    sourceName: raw.sourceName || raw.company || 'Company Board',
-    canonicalUrl,
-    applyUrl: raw.applyUrl || canonicalUrl,
-    title: raw.title,
-    company: raw.company,
-    location: raw.location ?? null,
-    remoteType: raw.remoteType || 'unknown',
-    employmentType: raw.employmentType ?? null,
-    salary: raw.salary ?? null,
-    descriptionMarkdown: raw.descriptionMarkdown || raw.snippet || raw.title || '',
-    requirements: Array.isArray(raw.requirements) ? raw.requirements : [],
-    postedAt: raw.postedAt ?? null,
-    expiresAt: raw.expiresAt ?? null,
-    atsType: raw.atsType || raw.sourceId || 'generic',
-    contentHash:
-      raw.contentHash ||
-      createHash('sha256').update(`${raw.company || ''}|${raw.title || ''}|${canonicalUrl}`).digest('hex'),
-    simHash: raw.simHash ?? null,
-    matchScore: raw.matchScore ?? null,
-  };
-}
-
 server.register('jobs.search', {
   inputSchema: z
     .object({
@@ -235,6 +277,8 @@ server.register('jobs.search', {
       adapterId: z.string().optional(),
       companySlug: z.string().optional(),
       keywords: z.array(z.string()).nullable().optional(),
+      titles: z.array(z.string()).nullable().optional(),
+      skills: z.array(z.string()).nullable().optional(),
       locations: z.array(z.string()).nullable().optional(),
       remoteOnly: z.boolean().nullable().optional(),
       company: z.string().nullable().optional(),
@@ -250,10 +294,12 @@ server.register('jobs.search', {
           companySlug: params?.companySlug || params?.company || undefined,
           query: {
             keywords: params?.keywords || [],
+            titles: params?.titles || [],
+            skills: params?.skills || [],
             locations: params?.locations || [],
             remoteOnly: params?.remoteOnly ?? false,
             company: params?.company ?? undefined,
-            limit: params?.limit ?? 50,
+            limit: params?.limit ?? 200,
           },
         };
     const res = await defaultJobSourcesManager.searchJobsWithStatus(normalized as any);
@@ -684,6 +730,23 @@ server.register('application.submitReviewed', {
       });
     } catch (err: any) {
       throw new RpcError(RpcErrorCode.BrowserAutomationError, `Failed to submit reviewed application: ${err.message}`);
+    }
+  },
+});
+
+// Fills specific questions in the open review window with answers the applicant gave in the app.
+server.register('application.answerFields', {
+  inputSchema: z.object({
+    id: z.string().min(1),
+    answers: z
+      .array(z.object({ fieldId: z.string().min(1), label: z.string().optional(), value: z.string() }))
+      .min(1),
+  }),
+  handler: async ({ id, answers }) => {
+    try {
+      return await applicationEngine.answerFields(id, answers);
+    } catch (err: any) {
+      throw new RpcError(RpcErrorCode.BrowserAutomationError, `Failed to fill the answers: ${err.message}`);
     }
   },
 });

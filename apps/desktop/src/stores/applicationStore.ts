@@ -92,8 +92,8 @@ const mockInitialApplications: ApplicationRecord[] = [
     },
     notes: 'Event-driven architecture and Kafka experience highlighted in resume.',
     filledFields: [
-      { fieldId: 'first_name', fieldName: 'job_application[first_name]', label: 'First Name', value: 'Ferdous', displayValue: 'Ferdous', confidence: 0.98, canonicalField: 'first_name', isRequired: true },
-      { fieldId: 'last_name', fieldName: 'job_application[last_name]', label: 'Last Name', value: 'Kazemi', displayValue: 'Kazemi', confidence: 0.98, canonicalField: 'last_name', isRequired: true },
+      { fieldId: 'first_name', fieldName: 'job_application[first_name]', label: 'First Name', value: 'Jane', displayValue: 'Jane', confidence: 0.98, canonicalField: 'first_name', isRequired: true },
+      { fieldId: 'last_name', fieldName: 'job_application[last_name]', label: 'Last Name', value: 'Doe', displayValue: 'Doe', confidence: 0.98, canonicalField: 'last_name', isRequired: true },
       { fieldId: 'email', fieldName: 'job_application[email]', label: 'Email', value: 'jane.doe@example.com', displayValue: 'jane.doe@example.com', confidence: 1.0, canonicalField: 'email', isRequired: true },
       { fieldId: 'phone', fieldName: 'job_application[phone]', label: 'Phone', value: '+1 555 0100', displayValue: '+1 555 0100', confidence: 0.95, canonicalField: 'phone', isRequired: true },
       { fieldId: 'resume', fieldName: 'job_application[resume]', label: 'Resume / CV', value: 'Spotify_Tailored_ATS.pdf', displayValue: 'Spotify_Tailored_ATS.pdf (ATS-Safe)', confidence: 1.0, canonicalField: 'resume', isRequired: true },
@@ -101,8 +101,8 @@ const mockInitialApplications: ApplicationRecord[] = [
       { fieldId: 'gender', fieldName: 'job_application[gender]', label: 'Demographic: Gender', value: 'decline', displayValue: 'I decline to self-identify', confidence: 1.0, canonicalField: 'eeo_gender', isRequired: false },
     ],
     reviewChecklist: [
-      { id: 'first_name', label: 'First Name', value: 'Ferdous', status: 'ok', category: 'contact' },
-      { id: 'last_name', label: 'Last Name', value: 'Kazemi', status: 'ok', category: 'contact' },
+      { id: 'first_name', label: 'First Name', value: 'Jane', status: 'ok', category: 'contact' },
+      { id: 'last_name', label: 'Last Name', value: 'Doe', status: 'ok', category: 'contact' },
       { id: 'email', label: 'Email', value: 'jane.doe@example.com', status: 'ok', category: 'contact' },
       { id: 'phone', label: 'Phone', value: '+1 555 0100', status: 'ok', category: 'contact' },
       { id: 'resume', label: 'Tailored Résumé PDF', value: 'Spotify_Tailored_ATS.pdf', status: 'ok', category: 'documents' },

@@ -1,9 +1,11 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MotionConfig } from 'motion/react';
 import { TitleBar } from './TitleBar.js';
 import { Sidebar } from './Sidebar.js';
 import { CommandPalette } from './CommandPalette.js';
 import { ActivityPill } from '../pipeline/ActivityPill.js';
+import { BatchPanel } from '../jobs/BatchPanel.js';
 import { useAppStore, type AppView } from '../../stores/appStore.js';
 import { commands } from '../../bindings.js';
 import { useProfile } from '../../queries/index.js';
@@ -13,6 +15,7 @@ const ProfileView = lazy(() => import('../../views/ProfileView.js').then((m) => 
 const JobsView = lazy(() => import('../../views/JobsView.js').then((m) => ({ default: m.JobsView })));
 const QueueView = lazy(() => import('../../views/QueueView.js').then((m) => ({ default: m.QueueView })));
 const ApplicationsView = lazy(() => import('../../views/ApplicationsView.js').then((m) => ({ default: m.ApplicationsView })));
+const LogsView = lazy(() => import('../../views/LogsView.js').then((m) => ({ default: m.LogsView })));
 const SettingsView = lazy(() => import('../../views/SettingsView.js').then((m) => ({ default: m.SettingsView })));
 const PreferencesPanel = lazy(() => import('../profile/PreferencesPanel.js').then((m) => ({ default: m.PreferencesPanel })));
 
@@ -25,9 +28,11 @@ const G_SHORTCUTS: Record<string, AppView> = {
   r: 'queue',
   a: 'applications',
   s: 'settings',
+  l: 'logs',
 };
 
 export const AppShell: React.FC = () => {
+  const { t } = useTranslation();
   const { currentView, setCurrentView, setEngineConnected } = useAppStore();
   const { data: dbProfile, refetch: refetchProfile } = useProfile();
   const gPressedAtRef = useRef<number>(0);
@@ -106,6 +111,8 @@ export const AppShell: React.FC = () => {
         return <QueueView />;
       case 'applications':
         return <ApplicationsView />;
+      case 'logs':
+        return <LogsView />;
       case 'settings':
         return <SettingsView />;
       default:
@@ -120,11 +127,12 @@ export const AppShell: React.FC = () => {
         <div className="flex flex-1 overflow-hidden relative">
           <Sidebar />
           <main className="flex-1 overflow-y-auto flex flex-col bg-bg relative">
-            <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-muted">Loading…</div>}>
+            <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-muted">{t('common.loading')}</div>}>
               {renderCurrentView()}
             </Suspense>
           </main>
           <ActivityPill />
+          <BatchPanel />
         </div>
         <CommandPalette />
       </div>

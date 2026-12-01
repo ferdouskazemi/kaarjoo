@@ -1,0 +1,296 @@
+{
+  "generatedAt": "2026-11-30T12:36:31.326Z",
+  "summary": {
+    "forms": 20,
+    "formsRead": 20,
+    "requiredQuestions": 181,
+    "answeredAutomatically": 133,
+    "answeredShare": 0.73,
+    "formsFullyAnswered": 6,
+    "suspiciousAnswers": 0
+  },
+  "results": [
+    {
+      "ats": "greenhouse",
+      "company": "PsiQuantum",
+      "title": "Associate Process Engineer",
+      "url": "https://job-boards.greenhouse.io/embed/job_app?for=psiquantum&token=8207424003",
+      "fields": 20,
+      "required": 10,
+      "answered": 9,
+      "unanswered": [
+        "Are you friends or relatives with any current employees at PsiQuantum?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "NewsBreak",
+      "title": "Local POI Knowledge Graph Engineer",
+      "url": "https://job-boards.greenhouse.io/newsbreak/jobs/4690579006",
+      "fields": 13,
+      "required": 3,
+      "answered": 3,
+      "unanswered": [],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "Ambiq Micro, Inc.",
+      "title": "Embedded Software Architect – Edge AI MCU",
+      "url": "https://job-boards.greenhouse.io/ambiqmicroinc/jobs/4164339009",
+      "fields": 16,
+      "required": 10,
+      "answered": 7,
+      "unanswered": [
+        "Are you a US citizen, US national, legal permanent resident, asylee, or refugee?",
+        "Given that this is an onsite role requiring a physical presence at our Austin, Texas location five days a week, are you able to commit to being onsite five days per week?",
+        "Home Address"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "Vaxcyte",
+      "title": "Engineer II, Conjugation Development and Manufacturing",
+      "url": "https://boards.greenhouse.io/vaxcyte/jobs/5253276008?gh_jid=5253276008",
+      "fields": 16,
+      "required": 8,
+      "answered": 8,
+      "unanswered": [],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "The Allen Institute for Artificial Intelligence",
+      "title": "Research Engineer, Climate Modeling ",
+      "url": "https://job-boards.greenhouse.io/thealleninstitute/jobs/8234447",
+      "fields": 26,
+      "required": 18,
+      "answered": 15,
+      "unanswered": [
+        "End date month",
+        "End date year",
+        "I hereby certify that all information in my application is true and complete to the best of my knowledge. I understand that Ai2 may perform a background investigation to make inquiries regarding my education, work experience, credit record, criminal history, and references to determine my suitability for employment. I authorize Ai2. to secure any information necessary to make a decision. I understand that Ai2 will adhere to the provisions of the Fair Credit Reporting Act, if applicable, and other applicable state and federal statutes concerning the securing of information, handling, utilization, and release of information obtained in the pre-employment investigation. I understand that any material misrepresentation or omission on this application may be grounds for rejection of my application or termination of any subsequent employment with Ai2."
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "Authentic",
+      "title": "GTM Engineer",
+      "url": "https://job-boards.greenhouse.io/authenticinsurance/jobs/4524118009",
+      "fields": 12,
+      "required": 7,
+      "answered": 7,
+      "unanswered": [],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "Vermont Information Processing",
+      "title": "Networking Engineer III",
+      "url": "https://job-boards.greenhouse.io/vipvermontinformationprocessing2/jobs/5276938007",
+      "fields": 17,
+      "required": 10,
+      "answered": 9,
+      "unanswered": [
+        "Are you located in Vermont / able to commute to our Colchester office?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "Rise8",
+      "title": "Senior Software Engineer (Cleared)",
+      "url": "https://job-boards.greenhouse.io/rise8/jobs/4686382007",
+      "fields": 23,
+      "required": 11,
+      "answered": 6,
+      "unanswered": [
+        "Due to Rise8's scope of work and in accordance with applicable law, certain roles require may require security clearance(s). Your employment with Rise8 is contingent on your and Rise8's ability to obtain any such clearances in accordance with applicable law. By selecting ‘yes’, you understand and acknowledge these requirements to proceed.",
+        "Do you have an active U.S. federal government security clearance?",
+        "If selected \"Yes' to the previous question, at what level of clearance do you currently have?",
+        "Are you located within a commutable distance into either: -Colorado Springs, CO -Aurora, CO -El Segundo, CA and are willing to be hybrid onsite (2-3x per week)?",
+        "If selected \"No\" to the previous question, where are you currently located (City/State)?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "greenhouse",
+      "company": "Protagonist",
+      "title": "Senior Full Stack Engineer (AI Platform)",
+      "url": "https://job-boards.greenhouse.io/protagonist/jobs/6183288004",
+      "fields": 14,
+      "required": 11,
+      "answered": 8,
+      "unanswered": [
+        "This particular position may require you to work on US Government contracts that carry special requirements and restrictions, such as requiring US citizenship, restricting dual citizens, and/or requiring detailed background checks. Would that create any issues for you?",
+        "This is a hybrid role based in our Washington, DC office. Are you able to commute to the office on a regular basis as needed?",
+        "Please specify the total number of years you have worked in roles relevant to this position?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "Shield AI",
+      "title": "Senior Engineer, AI Engineering (R5450)",
+      "url": "https://jobs.ashbyhq.com/shield/57573966-97d3-4831-ad54-d77b29628f4d",
+      "fields": 45,
+      "required": 15,
+      "answered": 9,
+      "unanswered": [
+        "Are you a transitioning service member?",
+        "This position may require access to information and technology that is subject to export controls, such as EAR. Are you any of the following?",
+        "Shield AI provides technology, services, and support to the United States military and allied forces with their various missions. If selected for employment with Shield AI, your contributions will directly relate to and/or support these missions. Are there any reasons why you would not be able to fully contribute in support of the U.S. military and allied forces?",
+        "Are you a transitioning service member?",
+        "This position may require access to information and technology that is subject to export controls, such as EAR. Are you any of the following?",
+        "What full time job(s) are you applying for?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "Amplitude",
+      "title": "Staff Software Engineer, Business Systems & Data",
+      "url": "https://jobs.ashbyhq.com/amplitude/548cba17-0fb9-437f-83a8-021c4be3b664",
+      "fields": 12,
+      "required": 5,
+      "answered": 4,
+      "unanswered": [
+        "This role is based in our San Francisco, CA office and follows a hybrid schedule requiring in-person work 3 days per week. Are you able to commit to this schedule?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "Superpower",
+      "title": "Design Engineer",
+      "url": "https://jobs.ashbyhq.com/superpower/7aaf8730-75ce-4f5f-beea-72e17f1befae",
+      "fields": 6,
+      "required": 4,
+      "answered": 3,
+      "unanswered": [
+        "Share a portfolio or one interface you designed and built. What was your personal contribution, and which design or engineering decision made the biggest difference? A link or a short description of confidential work is fine."
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "Blacksmith",
+      "title": "Senior Product Engineer",
+      "url": "https://jobs.ashbyhq.com/Blacksmith/604cabdf-a54d-4dba-8dee-904e88ed5f16",
+      "fields": 9,
+      "required": 7,
+      "answered": 5,
+      "unanswered": [
+        "What are you most proud of building? Feel free to share a link or demo.",
+        "Why work at Blacksmith?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "Silna Health",
+      "title": "Software Engineering",
+      "url": "https://jobs.ashbyhq.com/silnahealth.com/1be7e643-cae8-4270-b998-f01d8d8e0389",
+      "fields": 5,
+      "required": 3,
+      "answered": 3,
+      "unanswered": [],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "Epia Neuro",
+      "title": "Staff Mobile Software Engineer",
+      "url": "https://jobs.ashbyhq.com/epianeuro/25ad2c9b-eb05-4b68-acaa-e887acbce2ea",
+      "fields": 16,
+      "required": 9,
+      "answered": 6,
+      "unanswered": [
+        "Do you have experience shipping an FDA regulated medical device software application?",
+        "Have you shipped production Android applications?",
+        "This role is based out of the San Francisco Bay Area and expected to work on site from our Alameda headquarters 2-3 days a week. Are you able to meet this requirement?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "ashby",
+      "company": "FS Studio",
+      "title": "Principal Software Engineer- Flight Systems",
+      "url": "https://jobs.ashbyhq.com/fs-studio/95e425ca-6f31-453b-b18e-d64087d0a395",
+      "fields": 8,
+      "required": 6,
+      "answered": 3,
+      "unanswered": [
+        "Are you a US Citizen, OR a US Person (i.e. green card holder, asylum)?",
+        "Do you hold an active clearance?",
+        "If no, do you see any reason why you may not be eligible for a clearance?"
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "lever",
+      "company": "Veeva Systems",
+      "title": "Analyst - Computer Software Validation",
+      "url": "https://jobs.lever.co/veeva/75768d72-de7a-41a5-892b-855c953657c2",
+      "fields": 11,
+      "required": 5,
+      "answered": 3,
+      "unanswered": [
+        "Are you, or do you plan to be, physically based in Croatia?",
+        "I understand that next steps will be sent via email and I have marked the sender addresses above as safe."
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "lever",
+      "company": "Agile Defense",
+      "title": "Computer Engineer III",
+      "url": "https://jobs.lever.co/agile-defense/9970c636-8168-41fd-8db5-bf4aa931bbef",
+      "fields": 32,
+      "required": 25,
+      "answered": 11,
+      "unanswered": [
+        "Do you have a Department of Defense (DOD) Recognized Security Clearance?",
+        "What level of DOD clearance do you have?",
+        "Do you have a higher education degree?",
+        "What is your highest level of education?",
+        "Do you have any active industry related certifications?",
+        "Are you a current or former U.S. Government employee or U.S. armed forces?",
+        "Are you currently subject to any post-employment obligations from a current or former employer that could restrict your ability to perform this role if hired?",
+        "cards[261ffba7-51be-4afd-a589-e66a325252d1][field5]",
+        "Which location are you applying for?",
+        "What is your full street address? (Street, City, State, Zip)",
+        "What active industry related certifications do you have?",
+        "If yes, please briefly describe the type of obligation and its duration (you may exclude employer names and confidential terms). If no, please respond with \"N/A\".",
+        "If hired, would you have any ongoing outside employment, consulting, or business activities that could conflict with this role or the company’s interests?",
+        "If yes, please briefly describe. If no, please respond with \"N/A\"."
+      ],
+      "suspicious": []
+    },
+    {
+      "ats": "lever",
+      "company": "E-Space",
+      "title": "ASIC Verification Engineer",
+      "url": "https://jobs.lever.co/espace/b6c77978-f5a6-4e35-b874-6c54ba5fb5b9",
+      "fields": 16,
+      "required": 6,
+      "answered": 6,
+      "unanswered": [],
+      "suspicious": []
+    },
+    {
+      "ats": "lever",
+      "company": "Xcimer Energy",
+      "title": "Control Systems Architect – IFE",
+      "url": "https://jobs.lever.co/xcimer/61724a08-6c68-40fb-bc70-c2b3398458fd",
+      "fields": 20,
+      "required": 8,
+      "answered": 8,
+      "unanswered": [],
+      "suspicious": []
+    }
+  ]
+}
