@@ -16,9 +16,16 @@ export interface FormAssistantRuntime {
   }): Promise<{ data: T }>;
 }
 
-/** Two saved questions closer than this (cosine, bge-m3) are taken to ask the same thing. */
-export const SAME_QUESTION_SIMILARITY = 0.82;
-const SIMILARITY_MARGIN = 0.03;
+/**
+ * Calibrated on 2026-12-01 with the real bge-m3 on 28 questions from live forms
+ * (eval/scripts/calibrate-question-matching.ts): the right saved question ranked first for all
+ * 18 that had one, but unrelated questions reached 0.77 ("active industry certifications?" vs
+ * security clearance). Embeddings alone therefore only decide above 0.78 with a clear lead
+ * (7/18 matched, 0 wrong); between 0.60 and that, the instruct model double-checks the pair.
+ */
+export const SAME_QUESTION_SIMILARITY = 0.78;
+export const SAME_QUESTION_MARGIN = 0.1;
+export const CANDIDATE_SIMILARITY = 0.6;
 
 function indexSchema(count: number) {
   return {
@@ -60,10 +67,22 @@ export function createFormAnswerAssistant(runtime: FormAssistantRuntime = defaul
         for (const c of candidates) scored.push({ key: c.key, sim: cosineSimilarity(q, await embed(c.question)) });
         scored.sort((a, b) => b.sim - a.sim);
         const [best, second] = scored;
-        if (best && best.sim >= SAME_QUESTION_SIMILARITY && (!second || best.sim - second.sim >= SIMILARITY_MARGIN)) {
-          return { key: best.key, confidence: best.sim };
+        if (!best || best.sim < CANDIDATE_SIMILARITY) return null;
+        if (best.sim >= SAME_QUESTION_SIMILARITY && (!second || best.sim - second.sim >= SAME_QUESTION_MARGIN)) {
+          return { key: best.key, confidence: Math.max(0.8, best.sim) };
         }
+        // Close but not certain: only the instruct model may confirm it.
         if (!runtime.isInstructModelAvailable()) return null;
+        const candidate = candidates.find((c) => c.key === best.key)!;
+        const { data } = await runtime.generateStructured<{ verdict: string }>({
+          systemPrompt:
+            'You compare two questions from job application forms. Answer "same" only if both ask for the same fact, so one answer is correct for both. Otherwise answer "different".',
+          userPrompt: `Question A: ${question}\nQuestion B: ${candidate.question}`,
+          jsonSchema: { type: 'object', properties: { verdict: { type: 'string', enum: ['same', 'different'] } }, required: ['verdict'] },
+          maxTokens: 12,
+          temperature: 0,
+        });
+        return data?.verdict === 'same' ? { key: best.key, confidence: 0.8 } : null;
       }
       if (!runtime.isInstructModelAvailable()) return null;
       const list = candidates.map((c, i) => `${i}. ${c.question}`).join('\n');

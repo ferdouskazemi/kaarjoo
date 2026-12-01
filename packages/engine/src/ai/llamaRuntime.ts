@@ -96,7 +96,24 @@ export class LocalLlamaRuntime {
     };
   }
 
-  private async ensureInstructSession(preferredTier?: ModelTier): Promise<{
+  /** In-flight loads, so requests arriving together share one model load. */
+  private instructLoading: Promise<{ llama: Llama; context: LlamaContext; meta: ModelRuntimeStatus }> | null = null;
+  private embeddingLoading: Promise<{ embeddingContext: LlamaEmbeddingContext; meta: ModelRuntimeStatus }> | null = null;
+
+  private ensureInstructSession(preferredTier?: ModelTier): Promise<{
+    llama: Llama;
+    context: LlamaContext;
+    meta: ModelRuntimeStatus;
+  }> {
+    if (!this.instructLoading) {
+      this.instructLoading = this.loadInstructSession(preferredTier).finally(() => {
+        this.instructLoading = null;
+      });
+    }
+    return this.instructLoading;
+  }
+
+  private async loadInstructSession(preferredTier?: ModelTier): Promise<{
     llama: Llama;
     context: LlamaContext;
     meta: ModelRuntimeStatus;
@@ -115,19 +132,30 @@ export class LocalLlamaRuntime {
 
     await this.unloadInstruct();
 
-    this.instructModel = await llama.loadModel({
-      modelPath: meta.localPath,
-    });
-    this.instructContext = await this.instructModel.createContext({
-      contextSize: Math.min(meta.contextSize, 8192),
-    });
+    const loaded = await loadWithCpuFallback(llama, meta.localPath, (model) =>
+      model.createContext({ contextSize: Math.min(meta.contextSize, 8192) })
+    );
+    this.instructModel = loaded.model;
+    this.instructContext = loaded.context;
     this.activeInstructMeta = meta;
     this.resetIdleTimer();
 
     return { llama, context: this.instructContext, meta };
   }
 
-  private async ensureEmbeddingContext(): Promise<{
+  private ensureEmbeddingContext(): Promise<{
+    embeddingContext: LlamaEmbeddingContext;
+    meta: ModelRuntimeStatus;
+  }> {
+    if (!this.embeddingLoading) {
+      this.embeddingLoading = this.loadEmbeddingContext().finally(() => {
+        this.embeddingLoading = null;
+      });
+    }
+    return this.embeddingLoading;
+  }
+
+  private async loadEmbeddingContext(): Promise<{
     embeddingContext: LlamaEmbeddingContext;
     meta: ModelRuntimeStatus;
   }> {
@@ -144,10 +172,9 @@ export class LocalLlamaRuntime {
 
     await this.unloadEmbedding();
 
-    this.embeddingModel = await llama.loadModel({
-      modelPath: meta.localPath,
-    });
-    this.embeddingContext = await this.embeddingModel.createEmbeddingContext();
+    const loaded = await loadWithCpuFallback(llama, meta.localPath, (model) => model.createEmbeddingContext());
+    this.embeddingModel = loaded.model;
+    this.embeddingContext = loaded.context;
     this.activeEmbeddingMeta = meta;
     this.resetIdleTimer();
 
@@ -251,3 +278,31 @@ export class LocalLlamaRuntime {
 }
 
 export const defaultLlamaRuntime = new LocalLlamaRuntime();
+
+/** GPU memory errors from llama.cpp backends (Vulkan, CUDA, Metal). */
+export function isGpuMemoryError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /out ?of ?(device )?memory|failed to allocate|unable to allocate|ErrorOutOfDeviceMemory|vulkan|cuda|metal/i.test(message);
+}
+
+/**
+ * Loads a model and creates its context on the GPU; when the GPU has no room (small or shared
+ * video memory, or another program using it), loads it on the CPU instead of failing.
+ */
+async function loadWithCpuFallback<C>(
+  llama: Llama,
+  modelPath: string,
+  createContext: (model: LlamaModel) => Promise<C>
+): Promise<{ model: LlamaModel; context: C }> {
+  let model: LlamaModel | null = null;
+  try {
+    model = await llama.loadModel({ modelPath });
+    return { model, context: await createContext(model) };
+  } catch (err) {
+    if (!isGpuMemoryError(err)) throw err;
+    await model?.dispose().catch(() => {});
+    console.warn('[ai] Not enough GPU memory for the model; running it on the CPU instead.');
+    const cpuModel = await llama.loadModel({ modelPath, gpuLayers: 0 });
+    return { model: cpuModel, context: await createContext(cpuModel) };
+  }
+}
