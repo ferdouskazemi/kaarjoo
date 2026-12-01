@@ -1,112 +1,115 @@
 import { EducationItem } from '@kaarjoo/shared';
 import { normalizeDigits } from '../normalizer.js';
 
-const DEGREE_PATTERNS = [
-  { level: 'phd', regex: /(ph\.?d|دکترا?|دکتری)/i },
-  { level: 'master', regex: /(master|m\.?s|m\.?a|m\.?sc|کارشناسی\s*ارشد|فوق\s*لیسانس)/i },
-  { level: 'bachelor', regex: /(bachelor|b\.?s|b\.?a|b\.?sc|کارشناسی|لیسانس)/i },
-  { level: 'associate', regex: /(associate|فوق\s*دیپلم|کاردانی)/i },
-  { level: 'high_school', regex: /(high\s*school|دیپلم)/i },
+/**
+ * Degree names as résumés write them, longest first, so "Bachelor of Science" wins over
+ * "Bachelor" and "کارشناسی ارشد" over "کارشناسی". The matched text itself is kept as the degree
+ * (forms and tailored résumés show it), never a level code such as "bachelor".
+ */
+const DEGREE_PHRASES: RegExp[] = [
+  /\b(?:doctor of philosophy|ph\.?\s?d\.?|doctorate)\b/i,
+  /\b(?:master of (?:science|arts|engineering|business administration|fine arts|education|laws)|master'?s(?: degree)?|m\.?\s?sc\.?|m\.?\s?eng\.?|mba|m\.?\s?a\.?|m\.?\s?s\.?)(?=[\s,.:;(|–—-]|$)/i,
+  /\b(?:bachelor of (?:science|arts|engineering|business administration|fine arts|education|laws|technology)|bachelor'?s(?: degree)?|b\.?\s?sc\.?|b\.?\s?eng\.?|b\.?\s?tech\.?|b\.?\s?a\.?|b\.?\s?s\.?)(?=[\s,.:;(|–—-]|$)/i,
+  /\b(?:associate(?:'s)? degree|associate of (?:science|arts))\b/i,
+  /\b(?:high school diploma|high school)\b/i,
+  /(?:دکتر[یا]|کارشناسی\s*ارشد|فوق\s*لیسانس|کارشناسی|لیسانس|فوق\s*دیپلم|کاردانی|دیپلم)/,
 ];
 
-const JALALI_RANGE_REGEX = /(13[7-9]\d|14[0-1]\d)\s*(?:تا|-|to)\s*(13[7-9]\d|14[0-1]\d|تاکنون|اکنون|حال|present|current)/i;
+const INSTITUTION = /دانشگاه|دانشکده|university|college|institute|school of|academy|polytechnic|موسسه|مؤسسه|مکتب|آموزشگاه/i;
+
+const JALALI_RANGE_REGEX = /(13[7-9]\d|14[0-1]\d)\s*(?:تا|-|–|to)\s*(13[7-9]\d|14[0-1]\d|تاکنون|اکنون|حال|present|current)/i;
 const GREGORIAN_RANGE_REGEX = /(19[7-9]\d|20[0-3]\d)\s*(?:to|-|–|—)\s*(19[7-9]\d|20[0-3]\d|present|current|now)/i;
+
+function findDegree(text: string): RegExpExecArray | null {
+  for (const rx of DEGREE_PHRASES) {
+    const m = rx.exec(text);
+    if (m) return m;
+  }
+  return null;
+}
+
+const stripDates = (text: string) =>
+  normalizeDigits(text).replace(JALALI_RANGE_REGEX, ' ').replace(GREGORIAN_RANGE_REGEX, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Degree and field of study from a part of a line: "Bachelor of Science in Computer Engineering",
+ * "MSc, Software Engineering", "کارشناسی مهندسی نرم‌افزار", "کارشناسی ارشد in مهندسی کامپیوتر".
+ */
+export function splitDegreeAndField(part: string): { degree?: string; fieldOfStudy?: string } {
+  const text = stripDates(part).replace(/^[\s,.:;|–—-]+|[\s,.:;|–—-]+$/g, '');
+  const m = findDegree(text);
+  if (!m) return {};
+  const before = text.slice(0, m.index).trim();
+  let degree = m[0].trim().replace(/[.,]$/, '');
+  let rest = text.slice(m.index + m[0].length).trim();
+  // "Bachelor of Science (Honours) in X": keep the bracket with the degree.
+  const bracket = /^\([^)]*\)/.exec(rest);
+  if (bracket) {
+    degree = `${degree} ${bracket[0]}`;
+    rest = rest.slice(bracket[0].length).trim();
+  }
+  rest = rest.replace(/^(?:in|of|در|،|,|:|-|–|—)\s+/i, '').replace(/^[,،:–—-]\s*/, '').trim();
+  const fieldOfStudy = rest || (before && !INSTITUTION.test(before) ? before : '');
+  return { degree, fieldOfStudy: fieldOfStudy || undefined };
+}
 
 export function extractEducation(sectionText: string): EducationItem[] {
   if (!sectionText.trim()) return [];
 
   const lines = sectionText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const items: EducationItem[] = [];
+  let current: Partial<EducationItem> | null = null;
 
-  let currentItem: Partial<EducationItem> | null = null;
+  const push = () => {
+    if (current && (current.institution || current.degree)) {
+      items.push({
+        id: `edu_${Date.now()}_${items.length}`,
+        institution: current.institution || '',
+        degree: current.degree || '',
+        fieldOfStudy: current.fieldOfStudy,
+        startDate: current.startDate,
+        endDate: current.endDate,
+      });
+    }
+    current = null;
+  };
 
   for (const line of lines) {
     const normalizedLine = normalizeDigits(line);
+    const jalali = normalizedLine.match(JALALI_RANGE_REGEX);
+    const greg = normalizedLine.match(GREGORIAN_RANGE_REGEX);
+    const startDate = jalali?.[1] ?? greg?.[1];
+    const endDate = jalali?.[2] ?? greg?.[2];
 
-    // Detect degree
-    let detectedDegree: string | undefined;
-    for (const deg of DEGREE_PATTERNS) {
-      if (deg.regex.test(line)) {
-        detectedDegree = deg.level;
-        break;
+    const parts = line.split(/\s+[-–—|]\s+|\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
+    const institutionPart = parts.find((p) => INSTITUTION.test(p) && !findDegree(p)) ?? parts.find((p) => INSTITUTION.test(p));
+    const degreePart = parts.find((p) => p !== institutionPart && findDegree(p)) ?? (institutionPart ? undefined : parts.find((p) => findDegree(p)));
+    const { degree, fieldOfStudy } = degreePart ? splitDegreeAndField(degreePart) : {};
+    const institution = institutionPart ? stripDates(institutionPart) : undefined;
+
+    if (degree || institution) {
+      // A school on one line and its degree on the next (either order) are one entry.
+      const cur = current as Partial<EducationItem> | null;
+      const completes =
+        cur &&
+        ((institution && !degree && !cur.institution && cur.degree) || (degree && !institution && !cur.degree && cur.institution));
+      if (!completes) {
+        push();
+        current = {};
       }
-    }
-
-    // Detect dates
-    const jalaliMatch = normalizedLine.match(JALALI_RANGE_REGEX);
-    const gregMatch = normalizedLine.match(GREGORIAN_RANGE_REGEX);
-
-    let startDate: string | undefined;
-    let endDate: string | undefined;
-
-    if (jalaliMatch) {
-      startDate = jalaliMatch[1];
-      endDate = jalaliMatch[2];
-    } else if (gregMatch) {
-      startDate = gregMatch[1];
-      endDate = gregMatch[2];
-    }
-
-    const hasDates = startDate !== undefined;
-    const hasDegree = detectedDegree !== undefined;
-    const hasInstitutionKeyword = /دانشگاه|university|college|institute|موسسه|مکتب/i.test(line);
-
-    if (hasDegree || hasInstitutionKeyword) {
-      // If we already had an item, save it
-      if (currentItem && (currentItem.institution || currentItem.degree)) {
-        items.push({
-          id: `edu_${Date.now()}_${items.length}`,
-          institution: currentItem.institution || '',
-          degree: currentItem.degree || '',
-          fieldOfStudy: currentItem.fieldOfStudy,
-          startDate: currentItem.startDate,
-          endDate: currentItem.endDate,
-        });
+      const item = current as Partial<EducationItem>;
+      if (institution) item.institution = institution;
+      if (degree) item.degree = degree;
+      if (fieldOfStudy) item.fieldOfStudy = fieldOfStudy;
+      if (startDate) {
+        item.startDate = startDate;
+        item.endDate = endDate;
       }
-
-      // Extract institution
-      let institution = '';
-      const parts = line.split(/[-–—|]/).map((p) => p.trim());
-      for (const part of parts) {
-        if (/دانشگاه|university|college|institute|موسسه|مکتب/i.test(part)) {
-          institution = part;
-          break;
-        }
-      }
-
-      // Extract field of study
-      let fieldOfStudy: string | undefined;
-      for (const part of parts) {
-        if (part !== institution && !JALALI_RANGE_REGEX.test(part) && !GREGORIAN_RANGE_REGEX.test(part)) {
-          fieldOfStudy = part;
-          break;
-        }
-      }
-
-      currentItem = {
-        institution,
-        degree: detectedDegree || '',
-        fieldOfStudy,
-        startDate,
-        endDate,
-      };
-    } else if (hasDates && currentItem) {
-      currentItem.startDate = startDate;
-      currentItem.endDate = endDate;
+    } else if (startDate && current) {
+      (current as Partial<EducationItem>).startDate = startDate;
+      (current as Partial<EducationItem>).endDate = endDate;
     }
   }
-
-  // Push final item
-  if (currentItem && (currentItem.institution || currentItem.degree)) {
-    items.push({
-      id: `edu_${Date.now()}_${items.length}`,
-      institution: currentItem.institution || '',
-      degree: currentItem.degree || '',
-      fieldOfStudy: currentItem.fieldOfStudy,
-      startDate: currentItem.startDate,
-      endDate: currentItem.endDate,
-    });
-  }
-
+  push();
   return items;
 }

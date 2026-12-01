@@ -7,6 +7,15 @@ import { createWorker, type Worker } from 'tesseract.js';
 import { chromium } from 'playwright-core';
 import { discoverSystemBrowsers } from '../../utils/discovery.js';
 import type { ParsedBlock, ParsedDocument, ParsedPage } from './types.js';
+import { extractPdfPageImages } from './pdfImages.js';
+
+/** Invisible direction marks (LRM, RLM, embeddings, isolates) that OCR puts around mixed text. */
+export function stripBidiControls(text: string): string {
+  return text.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+}
+
+const ARABIC_SCRIPT = /[\u0600-\u06FF]/g;
+const LATIN = /[A-Za-z]/g;
 
 const require = createRequire(import.meta.url);
 
@@ -74,28 +83,37 @@ export async function ocrImageBuffer(
   imageInput: Buffer | string,
   pageNumber = 1
 ): Promise<{ text: string; confidence: number; blocks: ParsedBlock[] }> {
-  const worker = await createOfflineOcrWorker(['eng', 'fas']);
-  try {
-    const result = await worker.recognize(imageInput);
-    const text = (result.data.text || '').trim();
-    const confidence = result.data.confidence || 0;
-
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    const blocks: ParsedBlock[] = lines.map((line, idx) => ({
-      text: line.trim(),
-      page: pageNumber,
-      bbox: {
-        x: 0,
-        y: idx * 20,
-        width: Math.max(40, line.length * 8),
-        height: 18,
-      },
-    }));
-
-    return { text, confidence, blocks };
-  } finally {
-    await worker.terminate();
+  const recognize = async (langs: string[]) => {
+    const worker = await createOfflineOcrWorker(langs);
+    try {
+      const result = await worker.recognize(imageInput);
+      return { text: stripBidiControls(result.data.text || '').trim(), confidence: result.data.confidence || 0 };
+    } finally {
+      await worker.terminate();
+    }
+  };
+  // English and Persian together first; a page with (almost) no Persian is read again in English
+  // only, where the Persian model otherwise turns bullets and letters into Persian digits.
+  let { text, confidence } = await recognize(['eng', 'fas']);
+  const persian = (text.match(ARABIC_SCRIPT) ?? []).length;
+  const latin = (text.match(LATIN) ?? []).length;
+  if (latin > 0 && persian / (persian + latin) < 0.03) {
+    ({ text, confidence } = await recognize(['eng']));
   }
+
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const blocks: ParsedBlock[] = lines.map((line, idx) => ({
+    text: line.trim(),
+    page: pageNumber,
+    bbox: {
+      x: 0,
+      y: idx * 20,
+      width: Math.max(40, line.length * 8),
+      height: 18,
+    },
+  }));
+
+  return { text, confidence, blocks };
 }
 
 export async function parseImageFile(filePath: string): Promise<ParsedDocument> {
@@ -132,6 +150,20 @@ export async function parseImageFile(filePath: string): Promise<ParsedDocument> 
  * Renders a scanned PDF using headless Chromium PDF viewer to a screenshot buffer, then runs eng+fas OCR.
  */
 export async function ocrScannedPdfPages(filePath: string, maxPages = 3): Promise<ParsedPage[]> {
+  // The scanned page images themselves, at full resolution, when the PDF has them.
+  try {
+    const images = await extractPdfPageImages(filePath, maxPages);
+    if (images.length > 0) {
+      const pages: ParsedPage[] = [];
+      for (let i = 0; i < images.length; i++) {
+        const { text, blocks } = await ocrImageBuffer(images[i], i + 1);
+        pages.push({ pageNumber: i + 1, text, blocks });
+      }
+      if (pages.some((p) => p.text.trim().length > 10)) return pages;
+    }
+  } catch (err) {
+    console.warn(`[ocr] Reading the page images failed; using a rendered page instead: ${err instanceof Error ? err.message : String(err)}`);
+  }
   const browsers = discoverSystemBrowsers();
   const browserExe = browsers[0]?.executablePath;
   if (!browserExe) {

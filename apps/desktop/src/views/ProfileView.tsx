@@ -72,6 +72,8 @@ export const ProfileView: React.FC = () => {
   const [rightTab, setRightTab] = useState<'readable' | 'raw'>('readable');
   const [activeStep, setActiveStep] = useState<'resume' | 'review' | 'preferences'>('review');
   const [parseStage, setParseStage] = useState<string>('reading');
+  // Local AI reads in steps (header, jobs, education); shown as "step 2 of 3".
+  const [parseStep, setParseStep] = useState<{ step: number; total: number } | null>(null);
 
   // Inline Edit States
   const [editingIdentity, setEditingIdentity] = useState(false);
@@ -115,8 +117,13 @@ export const ProfileView: React.FC = () => {
     let unlisten: (() => void) | undefined;
     import('@tauri-apps/api/event')
       .then(({ listen }) =>
-        listen<{ stage?: string }>('engine:profile.progress', (ev) => {
+        listen<{ stage?: string; page?: number; totalPages?: number }>('engine:profile.progress', (ev) => {
           if (ev.payload?.stage) setParseStage(ev.payload.stage);
+          setParseStep(
+            ev.payload?.stage === 'llm' && ev.payload.page && ev.payload.totalPages
+              ? { step: ev.payload.page, total: ev.payload.totalPages }
+              : null
+          );
         })
       )
       .then((fn) => {
@@ -506,7 +513,11 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div className="text-center">
-              <span className="fr-eyebrow block mb-1">{t('profile.localParser', { stage: t(`profile.parseStage.${parseStage}`, { defaultValue: parseStage }) })}</span>
+              <span className="fr-eyebrow block mb-1">{t('profile.localParser', {
+                stage: parseStep
+                  ? t('profile.parseStage.llmStep', { step: parseStep.step, total: parseStep.total })
+                  : t(`profile.parseStage.${parseStage}`, { defaultValue: parseStage }),
+              })}</span>
               <h3 className="text-sm font-bold text-[#f4f4f5]">{t('profile.parsing')}</h3>
             </div>
 

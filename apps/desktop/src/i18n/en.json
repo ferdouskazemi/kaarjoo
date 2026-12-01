@@ -274,7 +274,8 @@
       "ocr": "Recognising text",
       "sections": "Finding sections",
       "facts": "Extracting facts",
-      "llm": "Checking with local AI"
+      "llm": "Checking with local AI",
+      "llmStep": "Reading with local AI ({{step}} of {{total}}); this can take a minute or two"
     },
     "floatSkills": "Skills",
     "floatIdentity": "Identity",

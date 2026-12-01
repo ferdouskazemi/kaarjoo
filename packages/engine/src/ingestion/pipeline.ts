@@ -7,8 +7,8 @@ import { extractEducation } from './extractors/education.js';
 import { extractSkills } from './extractors/skills.js';
 import { normalizeDigits } from './normalizer.js';
 import { buildFieldProvenance, computeProfileIssues } from './provenance.js';
-import { extractProfileGapsWithLlm } from '../ai/prompts.js';
-import type { LocalLlamaRuntime } from '../ai/llamaRuntime.js';
+import { extractResumeWithLlm, type ResumeModelRuntime, type VerifiedResume } from '../ai/profileExtraction.js';
+import { defaultLlamaRuntime, type LocalLlamaRuntime } from '../ai/llamaRuntime.js';
 
 export type ProfileProgressStage = 'reading' | 'ocr' | 'sections' | 'facts' | 'llm';
 
@@ -25,6 +25,8 @@ export interface ExtractionResult {
   extractionMode: 'rule+llm' | 'rule-only';
   droppedUnverifiedCount: number;
   tokensPerSec?: number;
+  /** The model's reading after the text check, before merging (for evaluation and debugging). */
+  llmReading?: VerifiedResume;
 }
 
 export interface ExtractProfileOptions {
@@ -123,72 +125,37 @@ export async function extractProfileFromParsedDocument(
   let extractionMode: 'rule+llm' | 'rule-only' = 'rule-only';
   let droppedUnverifiedCount = 0;
   let tokensPerSec: number | undefined;
+  let llmReading: VerifiedResume | undefined;
 
-  // 3. Optional Local LLM gap-fill (only verified evidence spans survive!)
+  // 3. Local AI reading (when an instruct model is installed): the model decides which written
+  // text is the job title, company, degree, field of study, location...; every value it returns
+  // must appear in the résumé, or it is dropped (see ai/profileExtraction.ts).
   if (options.useLlm !== false) {
-    options.onProgress?.({ stage: 'llm' });
-    try {
-      const llmRes = await extractProfileGapsWithLlm(document.rawText, profile, options.runtime);
-      if (llmRes.usedLlm) {
-        extractionMode = 'rule+llm';
-        droppedUnverifiedCount = llmRes.droppedCount;
-        tokensPerSec = llmRes.tokensPerSec;
-
-        const gaps = llmRes.verifiedGaps;
-        if (gaps.fullName && !profile.contact.fullName) {
-          profile.contact.fullName = gaps.fullName.value;
+    const runtime = (options.runtime ?? defaultLlamaRuntime) as unknown as ResumeModelRuntime;
+    if (runtime.isInstructModelAvailable()) {
+      options.onProgress?.({ stage: 'llm' });
+      try {
+        const llm = await extractResumeWithLlm(
+          {
+            rawText: document.rawText,
+            header: [...sectionTexts.contact, ...sectionTexts.summary].join('\n'),
+            experience: sectionTexts.experience.join('\n'),
+            education: sectionTexts.education.join('\n'),
+          },
+          runtime,
+          (step, total) => options.onProgress?.({ stage: 'llm', page: step, totalPages: total })
+        );
+        if (llm) {
+          extractionMode = 'rule+llm';
+          droppedUnverifiedCount = llm.droppedCount;
+          tokensPerSec = llm.tokensPerSec;
+          llmReading = llm;
+          mergeLlmResume(profile, llm);
         }
-        if (gaps.email && !profile.contact.email) {
-          profile.contact.email = gaps.email.value;
-        }
-        if (gaps.phone && !profile.contact.phone) {
-          profile.contact.phone = gaps.phone.value;
-        }
-        if (gaps.skills) {
-          const existingSkillNames = new Set(profile.skills.map((s) => s.name.toLowerCase()));
-          for (const sk of gaps.skills) {
-            if (!existingSkillNames.has(sk.name.toLowerCase())) {
-              existingSkillNames.add(sk.name.toLowerCase());
-              profile.skills.push({
-                id: `skill_llm_${profile.skills.length + 1}`,
-                name: sk.name,
-                provenance: {
-                  status: 'needs_review',
-                  confidence: 0.9,
-                  sourceFileId: document.fileName,
-                  page: 1,
-                  textSpan: sk.evidenceSpan,
-                },
-              });
-            }
-          }
-        }
-        if (gaps.experiences && profile.experiences.length === 0) {
-          for (const exp of gaps.experiences) {
-            profile.experiences.push({
-              id: `exp_llm_${profile.experiences.length + 1}`,
-              title: exp.title,
-              company: exp.company,
-              startDate: exp.startDate || null,
-              endDate: exp.endDate,
-              isCurrent: !exp.endDate || /present|current|اکنون/i.test(exp.endDate),
-              achievements: [],
-              skillsUsed: [],
-            });
-          }
-        }
-        if (gaps.education && profile.education.length === 0) {
-          for (const edu of gaps.education) {
-            profile.education.push({
-              id: `edu_llm_${profile.education.length + 1}`,
-              institution: edu.institution,
-              degree: edu.degree,
-            });
-          }
-        }
+      } catch (err) {
+        // The rules' reading stands; the failure is logged, not hidden.
+        console.warn(`[profile] Local AI reading failed; using the rules only: ${err instanceof Error ? err.message : String(err)}`);
       }
-    } catch {
-      // Safe fallback to rule-only extraction if LLM fails or is unloaded
     }
   }
 
@@ -205,6 +172,7 @@ export async function extractProfileFromParsedDocument(
     extractionMode,
     droppedUnverifiedCount,
     tokensPerSec,
+    llmReading,
   };
 }
 
@@ -325,4 +293,188 @@ export async function processAndExtractProfile(
   options.onProgress?.({ stage: 'reading' });
   const document = await parseDocument(filePath);
   return extractProfileFromParsedDocument(document, options);
+}
+
+const words = (t: string | null | undefined) =>
+  new Set(
+    (t ?? '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 1)
+  );
+
+/** Share of the shorter text's words found in the other: a job the rules read as just "QA"
+ * still matches the model's "QA Automation Lead, Oasis FinTech". */
+function overlap(a: string, b: string): number {
+  const A = words(a);
+  const B = words(b);
+  if (!A.size || !B.size) return 0;
+  return [...A].filter((w) => B.has(w)).length / Math.min(A.size, B.size);
+}
+
+/** The unused item that best matches `key` (at least 60% of the shorter one's words), if any. */
+function bestMatch<T>(key: string, items: T[], keyOf: (x: T) => string, used: Set<number>): number {
+  let best = -1;
+  let bestScore = 0.6 - 1e-9;
+  items.forEach((it, i) => {
+    if (used.has(i)) return;
+    const s = overlap(key, keyOf(it));
+    if (s >= bestScore) {
+      best = i;
+      bestScore = s;
+    }
+  });
+  return best;
+}
+
+export type MergePolicy = 'model-first' | 'rules-first';
+
+/**
+ * Combines the rules' reading with the model's (already checked against the résumé text).
+ * Email, phone and links always stay with the rules (exact patterns); skills are combined.
+ *
+ * - "rules-first" (default): the rules' values stand; the model fills what they left empty and
+ *   replaces a job the rules read incompletely (no title, employer or start date). Jobs the
+ *   rules missed are added; degrees only when the rules found none. Measured on the 34 golden
+ *   résumés with Qwen3 4B: 91.4% of fields right with the rules alone, 94.8%+ with this.
+ * - "model-first": the model's jobs and degrees replace the rules' (measured worse; kept to
+ *   compare, see eval/scripts/measure-profile-extraction.ts --policy).
+ */
+export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy: MergePolicy = 'rules-first'): void {
+  if (policy === 'model-first') {
+    mergeModelFirst(profile, llm);
+  } else {
+    if (llm.fullName && !profile.contact.fullName) profile.contact.fullName = llm.fullName;
+    if (llm.location && !profile.contact.location) profile.contact.location = llm.location;
+
+    // Jobs
+    const jobKey = (j: { title?: string | null; company?: string | null }) => `${j.title ?? ''} ${j.company ?? ''}`;
+    const jobComplete = (j: { title?: string | null; company?: string | null; startDate?: string | null }) =>
+      Boolean(j.title && j.company && j.startDate);
+    const usedJobs = new Set<number>();
+    profile.experiences = profile.experiences.map((rule) => {
+      const i = bestMatch(jobKey(rule), llm.experiences, jobKey, usedJobs);
+      if (i < 0) return rule;
+      usedJobs.add(i);
+      const ai = llm.experiences[i];
+      if (!jobComplete(rule) && jobComplete(ai)) {
+        return {
+          ...rule,
+          title: ai.title,
+          company: ai.company,
+          location: ai.location || rule.location || null,
+          startDate: ai.startDate,
+          endDate: ai.isCurrent ? null : ai.endDate || null,
+          isCurrent: ai.isCurrent,
+          achievements: ai.achievements.length > 0 ? ai.achievements : rule.achievements,
+        };
+      }
+      const endDate = rule.endDate || (ai.isCurrent ? null : ai.endDate || null);
+      return {
+        ...rule,
+        title: rule.title || ai.title || null,
+        company: rule.company || ai.company || null,
+        location: rule.location || ai.location || null,
+        startDate: rule.startDate || ai.startDate || null,
+        endDate,
+        isCurrent: rule.isCurrent || (!endDate && ai.isCurrent),
+        achievements: rule.achievements?.length ? rule.achievements : ai.achievements,
+      };
+    });
+    llm.experiences.forEach((ai, i) => {
+      if (usedJobs.has(i) || !jobComplete(ai)) return;
+      profile.experiences.push({
+        id: `exp_${profile.experiences.length + 1}`,
+        title: ai.title,
+        company: ai.company,
+        location: ai.location || null,
+        startDate: ai.startDate,
+        endDate: ai.isCurrent ? null : ai.endDate || null,
+        isCurrent: ai.isCurrent,
+        achievements: ai.achievements,
+        skillsUsed: [],
+      });
+    });
+
+    // Education
+    const eduKey = (d: { institution?: string; degree?: string }) => `${d.institution ?? ''} ${d.degree ?? ''}`;
+    const usedEdu = new Set<number>();
+    profile.education = profile.education.map((rule) => {
+      const i = bestMatch(eduKey(rule), llm.education, eduKey, usedEdu);
+      if (i < 0) return rule;
+      usedEdu.add(i);
+      const ai = llm.education[i];
+      // Field by field: the rules' degree text was more accurate than the model's (94% vs 74%).
+      return {
+        ...rule,
+        institution: rule.institution || ai.institution,
+        degree: rule.degree || ai.degree,
+        fieldOfStudy: rule.fieldOfStudy || ai.fieldOfStudy || undefined,
+        startDate: rule.startDate || ai.startDate || undefined,
+        endDate: rule.endDate || ai.endDate || undefined,
+      };
+    });
+    // Degrees the rules missed are added only when they found none: otherwise an unmatched
+    // model entry was mostly the same degree spelled differently (4 duplicates in 34 résumés).
+    const rulesFoundEducation = profile.education.length > 0;
+    llm.education.forEach((ai, i) => {
+      if (rulesFoundEducation || usedEdu.has(i) || !(ai.institution && ai.degree)) return;
+      profile.education.push({
+        id: `edu_${profile.education.length + 1}`,
+        institution: ai.institution,
+        degree: ai.degree,
+        fieldOfStudy: ai.fieldOfStudy || undefined,
+        startDate: ai.startDate || undefined,
+        endDate: ai.endDate || undefined,
+      });
+    });
+  }
+
+  const known = new Set(profile.skills.map((sk) => sk.name.toLowerCase()));
+  for (const name of llm.skills) {
+    if (known.has(name.toLowerCase())) continue;
+    known.add(name.toLowerCase());
+    profile.skills.push({ id: `skill_${profile.skills.length + 1}`, name });
+  }
+  if (llm.certifications.length > 0 && profile.certifications.length === 0) profile.certifications = llm.certifications;
+  if (llm.headline && !profile.targetTitles.some((t) => t.toLowerCase() === llm.headline.toLowerCase())) {
+    profile.targetTitles = [llm.headline, ...profile.targetTitles].slice(0, 4);
+  }
+}
+
+function mergeModelFirst(profile: UserProfile, llm: VerifiedResume): void {
+  if (llm.fullName) profile.contact.fullName = llm.fullName;
+  if (llm.location) profile.contact.location = llm.location;
+  if (llm.experiences.length > 0) {
+    const ruleJobs = profile.experiences;
+    profile.experiences = llm.experiences.map((e, i) => {
+      const rule = ruleJobs.find(
+        (r) =>
+          (r.company && e.company && r.company.toLowerCase().includes(e.company.toLowerCase())) ||
+          (r.title && e.title && r.title.toLowerCase().includes(e.title.toLowerCase()))
+      );
+      return {
+        id: `exp_${i + 1}`,
+        title: e.title || rule?.title || null,
+        company: e.company || rule?.company || null,
+        location: e.location || rule?.location || null,
+        startDate: e.startDate || rule?.startDate || null,
+        endDate: e.isCurrent ? null : e.endDate || rule?.endDate || null,
+        isCurrent: e.isCurrent || (!e.endDate && Boolean(rule?.isCurrent)),
+        achievements: e.achievements.length > 0 ? e.achievements : (rule?.achievements ?? []),
+        skillsUsed: rule?.skillsUsed ?? [],
+      };
+    });
+  }
+  if (llm.education.length > 0) {
+    profile.education = llm.education.map((d, i) => ({
+      id: `edu_${i + 1}`,
+      institution: d.institution,
+      degree: d.degree,
+      fieldOfStudy: d.fieldOfStudy || undefined,
+      startDate: d.startDate || undefined,
+      endDate: d.endDate || undefined,
+    }));
+  }
 }

@@ -1,0 +1,604 @@
+{
+  "generatedAt": "2026-12-01T10:08:11.851Z",
+  "useLlm": true,
+  "rules": {
+    "fields": {
+      "name": 100,
+      "email": 94.1,
+      "phone": 94.1,
+      "location": 76.5,
+      "job.found": 93.2,
+      "job.title": 86.4,
+      "job.company": 86.4,
+      "job.start": 93.2,
+      "job.end": 93.2,
+      "edu.found": 100,
+      "edu.school": 91.2,
+      "edu.degree": 94.1,
+      "edu.field": 93.8,
+      "edu.end": 85.3
+    },
+    "allFields": 91.4,
+    "allOk": 479,
+    "allTotal": 524,
+    "skills": {
+      "recall": 98.4,
+      "precision": 88.4
+    },
+    "extraJobs": 0,
+    "extraEdu": 0
+  },
+  "withAi": {
+    "fields": {
+      "name": 100,
+      "email": 94.1,
+      "phone": 94.1,
+      "location": 88.2,
+      "job.found": 97.7,
+      "job.title": 88.6,
+      "job.company": 90.9,
+      "job.start": 97.7,
+      "job.end": 97.7,
+      "edu.found": 100,
+      "edu.school": 100,
+      "edu.degree": 94.1,
+      "edu.field": 93.8,
+      "edu.end": 100
+    },
+    "allFields": 95.4,
+    "allOk": 500,
+    "allTotal": 524,
+    "skills": {
+      "recall": 98.4,
+      "precision": 88.4
+    },
+    "extraJobs": 1,
+    "extraEdu": 0
+  },
+  "perFile": [
+    {
+      "file": "resume_01_fa_standard",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "8/8 (+2)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "8/8 (+2)",
+        "mode": "rule+llm (cached)",
+        "dropped": 1,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_02_en_standard",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "10/10 (+4)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "10/10 (+4)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_03_fa_en_mixed",
+      "rules": {
+        "ok": 18,
+        "total": 19,
+        "skills": "7/10 (+0)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "7/10 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_04_en_pdf_onecol",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+2)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+2)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_05_en_pdf_twocol",
+      "rules": {
+        "ok": 18,
+        "total": 19,
+        "skills": "7/7 (+0)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "7/7 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_06_en_pdf_linkedin",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+0)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_07_en_pdf_europass",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "6/6 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "6/6 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_08_en_pdf_table",
+      "rules": {
+        "ok": 12,
+        "total": 19,
+        "skills": "6/6 (+0)"
+      },
+      "withAi": {
+        "ok": 17,
+        "total": 19,
+        "skills": "6/6 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_09_fa_pdf_onecol",
+      "rules": {
+        "ok": 16,
+        "total": 19,
+        "skills": "6/6 (+1)"
+      },
+      "withAi": {
+        "ok": 17,
+        "total": 19,
+        "skills": "6/6 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_10_fa_pdf_twocol",
+      "rules": {
+        "ok": 11,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 12,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_11_fa_pdf_table",
+      "rules": {
+        "ok": 7,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 12,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 1,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_12_mixed_pdf_onecol",
+      "rules": {
+        "ok": 12,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 12,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_13_mixed_pdf_linkedin",
+      "rules": {
+        "ok": 12,
+        "total": 14,
+        "skills": "6/6 (+1)"
+      },
+      "withAi": {
+        "ok": 12,
+        "total": 14,
+        "skills": "6/6 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_14_en_docx_onecol",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+0)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_15_en_docx_table",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_16_fa_docx_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+2)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+2)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_17_fa_docx_table",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_18_mixed_docx_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_19_en_docx_europass",
+      "rules": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_20_en_docx_linkedin",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_21_en_odt_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_22_fa_odt_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_23_mixed_odt_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_24_en_rtf_onecol",
+      "rules": {
+        "ok": 12,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_25_fa_rtf_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_26_mixed_rtf_onecol",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_27_en_png_scanned",
+      "rules": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 14,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 1,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_28_en_png_twocol",
+      "rules": {
+        "ok": 12,
+        "total": 14,
+        "skills": "5/5 (+1)"
+      },
+      "withAi": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_29_fa_png_scanned",
+      "rules": {
+        "ok": 6,
+        "total": 14,
+        "skills": "4/4 (+2)"
+      },
+      "withAi": {
+        "ok": 8,
+        "total": 14,
+        "skills": "4/4 (+2)",
+        "mode": "rule+llm (cached)",
+        "dropped": 1,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_30_en_scanned_pdf",
+      "rules": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_31_mixed_scanned_pdf",
+      "rules": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+0)"
+      },
+      "withAi": {
+        "ok": 13,
+        "total": 14,
+        "skills": "5/5 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_32_en_pdf_humanitarian",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "5/5 (+2)"
+      },
+      "withAi": {
+        "ok": 19,
+        "total": 19,
+        "skills": "5/5 (+2)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_33_en_accountant",
+      "rules": {
+        "ok": 11,
+        "total": 13,
+        "skills": "6/6 (+1)"
+      },
+      "withAi": {
+        "ok": 12,
+        "total": 13,
+        "skills": "6/6 (+1)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    },
+    {
+      "file": "resume_34_en_nurse",
+      "rules": {
+        "ok": 11,
+        "total": 13,
+        "skills": "6/6 (+0)"
+      },
+      "withAi": {
+        "ok": 12,
+        "total": 13,
+        "skills": "6/6 (+0)",
+        "mode": "rule+llm (cached)",
+        "dropped": 0,
+        "seconds": 0
+      }
+    }
+  ]
+}

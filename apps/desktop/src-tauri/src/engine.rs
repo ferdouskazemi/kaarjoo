@@ -23,7 +23,8 @@ pub fn timeout_for_method(method: &str) -> Duration {
     match method {
         "system.ping" => Duration::from_secs(5),
         "jobs.checkOpen" => Duration::from_secs(20),
-        "profile.parseAndExtract" => Duration::from_secs(180),
+        // Reading a résumé with the local AI takes 1-3 minutes on a CPU (three model calls).
+        "profile.parseAndExtract" => Duration::from_secs(600),
         "application.execute" => Duration::from_secs(180),
         "application.submitReviewed" => Duration::from_secs(120),
         "models.download" => Duration::from_secs(3600),
@@ -820,7 +821,7 @@ mod tests {
         assert_eq!(timeout_for_method("system.ping"), Duration::from_secs(5));
         assert_eq!(
             timeout_for_method("profile.parseAndExtract"),
-            Duration::from_secs(180)
+            Duration::from_secs(600)
         );
         assert_eq!(
             timeout_for_method("application.execute"),

@@ -79,7 +79,30 @@ export function extractContactInfo(pages: RawTextPage[]): ContactInfo | null {
     fullName: candidateName,
     email: email || undefined,
     phone: detectedPhone || undefined,
+    location: extractLabelledLocation(fullDocumentText),
     linkedinUrl,
     githubUrl,
   };
+}
+
+const LOCATION_LABEL = /^(?:location|address|city|based in|lives in|محل سکونت|محل زندگی|محل اقامت|آدرس|نشانی|شهر)\s*[:：]\s*(.*)$/i;
+
+/**
+ * Where the applicant lives, when the résumé labels it ("Location: Kabul, Afghanistan",
+ * "آدرس: تهران، ایران", also inside "Title | Email: … | Location: Dubai, UAE"), with the value
+ * on the same line or the next one. Unlabelled places are left to the local AI, never guessed.
+ */
+export function extractLabelledLocation(text: string): string | undefined {
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  for (let i = 0; i < lines.length; i++) {
+    for (const part of lines[i].split(/\s*[|•·]\s*/)) {
+      const m = LOCATION_LABEL.exec(part.trim());
+      if (!m) continue;
+      let value = m[1].trim();
+      if (!value && i + 1 < lines.length && lines[i + 1].length <= 60 && !/[:@]/.test(lines[i + 1])) value = lines[i + 1];
+      value = value.replace(/[.;,]+$/, '').trim();
+      if (value && value.length <= 80 && !/@|https?:/i.test(value)) return value;
+    }
+  }
+  return undefined;
 }

@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-01T09:00:59.630Z",
+  "useLlm": false,
+  "rules": {
+    "fields": {
+      "name": 100,
+      "email": 100,
+      "phone": 100,
+      "location": 100,
+      "job.found": 100,
+      "job.title": 100,
+      "job.company": 100,
+      "job.start": 100,
+      "job.end": 100,
+      "edu.found": 100,
+      "edu.school": 100,
+      "edu.degree": 100,
+      "edu.field": 100,
+      "edu.end": 100
+    },
+    "allFields": 100,
+    "allOk": 19,
+    "allTotal": 19,
+    "skills": {
+      "recall": 100,
+      "precision": 75
+    },
+    "extraJobs": 0,
+    "extraEdu": 0
+  },
+  "withAi": null,
+  "perFile": [
+    {
+      "file": "resume_04_en_pdf_onecol",
+      "rules": {
+        "ok": 19,
+        "total": 19,
+        "skills": "6/6 (+2)"
+      }
+    }
+  ]
+}
