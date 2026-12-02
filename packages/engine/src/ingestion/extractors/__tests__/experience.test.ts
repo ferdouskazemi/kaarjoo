@@ -99,4 +99,24 @@ describe('Deterministic Experience Extractor', () => {
     `);
     expect(items[1].title).not.toBe('three subsidiaries.');
   });
+
+  it('reads a company header followed by a title line without a role word, and a one-year header', () => {
+    const items = extractExperiences(`
+      Northwind Labs, Software Outsourcing Company • 2021 - 2022
+      Build Marketing Sites on a Headless CMS (2021 March – 2022 May)
+      Acted as a CMS developer building client websites. Implemented custom modules and
+      templates.
+      Projects:
+      • Built custom modules for five client sites
+      Contoso Studio , Design Agency • 2023
+      Acted as a freelancer to design and build online stores.
+      • Built a storefront theme
+    `);
+    expect(items.map((e) => [e.title, e.company, e.startDate])).toEqual([
+      ['Build Marketing Sites on a Headless CMS', 'Northwind Labs', '2021-03'],
+      [null, 'Contoso Studio', '2023'],
+    ]);
+    expect(items[0].achievements).toEqual(['Built custom modules for five client sites']);
+    expect(items[1].achievements).toEqual(['Built a storefront theme']);
+  });
 });

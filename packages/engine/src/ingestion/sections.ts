@@ -130,6 +130,8 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
     englishPatterns: [
       /^projects$/i,
       /^key\s*projects$/i,
+      // "Achievements:" after the last job: its points are not that job's bullet points.
+      /^(?:key\s+|notable\s+)?achievements:?$/i,
       /^portfolio$/i,
     ],
   },

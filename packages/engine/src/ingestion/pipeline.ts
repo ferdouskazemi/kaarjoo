@@ -147,6 +147,7 @@ export async function extractProfileFromParsedDocument(
             experience: need.jobs ? sectionTexts.experience.join('\n') : '',
             education: need.education ? sectionTexts.education.join('\n') : '',
             skipHeader: !need.header,
+            jobsWithoutBullets: cpuOnly,
           },
           runtime,
           (step, total) => options.onProgress?.({ stage: 'llm', page: step, totalPages: total })
@@ -340,10 +341,15 @@ function bestMatch<T>(key: string, items: T[], keyOf: (x: T) => string, used: Se
  * degrees when one lacks a school, degree or date. On the CPU each part takes 30-60 s, so a
  * part the rules read completely is not asked about.
  */
+/**
+ * A "title" or "employer" that reads like a sentence was picked from the wrong line (a table
+ * résumé gave the employer "Built API contract tests and CI regression gates.").
+ */
+export function looksLikeName(v?: string | null): boolean {
+  return Boolean(v) && v!.trim().split(/\s+/).length <= 6 && !/[.!?]$/.test(v!.trim());
+}
+
 export function sectionsNeedingAi(profile: UserProfile): { header: boolean; jobs: boolean; education: boolean } {
-  // A "title" or "employer" that reads like a sentence was picked from the wrong line (a table
-  // résumé gave the employer "Built API contract tests and CI regression gates.").
-  const looksLikeName = (v?: string | null) => Boolean(v) && v!.trim().split(/\s+/).length <= 6 && !/[.!?]$/.test(v!.trim());
   return {
     header: !profile.contact.fullName || !profile.contact.location,
     jobs:
@@ -377,8 +383,10 @@ export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy
 
     // Jobs
     const jobKey = (j: { title?: string | null; company?: string | null }) => `${j.title ?? ''} ${j.company ?? ''}`;
+    // Complete = a plausible title and employer and a start date; a sentence in either field is
+    // a misread line that the model's reading replaces.
     const jobComplete = (j: { title?: string | null; company?: string | null; startDate?: string | null }) =>
-      Boolean(j.title && j.company && j.startDate);
+      Boolean(looksLikeName(j.title) && looksLikeName(j.company) && j.startDate);
     const usedJobs = new Set<number>();
     profile.experiences = profile.experiences.map((rule) => {
       const i = bestMatch(jobKey(rule), llm.experiences, jobKey, usedJobs);
@@ -398,10 +406,13 @@ export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy
         };
       }
       const endDate = rule.endDate || (ai.isCurrent ? null : ai.endDate || null);
+      // A plausible name wins over a misread sentence, whichever reading it came from.
+      const pick = (r?: string | null, a?: string | null) =>
+        looksLikeName(r) ? r! : looksLikeName(a) ? a! : r || a || null;
       return {
         ...rule,
-        title: rule.title || ai.title || null,
-        company: rule.company || ai.company || null,
+        title: pick(rule.title, ai.title),
+        company: pick(rule.company, ai.company),
         location: rule.location || ai.location || null,
         startDate: rule.startDate || ai.startDate || null,
         endDate,

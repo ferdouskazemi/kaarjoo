@@ -28,8 +28,17 @@ function findDegree(text: string): RegExpExecArray | null {
   return null;
 }
 
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
+// "2018 Jan", "Jan 2018", "2018" and ranges of them at the end of a line ("Kabul University, Kabul 2018 Jan").
+const TRAILING_DATES = new RegExp(`(?:[\\s,(]+(?:(?:19|20)\\d{2}(?:\\s+${MONTH})?|${MONTH}\\s+(?:19|20)\\d{2}|present|current)(?:\\s*[-–—]|\\s+to)?)+\\)?\\s*$`, 'i');
+
 const stripDates = (text: string) =>
-  normalizeDigits(text).replace(JALALI_RANGE_REGEX, ' ').replace(GREGORIAN_RANGE_REGEX, ' ').replace(/\s+/g, ' ').trim();
+  normalizeDigits(text)
+    .replace(JALALI_RANGE_REGEX, ' ')
+    .replace(GREGORIAN_RANGE_REGEX, ' ')
+    .replace(TRAILING_DATES, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /**
  * Degree and field of study from a part of a line: "Bachelor of Science in Computer Engineering",

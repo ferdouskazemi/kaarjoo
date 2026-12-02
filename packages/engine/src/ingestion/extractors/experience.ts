@@ -10,6 +10,12 @@ const GREGORIAN_RANGE_REGEX =
 const ROLE_HINT_REGEX =
   /(?:^|[^a-zA-Z0-9_\u0600-\u06FF])(developer|engineer|designer|architect|manager|lead|director|analyst|consultant|specialist|intern|coordinator|administrator|programmer|scientist|frontend|front-end|backend|back-end|full[- ]?stack|devops|sre|qa|tester|accountant|auditor|bookkeeper|controller|treasurer|cpa|cashier|nurse|nursing|midwife|physician|doctor|pharmacist|clinician|officer|assistant|associate|representative|executive|supervisor|inspector|trainer|teacher|lecturer|professor|educator|counselor|researcher|fellow|advisor|adviser|technician|operator|کارشناس|مدیر|حسابدار|مالی|پرستار|پزشک|داکتر|مهندس|توسعه‌دهنده|برنامه‌نویس|طراح|تحلیلگر|پژوهشگر|محقق|مشاور|مسئول|دستیار|هماهنگ‌کننده|آموزگار|معلم|استاد|افسر)(?:$|[^a-zA-Z0-9_\u0600-\u06FF])/i;
 
+// "Acme, Software Outsourcing Company • 2024": a header whose only date is one year.
+const SINGLE_YEAR_HEADER = /^(.{2,80}?)\s*[•|·,–—-]\s*((?:19|20)\d{2})$/;
+
+/** A line short enough to be a title or an employer, not a sentence or a "Tasks:" label. */
+const nameLike = (text: string) => text.split(/\s+/).length <= 10 && !/[.!?:]$/.test(text.trim());
+
 export function isDateLikeCandidate(text: string): boolean {
   const trimmed = normalizeDigits(text).trim();
   if (!trimmed) return true;
@@ -51,6 +57,9 @@ function parseDateSpan(line: string, normalizedLine: string) {
     } else {
       endDate = endPart;
     }
+  } else if (parsedChronoDates.length === 0 && SINGLE_YEAR_HEADER.test(normalizedLine)) {
+    const m = SINGLE_YEAR_HEADER.exec(normalizedLine)!;
+    if (nameLike(m[1])) return { isDateLine: true, startDate: m[2], endDate: undefined, isCurrent: false };
   } else if (parsedChronoDates.length > 0) {
     const first = parsedChronoDates[0];
     startDate = first.start.date().toISOString().slice(0, 7);
@@ -71,6 +80,7 @@ function stripDates(line: string): string {
     .replace(/\([^)]*(?:19|20|13|14)\d{2}[^)]*\)/g, '')
     .replace(JALALI_RANGE_REGEX, '')
     .replace(GREGORIAN_RANGE_REGEX, '')
+    .replace(/[\s•|·,–—-]+(?:19|20)\d{2}\s*$/, '')
     .replace(/^[-–—|•·,\s]+|[-–—|•·,\s]+$/g, '')
     .trim();
   if (!stripped || isDateLikeCandidate(stripped)) return '';
@@ -172,6 +182,9 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
   let currentItem: Partial<ExperienceItem> | null = null;
   let currentBullets: string[] = [];
   let pendingLines: string[] = [];
+  // Lines read since the current job's header line: the line right after a company header is
+  // its title even without a word such as "Developer" ("Develop and Create Website use HubSpot CMS").
+  let linesSinceHeader = 0;
 
   const flushCurrent = () => {
     if (currentItem && (currentItem.title || currentItem.company)) {
@@ -198,6 +211,8 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const sinceHeader = linesSinceHeader;
+    linesSinceHeader++;
     const normalizedLine = normalizeDigits(line);
     const isBullet = /^[-*•·–—]\s*/.test(line) || /^\d+[.)]\s*/.test(line);
     const { isDateLine, startDate, endDate, isCurrent } = parseDateSpan(line, normalizedLine);
@@ -215,6 +230,7 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
       if (titleAbove) {
         flushCurrent();
         currentItem = { ...titleAbove, startDate, endDate, isCurrent };
+        linesSinceHeader = 0;
         continue;
       }
 
@@ -226,7 +242,7 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
         currentItem.company &&
         !currentItem.title &&
         cleaned &&
-        ROLE_HINT_REGEX.test(cleaned)
+        (ROLE_HINT_REGEX.test(cleaned) || (sinceHeader === 0 && nameLike(cleaned)))
       ) {
         currentItem.title = cleaned;
         currentItem.startDate = startDate ?? currentItem.startDate;
@@ -236,6 +252,7 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
       }
 
       flushCurrent();
+      linesSinceHeader = 0;
 
       const looksLikeCompanyLocationHeader =
         Boolean(cleaned) &&
@@ -266,11 +283,11 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
       if (cleanBullet) {
         currentBullets.push(cleanBullet);
       }
-    } else if (currentItem && !currentItem.title && !isBullet && !isDateLikeCandidate(line)) {
+    } else if (currentItem && !currentItem.title && !isBullet && !isDateLikeCandidate(line) && nameLike(line)) {
       if (ROLE_HINT_REGEX.test(line) || currentItem.company !== line) {
         currentItem.title = line;
       }
-    } else if (currentItem && !currentItem.company && !isBullet && !isDateLikeCandidate(line)) {
+    } else if (currentItem && !currentItem.company && !isBullet && !isDateLikeCandidate(line) && nameLike(line)) {
       currentItem.company = line;
     } else if (!isBullet) {
       pendingLines.push(line);

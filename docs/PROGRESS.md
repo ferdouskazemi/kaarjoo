@@ -72,6 +72,15 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-02: Deep test with the owner's real CV, and faster, cleaner résumé reading
+- **Status:** COMPLETED & VERIFIED by tests and the golden eval (rules 91.4%, unchanged). Not yet installed for the owner.
+- **Deep test** (`eval/scripts/deep-test.ts`: the installed engine on a copy of the app data; nothing sent to employers, nothing submitted) found: the local AI step failed after 5.6 min ("Object is disposed", the idle unload fired during a long CPU answer); the truthfulness check scored 70 because a job without a title counted as the claim ""; 17 of 41 sources timed out on very large Greenhouse boards. All three fixed in `5b2c356`.
+- **Résumé reading on the CPU: 338 s -> 158 s on the owner's two-page CV**, with every job right from the rules alone (title, employer, dates, bullet points):
+  - Word's Symbol-font bullets (U+F0B7 and friends) and its "o" sub-bullets became "•"; before, every bullet point was lost. A header repeated at the top of later pages (name, city, phone, "Resume") is removed instead of landing inside a job (`parsers/cleanup.ts`, applied to every parsed document).
+  - On the CPU the jobs question no longer asks the model to copy bullet points (they took 285 of 338 s); the rules read them.
+  - The experience reader takes the line right after a "Company, City • 2023 - 2024" header as the title even without a word like "Developer", reads a header whose only date is one year ("Acme • 2024"), and no longer takes a sentence ("Acted as a CMS developer ...") as a title or employer. "Achievements:" starts its own section.
+  - Merging the rules and the model: a plausible name wins over a misread sentence, whichever reading it came from. Education no longer keeps a trailing "2018 Jan" in the school's name.
+
 ### 2026-12-02: Mark applications you sent yourself; simpler tracker board (owner request)
 - **Status:** COMPLETED & VERIFIED by tests (363/363, lint, 28 Rust tests incl. the new state-machine step). Not yet installed for the owner.
 - **"I sent it myself":** a new state-machine step (`MarkSentByUser`, status `applied`) from any unfinished state (to do, needs you, failed, unconfirmed submit, cancelled); it records the sent date. A button on "Action needed" items in the queue, and a "Set status…" menu on every tracker card (sent, interview, offer, rejected, withdrawn - only the moves the state machine allows). Before, the board's arrows into "Ready" and "Applied" set statuses the app refused, and a refused change failed silently; refusals are now shown.

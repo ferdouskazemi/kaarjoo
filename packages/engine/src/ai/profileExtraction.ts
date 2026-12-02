@@ -42,6 +42,22 @@ export const JOBS_SCHEMA = {
   properties: { experiences: { type: 'array', minItems: 1, maxItems: 12, items: JOB_ITEM } },
 } as const satisfies GbnfJsonSchema;
 
+/**
+ * The same without bullet points, for the CPU: copying them took 285 of 338 s on a real
+ * two-page résumé (2026-12-02); the rules read bullet points themselves.
+ */
+export const JOBS_SCHEMA_NO_BULLETS = {
+  type: 'object',
+  properties: {
+    experiences: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 12,
+      items: { type: 'object', properties: { title: S, company: S, location: S, startDate: S, endDate: S, isCurrent: { type: 'boolean' } } },
+    },
+  },
+} as const satisfies GbnfJsonSchema;
+
 const EDUCATION_ITEM = {
   type: 'object',
   properties: { institution: S, degree: S, fieldOfStudy: S, startDate: S, endDate: S },
@@ -223,6 +239,8 @@ export interface ResumeSections {
   education: string;
   /** The rules already read the name and location: do not ask about the header. */
   skipHeader?: boolean;
+  /** Ask about jobs without their bullet points (on the CPU). */
+  jobsWithoutBullets?: boolean;
 }
 
 function dedupeJobs(jobs: LlmResumeExperience[]): LlmResumeExperience[] {
@@ -252,7 +270,9 @@ export async function extractResumeWithLlm(
     : await ask<Pick<LlmResume, 'fullName' | 'headline' | 'location'>>(HEADER_PROMPT, header.slice(0, 1500), HEADER_SCHEMA, 200);
   onStep?.(2, 3);
   const jobs = sections.experience.trim()
-    ? await ask<{ experiences: LlmResumeExperience[] }>(JOBS_PROMPT, sections.experience, JOBS_SCHEMA, 2000)
+    ? sections.jobsWithoutBullets
+      ? await ask<{ experiences: LlmResumeExperience[] }>(JOBS_PROMPT.replace(/ achievements = .*$/, ''), sections.experience, JOBS_SCHEMA_NO_BULLETS, 700)
+      : await ask<{ experiences: LlmResumeExperience[] }>(JOBS_PROMPT, sections.experience, JOBS_SCHEMA, 2000)
     : { data: { experiences: [] as LlmResumeExperience[] } };
   onStep?.(3, 3);
   const edu = sections.education.trim()
