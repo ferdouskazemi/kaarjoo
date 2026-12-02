@@ -24,6 +24,8 @@ import { useApplications, useExecuteReview, useSubmitApplication, useUpdateAppli
 import { useApplicationStore } from '../stores/applicationStore.js';
 import { useProfileStore } from '../stores/profileStore.js';
 import { useAppStore } from '../stores/appStore.js';
+import { usePipelineStore } from '../stores/pipelineStore.js';
+import { LiveDiscoveryFeed } from '../components/pipeline/LiveDiscoveryFeed.js';
 import { commands } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatStopReason, formatUserFriendlyError } from '../utils/errorMessages.js';
@@ -39,6 +41,10 @@ export const QueueView: React.FC = () => {
 
   const { demoMode } = useAppStore();
   const { data: dbApplications = [], refetch: refetchApps } = useApplications();
+  const pipelineStatus = usePipelineStore((st) => st.status);
+  const liveCount = usePipelineStore((st) => st.liveJobs.length);
+  // While a search runs (or just ran), its jobs appear here one by one instead of an empty queue.
+  const showLive = pipelineStatus === 'discovering' || pipelineStatus === 'discovered' || (liveCount > 0 && dbApplications.length === 0);
 
   // The user finished the form themselves (an "Action needed" item): record it as sent.
   const handleMarkSent = async (id: string) => {
@@ -359,7 +365,9 @@ export const QueueView: React.FC = () => {
         </div>
       </div>
 
-      {applications.length === 0 ? (
+      {showLive && <LiveDiscoveryFeed />}
+
+      {applications.length === 0 && showLive ? null : applications.length === 0 ? (
         /* Empty State */
         <div className="rounded-2xl border border-[#282828] bg-[#161616] p-16 text-center flex flex-col items-center justify-center max-w-lg mx-auto">
           <Clock className="w-12 h-12 text-[#52525b] mb-4" />

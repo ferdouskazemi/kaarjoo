@@ -166,6 +166,9 @@ pub struct ProfileExtractionResultDto {
     pub pages_count: i32,
     #[serde(rename = "rawText")]
     pub raw_text: String,
+    /// The local AI is improving this reading in the background ("profile:aiRefined" when done).
+    #[serde(rename = "aiPending", default)]
+    pub ai_pending: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

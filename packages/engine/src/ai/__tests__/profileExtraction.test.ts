@@ -174,6 +174,26 @@ describe('mergeLlmResume (rules first)', () => {
     expect(p.education[0]).toMatchObject({ institution: 'Kabul Polytechnic University', degree: 'Bachelor of Science', endDate: '2019' });
   });
 
+  it('never fills a missing job title with a sentence about the work', async () => {
+    // Regression for 2026-12-02: the owner's freelance job got the title
+    // "Acted as a Freelancer to develop and design WordPress and Shopify Projects".
+    const { mergeLlmResume } = await import('../../ingestion/pipeline.js');
+    const p: any = {
+      ...(ruleProfile() as object),
+      experiences: [{ id: 'r1', title: null, company: 'Acme Marketing', startDate: '2024', isCurrent: false, achievements: [], skillsUsed: [] }],
+    };
+    mergeLlmResume(
+      p,
+      reading({
+        experiences: [
+          { title: 'Acted as a Freelancer to develop and design WordPress and Shopify Projects', company: 'Acme Marketing', location: '', startDate: '2024', endDate: '', isCurrent: true, achievements: [] },
+        ],
+      })
+    );
+    expect(p.experiences[0].title).toBeNull();
+    expect(p.experiences[0].isCurrent).toBe(true); // the rest of the model's reading still fills gaps
+  });
+
   it('uses the model\'s jobs and degrees when the rules found none', async () => {
     const { mergeLlmResume } = await import('../../ingestion/pipeline.js');
     const p: any = { contact: {}, experiences: [], education: [], skills: [], certifications: [], targetTitles: [] };

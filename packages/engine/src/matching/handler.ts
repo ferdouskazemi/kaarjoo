@@ -82,7 +82,7 @@ export class MatchingService {
     profile: UserProfile,
     jobs: JobPosting[],
     preferences?: UserPreferences,
-    options: { budgetMs?: number; llmTop?: number; runtime?: LocalLlamaRuntime } = {}
+    options: { budgetMs?: number; llmTop?: number; runtime?: LocalLlamaRuntime; onProgress?: (done: number, total: number) => void } = {}
   ): Promise<ScoredJobItem[]> {
     const runtime = options.runtime ?? defaultLlamaRuntime;
     const budgetMs = options.budgetMs ?? RANK_BUDGET_MS;
@@ -97,9 +97,18 @@ export class MatchingService {
     const ctx: RankContext = { skillRarity: skillRarity(jobs) };
     const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences, ctx) }));
     scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
+    const report = (done: number) => {
+      try {
+        options.onProgress?.(done, scored.length);
+      } catch {
+        // Progress is informational only.
+      }
+    };
 
     if (runtime.isEmbeddingModelAvailable() || runtime.isInstructModelAvailable()) {
+      report(0);
       for (let i = 0; i < scored.length && Date.now() < deadline; i++) {
+        if (i > 0 && i % 10 === 0) report(i);
         try {
           scored[i].match = await this.scoreJobAsync(profile, scored[i].job, preferences, { allowLlm: i < llmTop, runtime, ...ctx });
         } catch {
@@ -108,6 +117,7 @@ export class MatchingService {
       }
       scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
     }
+    report(scored.length);
     return scored;
   }
 

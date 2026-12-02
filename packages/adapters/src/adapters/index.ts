@@ -28,6 +28,7 @@ import { AcbarAdapter } from './acbar.js';
 import { JobsAfAdapter } from './jobsaf.js';
 import { JobicyAdapter } from './jobicy.js';
 import { HackerNewsAdapter } from './hackernews.js';
+import { EuresAdapter } from './eures.js';
 
 export * from './greenhouse.js';
 export * from './lever.js';
@@ -58,6 +59,7 @@ export * from './acbar.js';
 export * from './jobsaf.js';
 export * from './jobicy.js';
 export * from './hackernews.js';
+export * from './eures.js';
 
 export class AdapterRegistry {
   private adapters = new Map<string, SourceAdapter>();
@@ -84,6 +86,7 @@ export class AdapterRegistry {
     this.register(new RemoteOKAdapter());
     this.register(new JobicyAdapter());
     this.register(new HackerNewsAdapter());
+    this.register(new EuresAdapter());
     this.register(new WorkingNomadsAdapter());
     this.register(new HimalayasAdapter());
     this.register(new ReliefWebAdapter());

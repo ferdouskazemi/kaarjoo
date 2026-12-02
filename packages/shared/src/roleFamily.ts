@@ -18,18 +18,24 @@ export type RoleFamily =
   | 'hr'
   | 'legal'
   | 'marketing'
+  | 'admin'
+  | 'customer_service'
+  | 'public_sector'
+  | 'hospitality_retail'
+  | 'trades'
+  | 'security'
   | 'other';
 
 const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   {
     family: 'health',
     pattern:
-      /\b(registered nurse|nurse|nursing|physician|doctor|medical|clinical|pharmacist|therapist|surgeon|healthcare|dentist|midwife)\b/i,
+      /\b(registered nurse|nurse|nursing|physician|doctor|medical|clinical|pharmacist|pharmacy|therapist|surgeon|healthcare|dentist|dental|midwife|caregiver|care (?:assistant|worker|aide)|home health|psychologist|counsell?or|social worker|paramedic|emt|radiograph\w*|sonograph\w*|lab(?:oratory)? (?:technician|scientist)|phlebotomist|veterinar\w*|optometrist|dietitian|nutritionist|physiotherapist|public health|epidemiologist|vaccinator)\b/i,
   },
   {
     family: 'finance',
     pattern:
-      /\b(accountant|accounting|bookkeeper|auditor|financial analyst|finance|controller|treasurer|payroll|tax specialist|cpa|cfo|grants? accountant|finance officer)\b/i,
+      /\b(accountant|accounting|bookkeeper|auditor|financial analyst|finance|controller|treasurer|payroll|tax specialist|cpa|cfo|grants? accountant|finance officer|bank(?:ing)?|teller|loan officer|underwriter|actuar\w*|insurance|credit analyst|investment analyst|financial advisor)\b/i,
   },
   {
     family: 'sales',
@@ -39,7 +45,12 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   {
     family: 'education',
     pattern:
-      /\b(teacher|lecturer|professor|instructor|tutor|curriculum|academic|school principal|vice principal|headmaster|dean|educator|trainer|education specialist|education officer|education coordinator)\b/i,
+      /\b(teacher|lecturer|professor|instructor|tutor|curriculum|academic|school principal|vice principal|headmaster|dean|educator|trainer|education specialist|education officer|education coordinator|teaching assistant|early childhood|childcare|nanny|librarian)\b/i,
+  },
+  {
+    family: 'public_sector',
+    pattern:
+      /\b(government|public sector|civil servant|civil service|policy (?:officer|analyst|advis[eo]r)|public policy|public administration|municipal|ministry|diplomat|consular|customs officer|police|firefighter|city planner|urban planner|immigration officer|tax officer)\b/i,
   },
   {
     family: 'ngo_programme',
@@ -47,8 +58,32 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
       /\b(programme officer|program officer|program coordinator|programme coordinator|program manager|programme manager|ngo|humanitarian|grant manager|m&e|meal|monitoring(?:,| and)? evaluation|field coordinator|protection officer|livelihood)\b/i,
   },
   {
+    family: 'security',
+    pattern: /(?<!information |cyber |it |network |cloud |application )\b(security (?:guard|officer|supervisor)|loss prevention|bodyguard|watchman|gatekeeper)\b/i,
+  },
+  {
+    family: 'hospitality_retail',
+    pattern:
+      /\b(cashier|barista|chef|cook|waiter|waitress|bartender|housekeep\w*|hotel|restaurant|retail|store manager|sales associate|shop assistant|merchandiser|front desk agent|catering|baker)\b/i,
+  },
+  {
+    family: 'customer_service',
+    pattern:
+      /\b(customer service|customer support|customer care|support (?:specialist|agent|representative)|call cent(?:er|re)|contact cent(?:er|re)|client services|help ?desk|technical support|service desk)\b/i,
+  },
+  {
+    family: 'admin',
+    pattern:
+      /\b(administrative|admin(?:istration)? (?:assistant|officer|coordinator)|office (?:manager|administrator|assistant)|receptionist|secretary|executive assistant|personal assistant|virtual assistant|clerk|data entry|front desk|translator|interpreter)\b/i,
+  },
+  {
+    family: 'trades',
+    pattern:
+      /\b(electrician|plumber|carpenter|welder|mechanic|machinist|hvac|construction|foreman|installer|technician|maintenance worker|line worker|assembler|forklift|machine operator|production worker|painter|mason|tailor)\b/i,
+  },
+  {
     family: 'legal',
-    pattern: /\b(lawyer|attorney|legal counsel|paralegal|compliance officer|solicitor)\b/i,
+    pattern: /\b(lawyer|attorney|legal counsel|paralegal|compliance officer|solicitor|legal assistant|contracts? manager|notary|judge)\b/i,
   },
   {
     family: 'hr',
@@ -72,7 +107,7 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   },
   {
     family: 'operations',
-    pattern: /\b(operations manager|supply chain|logistics|procurement|warehouse|fleet|facilities)\b/i,
+    pattern: /\b(operations manager|supply chain|logistics|procurement|warehouse|fleet|facilities|driver|delivery|courier|dispatcher|truck|inventory|purchasing|buyer|storekeeper)\b/i,
   },
   {
     family: 'devops',
@@ -111,7 +146,7 @@ const FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
  * Order matters: specific phrases come before generic ones.
  */
 const PERSIAN_FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
-  { family: 'health', pattern: /(پرستار|پزشک|داکتر|دکتر|ماما|قابله|دندان ?پزشک|داروساز|فیزیوتراپ)/ },
+  { family: 'health', pattern: /(پرستار|پزشک|داکتر|دکتر|ماما|قابله|دندان ?پزشک|داروساز|فیزیوتراپ|روانشناس|مددکار|پیراپزشک|واکسیناتور|لابراتوار|آزمایشگاه|صحت عامه|بهداشت)/ },
   { family: 'finance', pattern: /(حسابدار|حسابرس|مدیر مالی|کارشناس مالی|مسئول مالی|افسر مالی|امور مالی|خزانه دار)/ },
   { family: 'ngo_programme', pattern: /(مسئول برنامه|افسر برنامه|هماهنگ کننده برنامه|مدیر برنامه|نظارت و ارزیابی|بشردوستانه|مسئول پروژه های انکشافی)/ },
   { family: 'education', pattern: /(معلم|آموزگار|استاد|مدرس|مربی آموزشی)/ },
@@ -126,8 +161,14 @@ const PERSIAN_FAMILY_RULES: Array<{ family: RoleFamily; pattern: RegExp }> = [
   { family: 'sales', pattern: /(فروش|توسعه بازار|توسعه کسب و کار)/ },
   { family: 'marketing', pattern: /(بازاریابی|مارکتینگ|تبلیغات)/ },
   { family: 'hr', pattern: /(منابع انسانی|کارگزینی|جذب و استخدام)/ },
-  { family: 'legal', pattern: /(حقوقی|وکیل|مشاور حقوقی)/ },
-  { family: 'operations', pattern: /(لجستیک|تدارکات|عملیات|انبار)/ },
+  { family: 'legal', pattern: /(حقوقی|وکیل|مشاور حقوقی|قاضی|سارنوال)/ },
+  { family: 'public_sector', pattern: /(دولتی|وزارت|شهرداری|شاروالی|کارمند دولت|ریاست|اداره امور|مامور گمرک|پولیس|پلیس)/ },
+  { family: 'security', pattern: /(نگهبان|محافظ|حراست|امنیت فزیکی)/ },
+  { family: 'hospitality_retail', pattern: /(آشپز|گارسون|صندوقدار|فروشنده|هتل|رستوران|باریستا|نانوا)/ },
+  { family: 'customer_service', pattern: /(پشتیبانی مشتری|خدمات مشتریان|مرکز تماس|اپراتور تلفن)/ },
+  { family: 'admin', pattern: /(منشی|دستیار اداری|کارمند اداری|مدیر دفتر|متصدی پذیرش|مترجم|ترجمان|کارمند)/ },
+  { family: 'trades', pattern: /(برقکار|برق کار|لوله کش|نجار|جوشکار|مکانیک|تکنیسین|خیاط|بنا|نقاش ساختمان)/ },
+  { family: 'operations', pattern: /(لجستیک|تدارکات|عملیات|انبار|راننده|دریور|پیک|خریدار)/ },
   { family: 'engineering', pattern: /(مهندس نرم افزار|برنامه نویس|توسعه دهنده|مهندس کامپیوتر)/ },
 ];
 

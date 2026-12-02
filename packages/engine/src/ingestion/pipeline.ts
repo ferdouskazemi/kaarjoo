@@ -49,33 +49,7 @@ export async function extractProfileFromParsedDocument(
   }
   options.onProgress?.({ stage: 'sections' });
   // 1. Segment raw text into sections
-  const lines = document.rawText.split(/\r?\n/);
-  const sectionTexts: Record<SectionType, string[]> = {
-    contact: [],
-    summary: [],
-    experience: [],
-    education: [],
-    skills: [],
-    languages: [],
-    certifications: [],
-    projects: [],
-    unknown: [],
-  };
-
-  let currentSection: SectionType = 'contact';
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-
-    const detected = detectSectionType(trimmed);
-    if (detected !== 'unknown') {
-      currentSection = detected;
-      continue;
-    }
-
-    sectionTexts[currentSection].push(trimmed);
-  }
+  const sectionTexts = segmentSections(document);
 
   options.onProgress?.({ stage: 'facts' });
   // 2. Extract facts with deterministic rule-based extractors
@@ -131,38 +105,13 @@ export async function extractProfileFromParsedDocument(
   // text is the job title, company, degree, field of study, location...; every value it returns
   // must appear in the résumé, or it is dropped (see ai/profileExtraction.ts).
   if (options.useLlm !== false) {
-    const runtime = (options.runtime ?? defaultLlamaRuntime) as unknown as ResumeModelRuntime;
-    if (runtime.isInstructModelAvailable()) {
-      options.onProgress?.({ stage: 'llm' });
-      try {
-        // On the CPU each question takes 30-60 s: ask only about parts the rules could not read
-        // completely (34 golden résumés: 17 questions instead of 102, 94.5% of fields right
-        // instead of 95.4%). With a working GPU every part is asked about.
-        const cpuOnly = (await runtime.usesCpuOnly?.().catch(() => false)) ?? false;
-        const need = cpuOnly ? sectionsNeedingAi(profile) : { header: true, jobs: true, education: true };
-        const llm = await extractResumeWithLlm(
-          {
-            rawText: document.rawText,
-            header: need.header ? [...sectionTexts.contact, ...sectionTexts.summary].join('\n') : '',
-            experience: need.jobs ? sectionTexts.experience.join('\n') : '',
-            education: need.education ? sectionTexts.education.join('\n') : '',
-            skipHeader: !need.header,
-            jobsWithoutBullets: cpuOnly,
-          },
-          runtime,
-          (step, total) => options.onProgress?.({ stage: 'llm', page: step, totalPages: total })
-        );
-        if (llm) {
-          extractionMode = 'rule+llm';
-          droppedUnverifiedCount = llm.droppedCount;
-          tokensPerSec = llm.tokensPerSec;
-          llmReading = llm;
-          mergeLlmResume(profile, llm);
-        }
-      } catch (err) {
-        // The rules' reading stands; the failure is logged, not hidden.
-        console.warn(`[profile] Local AI reading failed; using the rules only: ${err instanceof Error ? err.message : String(err)}`);
-      }
+    const llm = await readWithAi(document, profile, sectionTexts, options);
+    if (llm) {
+      extractionMode = 'rule+llm';
+      droppedUnverifiedCount = llm.droppedCount;
+      tokensPerSec = llm.tokensPerSec;
+      llmReading = llm;
+      mergeLlmResume(profile, llm);
     }
   }
 
@@ -293,6 +242,117 @@ function computeTargetTitles(args: {
   return candidates.slice(0, 4);
 }
 
+/** The résumé's lines grouped under the section headings the rules recognise. */
+export function segmentSections(document: ParsedDocument): Record<SectionType, string[]> {
+  const sectionTexts: Record<SectionType, string[]> = {
+    contact: [],
+    summary: [],
+    experience: [],
+    education: [],
+    skills: [],
+    languages: [],
+    certifications: [],
+    projects: [],
+    unknown: [],
+  };
+  let currentSection: SectionType = 'contact';
+  for (const line of document.rawText.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const detected = detectSectionType(trimmed);
+    if (detected !== 'unknown') {
+      currentSection = detected;
+      continue;
+    }
+    sectionTexts[currentSection].push(trimmed);
+  }
+  return sectionTexts;
+}
+
+/** Whether the local AI would add anything to this reading (an instruct model, and on the CPU a part the rules left incomplete). */
+export async function aiWouldHelp(profile: UserProfile, runtime: LocalLlamaRuntime = defaultLlamaRuntime): Promise<boolean> {
+  const rt = runtime as unknown as ResumeModelRuntime;
+  if (!rt.isInstructModelAvailable()) return false;
+  const cpuOnly = (await rt.usesCpuOnly?.().catch(() => false)) ?? false;
+  if (!cpuOnly) return true;
+  const need = sectionsNeedingAi(profile);
+  return need.header || need.jobs || need.education;
+}
+
+/** The model's reading of the parts that need it (null without a model or when it fails). */
+async function readWithAi(
+  document: ParsedDocument,
+  profile: UserProfile,
+  sectionTexts: Record<SectionType, string[]>,
+  options: ExtractProfileOptions
+): Promise<Awaited<ReturnType<typeof extractResumeWithLlm>> | null> {
+  const runtime = (options.runtime ?? defaultLlamaRuntime) as unknown as ResumeModelRuntime;
+  if (!runtime.isInstructModelAvailable()) return null;
+  options.onProgress?.({ stage: 'llm' });
+  try {
+    // On the CPU each question takes 30-60 s: ask only about parts the rules could not read
+    // completely (34 golden résumés: 17 questions instead of 102, 94.5% of fields right
+    // instead of 95.4%). With a working GPU every part is asked about.
+    const cpuOnly = (await runtime.usesCpuOnly?.().catch(() => false)) ?? false;
+    const need = cpuOnly ? sectionsNeedingAi(profile) : { header: true, jobs: true, education: true };
+    if (!need.header && !need.jobs && !need.education) return null;
+    return await extractResumeWithLlm(
+      {
+        rawText: document.rawText,
+        header: need.header ? [...sectionTexts.contact, ...sectionTexts.summary].join('\n') : '',
+        experience: need.jobs ? sectionTexts.experience.join('\n') : '',
+        education: need.education ? sectionTexts.education.join('\n') : '',
+        skipHeader: !need.header,
+        jobsWithoutBullets: cpuOnly,
+      },
+      runtime,
+      (step, total) => options.onProgress?.({ stage: 'llm', page: step, totalPages: total })
+    );
+  } catch (err) {
+    // The rules' reading stands; the failure is logged, not hidden.
+    console.warn(`[profile] Local AI reading failed; using the rules only: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+export interface AiRefinement {
+  profile: UserProfile;
+  /** Which parts the AI changed ("jobs", "education", "name", "location", "skills"). */
+  changed: string[];
+  ai: VerifiedResume | null;
+}
+
+/**
+ * The second step of reading a résumé (owner, 2026-12-02: "show the result first, then let the
+ * AI scan and improve it"): the model reads the parts the rules left incomplete and its verified
+ * answers are merged into `profile`, which may already hold the user's own edits (the merge only
+ * fills blanks and replaces values that read like sentences).
+ */
+export async function refineProfileWithAi(
+  document: ParsedDocument,
+  profile: UserProfile,
+  options: ExtractProfileOptions = {}
+): Promise<AiRefinement> {
+  const ai = await readWithAi(document, profile, segmentSections(document), options);
+  if (!ai) return { profile, changed: [], ai: null };
+  return applyAiReading(profile, ai);
+}
+
+/** Merges an AI reading into a profile and says which parts changed. */
+export function applyAiReading(profile: UserProfile, ai: VerifiedResume): AiRefinement {
+  const merged: UserProfile = JSON.parse(JSON.stringify(profile));
+  mergeLlmResume(merged, ai);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const changed: string[] = [];
+  if (!same(profile.contact?.fullName, merged.contact?.fullName)) changed.push('name');
+  if (!same(profile.contact?.location, merged.contact?.location)) changed.push('location');
+  if (!same(profile.experiences, merged.experiences)) changed.push('jobs');
+  if (!same(profile.education, merged.education)) changed.push('education');
+  if (!same(profile.skills, merged.skills)) changed.push('skills');
+  if (!same(profile.targetTitles, merged.targetTitles)) changed.push('titles');
+  return { profile: merged, changed, ai };
+}
+
 export async function processAndExtractProfile(
   filePath: string,
   options: ExtractProfileOptions = {}
@@ -347,6 +407,17 @@ function bestMatch<T>(key: string, items: T[], keyOf: (x: T) => string, used: Se
  */
 export function looksLikeName(v?: string | null): boolean {
   return Boolean(v) && v!.trim().split(/\s+/).length <= 6 && !/[.!?]$/.test(v!.trim());
+}
+
+/** A longer title ("Part-time Front-End Developer | UI & UX") but not a sentence about the work. */
+export function looksLikeTitle(v?: string | null): boolean {
+  const t = (v ?? '').trim();
+  return (
+    Boolean(t) &&
+    t.split(/\s+/).length <= 10 &&
+    !/[.!?]$/.test(t) &&
+    !/^(acted|worked|working|responsible|implemented|developed|designed|built|managed|led|created|helped|assisted|served|supported|delivered|collaborated)\b/i.test(t)
+  );
 }
 
 export function sectionsNeedingAi(profile: UserProfile): { header: boolean; jobs: boolean; education: boolean } {
@@ -407,8 +478,10 @@ export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy
       }
       const endDate = rule.endDate || (ai.isCurrent ? null : ai.endDate || null);
       // A plausible name wins over a misread sentence, whichever reading it came from.
+      // The model may fill an empty field only with something that reads like a title or a name:
+      // it once filled a missing title with "Acted as a Freelancer to develop and design ...".
       const pick = (r?: string | null, a?: string | null) =>
-        looksLikeName(r) ? r! : looksLikeName(a) ? a! : r || a || null;
+        looksLikeName(r) ? r! : looksLikeName(a) ? a! : r || (looksLikeTitle(a) ? a! : null);
       return {
         ...rule,
         title: pick(rule.title, ai.title),

@@ -9,6 +9,7 @@ import { drawerVariants, pillVariants, staggerDelay } from '../../styles/motion.
 import { formatNumber } from '../../utils/formatters.js';
 import { formatStopReason, formatUserFriendlyError } from '../../utils/errorMessages.js';
 import { Button } from '../ui/Button.js';
+import { LiveDiscoveryFeed } from './LiveDiscoveryFeed.js';
 import { Badge } from '../ui/Badge.js';
 import { AlertTriangle, Check, Pause, X } from 'lucide-react';
 
@@ -22,6 +23,7 @@ export const ActivityPill: React.FC = () => {
     status,
     steps,
     discoveredJobs,
+    liveJobs,
     currentItemIndex,
     totalItems,
     errorMessage,
@@ -74,7 +76,9 @@ export const ActivityPill: React.FC = () => {
     : status === 'discovered'
     ? t('pipeline.activity.pillDiscovered', { n: fmt(discoveredJobs.length) })
     : status === 'discovering'
-    ? t('pipeline.activity.pillDiscovering')
+    ? liveJobs.length > 0
+      ? t('pipeline.activity.pillDiscoveringCount', { count: liveJobs.length, n: fmt(liveJobs.length) })
+      : t('pipeline.activity.pillDiscovering')
     : t('pipeline.activity.pillPreparing', {
         current: fmt(Math.min(currentItemIndex + 1, total)),
         total: fmt(total),
@@ -152,8 +156,11 @@ export const ActivityPill: React.FC = () => {
                 </div>
               )}
 
+              {/* While searching: the jobs found so far, live. */}
+              {(status === 'discovering' || status === 'discovered') && <LiveDiscoveryFeed compact maxItems={8} />}
+
               {/* Per-job rows sorted by score + company spread */}
-              {discoveredJobs.length > 0 && (
+              {status !== 'discovering' && status !== 'discovered' && discoveredJobs.length > 0 && (
                 <div className="flex flex-col gap-2">
                   {(() => {
                     const uniqueCompanies = Array.from(
@@ -178,7 +185,6 @@ export const ActivityPill: React.FC = () => {
                   <div className="flex flex-col gap-2.5 max-h-[380px] overflow-y-auto pr-1">
                   {[...discoveredJobs]
                     .sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0))
-                    .slice(0, status === 'discovered' ? 5 : undefined)
                     .map((job, idx) => (
                     <motion.div
                       key={job.id}
@@ -324,7 +330,7 @@ export const ActivityPill: React.FC = () => {
                       setCurrentView('queue');
                     }}
                   >
-                    <span>{t('pipeline.activity.openApplications')}</span>
+                    <span>{status === 'discovering' ? t('pipeline.live.watch') : t('pipeline.activity.openApplications')}</span>
                   </Button>
                 )}
               </div>

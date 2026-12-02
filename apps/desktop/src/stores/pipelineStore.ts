@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { commands } from '../bindings.js';
 import { useApplicationStore } from './applicationStore.js';
 import type { UserProfile } from '@kaarjoo/shared';
@@ -21,6 +22,52 @@ export interface PipelineJobItem {
   stopReason?: string;
 }
 
+/** A job a running search has found, shown before the search and scoring are over. */
+export interface LiveJob {
+  id: string;
+  title: string;
+  company: string;
+  location?: string | null;
+  remoteType?: string | null;
+  canonicalUrl?: string | null;
+  applyUrl?: string | null;
+  atsType?: string | null;
+  postedAt?: string | null;
+  companyLogoUrl?: string | null;
+  /** Set once the search's scoring is done. */
+  matchScore?: number;
+  /** When it appeared in the list (for the "just found" highlight). */
+  arrivedAt: number;
+}
+
+export interface LiveProgress {
+  phase: 'searching' | 'scoring' | 'done';
+  sourcesDone: number;
+  sourcesTotal: number;
+  scored: number;
+  scoreTotal: number;
+}
+
+interface SearchProgressEvent {
+  source: string;
+  status: 'ok' | 'failed';
+  done: number;
+  total: number;
+  jobs: Array<Omit<LiveJob, 'arrivedAt' | 'matchScore'>>;
+}
+
+/** Time between two jobs appearing; faster while many are waiting. */
+const REVEAL_MS = 110;
+const MAX_LIVE_JOBS = 400;
+
+let revealQueue: Array<Omit<LiveJob, 'arrivedAt'>> = [];
+let revealTimer: ReturnType<typeof setInterval> | null = null;
+const liveKeys = new Set<string>();
+const liveKey = (j: { canonicalUrl?: string | null; id: string; company: string; title: string }) => [
+  `${j.company}|${j.title}`.toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim(),
+  (j.canonicalUrl || j.id).toLowerCase(),
+];
+
 export interface PipelineState {
   isVisible: boolean;
   isRunning: boolean;
@@ -32,6 +79,9 @@ export interface PipelineState {
     prefill: PipelineStepStatus;
   };
   discoveredJobs: PipelineJobItem[];
+  /** Jobs the running (or last) search found, most recent first, revealed one by one. */
+  liveJobs: LiveJob[];
+  liveProgress: LiveProgress | null;
   currentItemIndex: number;
   totalItems: number;
   currentItemLabel: string;
@@ -107,6 +157,8 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
     prefill: 'pending',
   },
   discoveredJobs: [],
+  liveJobs: [],
+  liveProgress: null,
   currentItemIndex: 0,
   totalItems: 0,
   currentItemLabel: '',
@@ -137,6 +189,9 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
   startDiscoveryStage: async ({ profile, demoMode, onInvalidate }) => {
     // Single-flight guard: prevent duplicate runs & duplicate cards on double-click
     if (get().isRunning) return;
+    stopReveal();
+    revealQueue = [];
+    liveKeys.clear();
     set({
       isVisible: true,
       isRunning: true,
@@ -144,11 +199,69 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
       status: 'discovering',
       steps: { discover: 'running', tailor: 'pending', prefill: 'pending' },
       discoveredJobs: [],
+      liveJobs: [],
+      liveProgress: { phase: 'searching', sourcesDone: 0, sourcesTotal: 0, scored: 0, scoreTotal: 0 },
       currentItemIndex: 0,
       totalItems: 0,
       currentItemLabel: '',
       errorMessage: null,
     });
+
+    // Found jobs appear as each job board answers, one by one (owner, 2026-12-02: "I don't want
+    // to wait until all is done").
+    const unlisteners: UnlistenFn[] = [];
+    const reveal = () => {
+      const batch = revealQueue.splice(0, revealQueue.length > 40 ? 4 : revealQueue.length > 12 ? 2 : 1);
+      if (batch.length === 0) {
+        stopReveal();
+        return;
+      }
+      const now = Date.now();
+      set((state) => ({
+        liveJobs: [...batch.map((j) => ({ ...j, arrivedAt: now })).reverse(), ...state.liveJobs].slice(0, MAX_LIVE_JOBS),
+      }));
+    };
+    const enqueue = (jobs: SearchProgressEvent['jobs']) => {
+      for (const job of jobs) {
+        const keys = liveKey(job);
+        if (keys.some((k) => liveKeys.has(k))) continue;
+        keys.forEach((k) => liveKeys.add(k));
+        revealQueue.push(job);
+      }
+      if (!revealTimer && revealQueue.length > 0) revealTimer = setInterval(reveal, REVEAL_MS);
+    };
+    try {
+      unlisteners.push(
+        await listen<SearchProgressEvent>('engine:jobs:searchProgress', (ev) => {
+          if (get().isCancelled || !ev.payload) return;
+          enqueue(ev.payload.jobs ?? []);
+          set((state) => ({
+            liveProgress: {
+              ...(state.liveProgress ?? { scored: 0, scoreTotal: 0 }),
+              phase: 'searching',
+              sourcesDone: ev.payload.done,
+              sourcesTotal: ev.payload.total,
+            },
+          }));
+        })
+      );
+      unlisteners.push(
+        await listen<{ done: number; total: number }>('engine:matching:rankProgress', (ev) => {
+          if (!ev.payload) return;
+          set((state) => ({
+            liveProgress: {
+              ...(state.liveProgress ?? { sourcesDone: 0, sourcesTotal: 0 }),
+              phase: 'scoring',
+              scored: ev.payload.done,
+              scoreTotal: ev.payload.total,
+            },
+          }));
+        })
+      );
+    } catch {
+      // Outside the app window (tests, a browser preview) there are no engine events.
+    }
+    const stopListening = () => unlisteners.splice(0).forEach((u) => u());
 
     try {
       const rawJobs: Array<{
@@ -165,9 +278,25 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
 
       if (!demoMode) {
         const discRes = await commands.pipelineStartDiscovery();
+        stopListening();
         if (discRes.status === 'error') {
           throw new Error(discRes.error);
         }
+        // Scores for the jobs already on screen; the jobs still waiting appear at once.
+        const scoreByUrl = new Map(discRes.data.map((j) => [j.canonicalUrl.toLowerCase(), j.matchScore] as const));
+        const scoreById = new Map(discRes.data.map((j) => [j.id, j.matchScore] as const));
+        const pending = revealQueue.splice(0);
+        stopReveal();
+        const now = Date.now();
+        set((state) => ({
+          liveJobs: [...pending.map((j) => ({ ...j, arrivedAt: now })).reverse(), ...state.liveJobs]
+            .slice(0, MAX_LIVE_JOBS)
+            .map((j) => {
+              const score = scoreByUrl.get((j.canonicalUrl || '').toLowerCase()) ?? scoreById.get(j.id);
+              return typeof score === 'number' ? { ...j, matchScore: Math.round(score) } : j;
+            }),
+          liveProgress: state.liveProgress ? { ...state.liveProgress, phase: 'done' } : null,
+        }));
         const seenIds = new Set<string>();
         const matchedItems: PipelineJobItem[] = [...discRes.data]
           .sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0))
@@ -283,6 +412,8 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
         status: 'error',
         errorMessage: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      stopListening();
     }
   },
 
@@ -404,3 +535,8 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
     }
   },
 }));
+
+function stopReveal(): void {
+  if (revealTimer) clearInterval(revealTimer);
+  revealTimer = null;
+}

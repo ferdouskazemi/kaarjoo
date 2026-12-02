@@ -52,10 +52,22 @@ pub(crate) fn is_openable_url(url: &str) -> bool {
 /// jobs did nothing), so the UI sends them here.
 #[tauri::command]
 #[specta::specta]
-pub async fn system_open_url(url: String) -> Result<(), String> {
+pub async fn system_open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     if !is_openable_url(&url) {
         return Err(format!("Not a web address Kaarjoo opens: {url}"));
     }
+    // The system's own way first (ShellExecute on Windows, through the shell plugin); the owner
+    // reported "View posting" doing nothing (2026-12-02), so rundll32 stays only as a fallback.
+    #[allow(deprecated)]
+    let primary = {
+        use tauri_plugin_shell::ShellExt;
+        app.shell().open(url.clone(), None)
+    };
+    let primary_err = match primary {
+        Ok(()) => return Ok(()),
+        Err(e) => e.to_string(),
+    };
+    tracing::warn!(error = %primary_err, "opening a link with the system handler failed; trying the fallback");
     #[cfg(windows)]
     let mut cmd = {
         use std::os::windows::process::CommandExt;
@@ -80,7 +92,7 @@ pub async fn system_open_url(url: String) -> Result<(), String> {
     };
     cmd.spawn()
         .map(|_| ())
-        .map_err(|e| format!("Could not open the browser: {e}"))
+        .map_err(|e| format!("Could not open the browser: {primary_err}; {e}"))
 }
 
 // -----------------------------------------------------------------------------
@@ -256,9 +268,14 @@ pub async fn profile_import_resume(
         stage_resume_source_file(&app_data_dir, &source_path)?;
     let staged_str = staged_path.to_string_lossy().to_string();
 
+    // The rules' reading comes back in seconds; the local AI improves it afterwards in the
+    // background (owner, 2026-12-02: reading with the AI on the CPU took 2-3 minutes).
     let res = state
         .engine
-        .request("profile.parseAndExtract", json!({ "filePath": staged_str }))
+        .request(
+            "profile.parseAndExtract",
+            json!({ "filePath": staged_str, "aiLater": true }),
+        )
         .await?;
 
     let mut extraction: ProfileExtractionResultDto = serde_json::from_value(res)
@@ -302,7 +319,94 @@ pub async fn profile_import_resume(
     .await
     .map_err(|e| format!("Database error saving source file: {}", e))?;
 
+    if extraction.ai_pending == Some(true) {
+        spawn_profile_ai_refinement(
+            app.clone(),
+            staged_str.clone(),
+            extraction.source_file_id.clone(),
+            extraction.profile.clone(),
+        );
+    }
+
     Ok(Some(extraction))
+}
+
+/// Runs the local AI over a résumé that was just read by the rules and saves what it improves.
+/// The UI hears "profile:aiRefining" when it starts and "profile:aiRefined" ({ changed, error })
+/// when it ends. If the user edited the profile meanwhile, the AI's answers are merged into the
+/// newer version, which only fills blanks and replaces values that read like sentences.
+fn spawn_profile_ai_refinement(
+    app: tauri::AppHandle,
+    file_path: String,
+    source_file_id: String,
+    base: UserProfileDto,
+) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let _ = app.emit("profile:aiRefining", json!({ "active": true }));
+        let outcome = match state
+            .engine
+            .request(
+                "profile.refineWithAi",
+                json!({ "filePath": file_path, "sourceFileId": source_file_id, "profile": base }),
+            )
+            .await
+        {
+            Err(e) => json!({ "active": false, "changed": [], "error": e }),
+            Ok(val) => {
+                let mut changed: Vec<String> = val
+                    .get("changed")
+                    .and_then(|c| serde_json::from_value(c.clone()).ok())
+                    .unwrap_or_default();
+                if !changed.is_empty() {
+                    let latest = db::get_profile(&state.pool).await.ok().flatten();
+                    let refined: Option<(UserProfileDto, i32)> = match latest {
+                        Some(l) if l.version == base.version && l.id == base.id => val
+                            .get("profile")
+                            .and_then(|p| serde_json::from_value(p.clone()).ok())
+                            .map(|p| (p, l.version)),
+                        Some(l) => {
+                            let version = l.version;
+                            match state
+                                .engine
+                                .request(
+                                    "profile.mergeAi",
+                                    json!({ "profile": l, "ai": val.get("ai").cloned().unwrap_or(serde_json::Value::Null) }),
+                                )
+                                .await
+                            {
+                                Ok(m) => {
+                                    changed = m
+                                        .get("changed")
+                                        .and_then(|c| serde_json::from_value(c.clone()).ok())
+                                        .unwrap_or_default();
+                                    m.get("profile")
+                                        .and_then(|p| serde_json::from_value(p.clone()).ok())
+                                        .map(|p| (p, version))
+                                }
+                                Err(_) => None,
+                            }
+                        }
+                        None => None,
+                    };
+                    match refined {
+                        Some((mut p, version)) if !changed.is_empty() => {
+                            p.id = base.id.clone();
+                            p.version = version + 1;
+                            p.updated_at = chrono_lite_iso();
+                            if let Err(e) = db::save_profile(&state.pool, &p).await {
+                                tracing::warn!(error = %e, "saving the AI-improved profile failed");
+                                changed.clear();
+                            }
+                        }
+                        _ => changed.clear(),
+                    }
+                }
+                json!({ "active": false, "changed": changed })
+            }
+        };
+        let _ = app.emit("profile:aiRefined", outcome);
+    });
 }
 
 fn detect_mime_from_ext(path: &std::path::Path) -> &'static str {
@@ -1116,7 +1220,7 @@ pub async fn pipeline_start_discovery(
             remote_only: None,
             company: None,
             ats_type: None,
-            limit: Some(200),
+            limit: Some(300),
         },
     )
     .await?;

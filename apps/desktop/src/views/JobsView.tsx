@@ -93,7 +93,9 @@ export const JobsView: React.FC = () => {
   const [methodFilter, setMethodFilter] = useState<MethodFilter>('any');
   // By the date the employer's board gives; postings without a date only show under "Any time".
   const [postedFilter, setPostedFilter] = useState<PostedWithin>('any');
-  const [sortOrder, setSortOrder] = useState<'match' | 'newest'>('match');
+  // Newest posting first (owner, 2026-12-02: "sort the best matches by the most recent posting
+  // time"); the match score breaks ties. "Best match" stays one click away.
+  const [sortOrder, setSortOrder] = useState<'match' | 'newest'>('newest');
   // Manual-only jobs stay visible (marked and not selectable) so the tab counts always match the list.
   const [fillableOnly, setFillableOnly] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -151,7 +153,9 @@ export const JobsView: React.FC = () => {
   // One row per company + role: the same job posted in several cities is applied to once.
   const groups = useMemo(() => {
     const grouped = groupSameRole(filtered);
-    return sortOrder === 'newest' ? [...grouped].sort((a, b) => compareNewestFirst(a.lead.postedAt, b.lead.postedAt)) : grouped;
+    return sortOrder === 'newest'
+      ? [...grouped].sort((a, b) => compareNewestFirst(a.lead.postedAt, b.lead.postedAt) || (b.lead.matchScore ?? 0) - (a.lead.matchScore ?? 0))
+      : grouped;
   }, [filtered, sortOrder]);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const goodCount = groups.filter((g) => isGood(g.lead)).length;

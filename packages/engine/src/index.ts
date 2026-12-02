@@ -15,7 +15,8 @@ import {
   generateCoverLetterWithLlm,
   generateScreeningAnswerWithLlm,
 } from './ai/prompts.js';
-import { processAndExtractProfile } from './ingestion/pipeline.js';
+import { processAndExtractProfile, refineProfileWithAi, applyAiReading, aiWouldHelp } from './ingestion/pipeline.js';
+import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
 import { toJobPostingDto } from './sources/dto.js';
@@ -203,11 +204,20 @@ server.register('system.getHardwareSpecs', {
 });
 
 // --- Phase 1: Ingestion & Profile Extraction ---
+/** Parsed résumés kept for the AI step that follows the first reading (newest few only). */
+const parsedResumes = new Map<string, ParsedDocument>();
+const rememberParsed = (id: string, doc: ParsedDocument) => {
+  parsedResumes.set(id, doc);
+  while (parsedResumes.size > 3) parsedResumes.delete(parsedResumes.keys().next().value!);
+};
+
 server.register('profile.parseAndExtract', {
   inputSchema: z.object({
     filePath: z.string().min(1, 'filePath is required'),
+    /** Return the rules' reading at once; the app asks for the AI step separately (profile.refineWithAi). */
+    aiLater: z.boolean().optional(),
   }),
-  handler: async ({ filePath }) => {
+  handler: async ({ filePath, aiLater }) => {
     let safePath: string;
     try {
       safePath = resolveAllowedEnginePath(filePath, ['sources']);
@@ -218,18 +228,55 @@ server.register('profile.parseAndExtract', {
       const sourceFileId = `src_${Date.now()}`;
       const res = await processAndExtractProfile(safePath, {
         sourceFileId,
+        useLlm: aiLater ? false : undefined,
         onProgress: (ev) => server.sendNotification('profile.progress', ev),
       });
+      if (aiLater) rememberParsed(sourceFileId, res.document);
       return {
         ...res,
         sourceFileId,
         sourceFileName: res.document.fileName,
         pagesCount: res.document.pageCount,
         rawText: res.document.rawText,
+        aiPending: aiLater ? await aiWouldHelp(res.profile).catch(() => false) : false,
       };
     } catch (err: any) {
       throw new RpcError(RpcErrorCode.DocumentParseError, `Failed to parse and extract profile: ${err.message}`);
     }
+  },
+});
+
+// The AI step after the first reading: improves `profile` (which may hold the user's edits).
+server.register('profile.refineWithAi', {
+  inputSchema: z.object({
+    filePath: z.string().min(1),
+    sourceFileId: z.string().optional(),
+    profile: UserProfileSchema,
+  }),
+  handler: async ({ filePath, sourceFileId, profile }) => {
+    let document = sourceFileId ? parsedResumes.get(sourceFileId) : undefined;
+    if (!document) {
+      let safePath: string;
+      try {
+        safePath = resolveAllowedEnginePath(filePath, ['sources']);
+      } catch (err: any) {
+        throw new RpcError(RpcErrorCode.InvalidParams, err.message);
+      }
+      document = await parseDocument(safePath);
+    }
+    const res = await refineProfileWithAi(document, profile as any, {
+      onProgress: (ev) => server.sendNotification('profile.progress', ev),
+    });
+    return { profile: res.profile, changed: res.changed, ai: res.ai };
+  },
+});
+
+// Merges an AI reading into a newer version of the profile (the user edited it meanwhile).
+server.register('profile.mergeAi', {
+  inputSchema: z.object({ profile: UserProfileSchema, ai: z.any() }),
+  handler: ({ profile, ai }) => {
+    const res = applyAiReading(profile as any, ai);
+    return { profile: res.profile, changed: res.changed };
   },
 });
 
@@ -305,7 +352,32 @@ server.register('jobs.search', {
             limit: params?.limit ?? 300,
           },
         };
-    const res = await defaultJobSourcesManager.searchJobsWithStatus(normalized as any);
+    // Each source's jobs go to the app as soon as it answers, so the list fills in live.
+    const res = await defaultJobSourcesManager.searchJobsWithStatus({
+      ...(normalized as any),
+      onSourceDone: (ev) =>
+        server.sendNotification('jobs.searchProgress', {
+          source: ev.source,
+          status: ev.status,
+          done: ev.done,
+          total: ev.total,
+          jobs: ev.jobs.slice(0, 40).map((j) => {
+            const dto = toJobPostingDto(j);
+            return {
+              id: dto.id,
+              title: dto.title,
+              company: dto.company,
+              location: dto.location,
+              remoteType: dto.remoteType,
+              canonicalUrl: dto.canonicalUrl,
+              applyUrl: dto.applyUrl,
+              atsType: dto.atsType,
+              postedAt: dto.postedAt,
+              companyLogoUrl: dto.companyLogoUrl,
+            };
+          }),
+        }),
+    });
     return {
       jobs: res.jobs.map(toJobPostingDto),
       sources: res.sources,
@@ -422,7 +494,9 @@ server.register('matching.rankAllJobs', {
     preferences: UserPreferencesSchema.optional(),
   }),
   handler: async ({ profile, jobs, preferences }) => {
-    const ranked = await defaultMatchingService.rankAllJobsAsync(profile as any, jobs as any, preferences as any);
+    const ranked = await defaultMatchingService.rankAllJobsAsync(profile as any, jobs as any, preferences as any, {
+      onProgress: (done, total) => server.sendNotification('matching.rankProgress', { done, total }),
+    });
     return ranked.map((item) => toMatchResultDto(item.match));
   },
 });

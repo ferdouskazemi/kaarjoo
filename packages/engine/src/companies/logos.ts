@@ -60,7 +60,7 @@ const MAX_BATCH = 60;
 
 /** Hosts that list many employers: their own icon or website link is never one employer's. */
 const PLATFORM_HOST =
-  /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|himalayas\.app|remoteok\.com|weworkremotely\.com|workingnomads\.com|jobicy\.com|ycombinator\.com|remotive\.com|recruitee\.com|personio\.de|personio\.com|teamtailor\.com|bamboohr\.com|breezy\.hr|applytojob\.com|jazzhr\.com|pinpointhq\.com|rippling\.com|join\.com|myworkdayjobs\.com|workday\.com|reliefweb\.int|unjobs\.org|acbar\.org|jobs\.af|linkedin\.com|indeed\.com|glassdoor\.com|google\.com|facebook\.com|twitter\.com|x\.com|instagram\.com|youtube\.com|github\.com|wellfound\.com|angel\.co|crunchbase\.com)$/i;
+  /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|himalayas\.app|remoteok\.com|weworkremotely\.com|workingnomads\.com|jobicy\.com|ycombinator\.com|europa\.eu|remotive\.com|recruitee\.com|personio\.de|personio\.com|teamtailor\.com|bamboohr\.com|breezy\.hr|applytojob\.com|jazzhr\.com|pinpointhq\.com|rippling\.com|join\.com|myworkdayjobs\.com|workday\.com|reliefweb\.int|unjobs\.org|acbar\.org|jobs\.af|linkedin\.com|indeed\.com|glassdoor\.com|google\.com|facebook\.com|twitter\.com|x\.com|instagram\.com|youtube\.com|github\.com|wellfound\.com|angel\.co|crunchbase\.com)$/i;
 
 const LEGAL_SUFFIX = /\b(incorporated|inc|llc|l\.l\.c|ltd|limited|gmbh|corp|corporation|co|plc|sa|s\.a|bv|b\.v|ag|pty|pte|oy|ab|srl|sas)\.?$/i;
 

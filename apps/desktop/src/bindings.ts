@@ -483,7 +483,11 @@ export type ModelDownloadProgressDto = { modelId: string; downloadedBytes: numbe
  */
 status: string; error: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
-export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string }
+export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string; 
+/**
+ * The local AI is improving this reading in the background ("profile:aiRefined" when done).
+ */
+aiPending?: boolean | null }
 export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey: string; suggestedAction: string }
 export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category?: string; note?: string | null; required?: boolean | null; source?: string | null; 
 /**

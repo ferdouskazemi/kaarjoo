@@ -5,6 +5,10 @@ import { TitleBar } from './TitleBar.js';
 import { Sidebar } from './Sidebar.js';
 import { CommandPalette } from './CommandPalette.js';
 import { ActivityPill } from '../pipeline/ActivityPill.js';
+import { LinkOpenNotice } from './LinkOpenNotice.js';
+import { ResumeAiChip } from '../profile/ResumeAiScan.js';
+import { installResumeAiListeners } from '../../stores/resumeAiStore.js';
+import { useQueryClient } from '@tanstack/react-query';
 import { BatchPanel } from '../jobs/BatchPanel.js';
 import { useAppStore, type AppView } from '../../stores/appStore.js';
 import { commands } from '../../bindings.js';
@@ -33,6 +37,11 @@ const G_SHORTCUTS: Record<string, AppView> = {
 
 export const AppShell: React.FC = () => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  // The résumé's background AI step reports here wherever the user is in the app.
+  useEffect(() => {
+    void installResumeAiListeners(queryClient);
+  }, [queryClient]);
   const { currentView, setCurrentView, setEngineConnected } = useAppStore();
   const { data: dbProfile, refetch: refetchProfile } = useProfile();
   const gPressedAtRef = useRef<number>(0);
@@ -132,6 +141,8 @@ export const AppShell: React.FC = () => {
             </Suspense>
           </main>
           <ActivityPill />
+          <LinkOpenNotice />
+          <ResumeAiChip />
           <BatchPanel />
         </div>
         <CommandPalette />

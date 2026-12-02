@@ -52,3 +52,37 @@ describe('matchesSearchTitleAndLocation with Persian query titles', () => {
     expect(matchesSearchTitleAndLocation(query, 'Registered Nurse', 'Remote', 'remote')).toBe(false);
   });
 });
+
+describe('classifyRoleFamily: every kind of job, not only tech', () => {
+  it('knows public sector, health, admin, service, retail, trades and security titles', () => {
+    const cases: Array<[string, string]> = [
+      ['Policy Analyst', 'public_sector'],
+      ['Ministry of Health Program Officer', 'public_sector'],
+      ['Caregiver', 'health'],
+      ['Social Worker', 'health'],
+      ['Executive Assistant', 'admin'],
+      ['Receptionist', 'admin'],
+      ['Customer Support Specialist', 'customer_service'],
+      ['Store Manager', 'hospitality_retail'],
+      ['Chef', 'hospitality_retail'],
+      ['Electrician', 'trades'],
+      ['Delivery Driver', 'operations'],
+      ['Bank Teller', 'finance'],
+      ['Security Guard', 'security'],
+    ];
+    for (const [title, family] of cases) expect([title, classifyRoleFamily(title)]).toEqual([title, family]);
+  });
+
+  it('keeps information security roles out of the guard family', () => {
+    expect(classifyRoleFamily('Information Security Officer')).not.toBe('security');
+    expect(classifyRoleFamily('Senior Software Engineer')).toBe('engineering');
+  });
+
+  it('reads the same families in Persian/Dari', () => {
+    expect(classifyRoleFamily('منشی')).toBe('admin');
+    expect(classifyRoleFamily('راننده')).toBe('operations');
+    expect(classifyRoleFamily('کارمند وزارت معارف')).toBe('public_sector');
+    expect(classifyRoleFamily('نگهبان')).toBe('security');
+    expect(classifyRoleFamily('برقکار')).toBe('trades');
+  });
+});

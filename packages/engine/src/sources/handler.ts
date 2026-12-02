@@ -8,7 +8,7 @@ import {
   type SearchQuery,
   type SourceHealthStatus,
 } from '@kaarjoo/shared';
-import {
+import { euCountryCodes,
   defaultAdapterRegistry,
   defaultPoliteClient,
   detectAtsFromUrl,
@@ -35,6 +35,15 @@ export type HydratedJobStub = JobStub & {
   simHash?: string;
   contentHash?: string;
 };
+
+/** One source finished during a search (sent to the app so found jobs appear as they arrive). */
+export interface SourceDoneEvent {
+  source: string;
+  status: 'ok' | 'failed';
+  jobs: HydratedJobStub[];
+  done: number;
+  total: number;
+}
 
 export interface SearchJobsWithStatusResult {
   jobs: HydratedJobStub[];
@@ -279,6 +288,8 @@ export class JobSourcesManager {
     query?: Partial<SearchQuery>;
     adapterId?: string;
     companySlug?: string;
+    /** Called as each source finishes, with what it found. */
+    onSourceDone?: (event: SourceDoneEvent) => void;
   }): Promise<SearchJobsWithStatusResult> {
     const query: SearchQuery = {
       limit: DEFAULT_TOTAL_CAP,
@@ -395,9 +406,19 @@ export class JobSourcesManager {
       addAdapterTask('jobsaf', 'jobsaf', { ...query, limit: 25 });
     }
 
-    if (isNgoOrHumanitarian || wantsAfghanistan || families.has('ngo_programme')) {
+    // ReliefWeb and UN Jobs list UN, NGO and government roles in health, education, finance,
+    // admin, logistics and more: every non-tech search asks them, not only Afghan ones
+    // (owner, 2026-12-02: "not only tech jobs; government, medicine, any job").
+    const nonTechSearch = families.size > 0 && Array.from(families).every((f) => !TECH_FAMILIES.has(f));
+    if (isNgoOrHumanitarian || wantsAfghanistan || families.has('ngo_programme') || nonTechSearch) {
       addAdapterTask('reliefweb', 'reliefweb', { ...query, limit: 25 });
       addAdapterTask('unjobs', 'unjobs', { ...query, limit: 25 });
+    }
+    // EURES, the EU's public employment service: every occupation and public-sector jobs, for
+    // searches in a European country.
+    const euCountries = euCountryCodes(query.locations ?? []);
+    if (euCountries.length > 0) {
+      addAdapterTask('eures', 'eures', { ...query, limit: 30, locations: euCountries });
     }
 
     if (!(wantsAfghanistan && isNgoOrHumanitarian)) {
@@ -430,8 +451,24 @@ export class JobSourcesManager {
       );
     }
 
+    let finished = 0;
     const batches = await runWithConcurrency(
-      sourceTasks.map((t) => t.run),
+      sourceTasks.map((t) => async () => {
+        const found = await t.run();
+        finished++;
+        try {
+          params.onSourceDone?.({
+            source: t.id,
+            status: sources.find((s) => s.id === t.id)?.status === 'failed' ? 'failed' : 'ok',
+            jobs: found,
+            done: finished,
+            total: sourceTasks.length,
+          });
+        } catch {
+          // A progress listener never breaks the search.
+        }
+        return found;
+      }),
       DEFAULT_MAX_CONCURRENCY
     );
     if (families.size > 0) {

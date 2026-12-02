@@ -41,6 +41,7 @@ export const AtsTypeSchema = z.enum([
   'weworkremotely',
   'jobicy',
   'hackernews',
+  'eures',
   'generic',
 ]);
 export type AtsType = z.infer<typeof AtsTypeSchema>;

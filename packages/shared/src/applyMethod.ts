@@ -32,7 +32,7 @@ const DEDICATED_FILLER_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable'
  * Aggregators whose listing links to the employer's form (followed by packages/ats applyLink).
  * Not yet sampled live by the fillability audit; reclassify if it shows otherwise.
  */
-const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'hackernews']);
+const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'hackernews', 'eures']);
 
 /**
  * Sources where automation is not allowed, needs the user's own account, or never reached an

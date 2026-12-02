@@ -27,6 +27,13 @@ const FAMILY_SEARCH_TERMS: Partial<Record<RoleFamily, string[]>> = {
   operations: ['operations manager'],
   education: ['teacher'],
   health: ['nurse'],
+  admin: ['administrative assistant', 'virtual assistant'],
+  customer_service: ['customer support', 'customer service representative'],
+  public_sector: ['policy officer', 'public sector'],
+  hospitality_retail: ['retail associate'],
+  trades: ['technician'],
+  security: ['security officer'],
+  ngo_programme: ['program officer'],
 };
 
 /**

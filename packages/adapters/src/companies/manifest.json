@@ -1,8 +1,8 @@
 {
   "version": "2026.12.02",
-  "generatedAt": "2026-12-02T05:23:54.299Z",
+  "generatedAt": "2026-12-02T06:20:15.519Z",
   "companyCount": 7206,
-  "sha256": "7ba6e2f81e2083378de4c1b4d4c66a8b25b918f358fff5be77b0ededce032473",
+  "sha256": "bd048239518f7fe1946578f9ae060adb0703c45106569d38689c6c141c33ec77",
   "sources": [
     "Well-known US employers (scripts/directory/us-companies.ts), slugs verified on the ATS APIs",
     "Public GitHub job lists: SimplifyJobs, vanshb03, poteto/hiring-without-whiteboards",

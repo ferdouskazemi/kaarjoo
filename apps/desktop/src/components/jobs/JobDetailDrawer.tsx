@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { DisplayJob } from './JobCard.js';
 import { CompanyAvatar } from './CompanyAvatar.js';
+import { MarkdownText } from '../ui/MarkdownText.js';
 import type { CompanyLogo } from '../../stores/logoStore.js';
 import { formatNumber } from '../../utils/formatters.js';
 
@@ -263,8 +264,8 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
               <FileText className="w-4 h-4 text-slate-400" />
               {t('jobs.description')}
             </h4>
-            <div className="prose prose-invert prose-sm max-w-none text-slate-300 text-xs leading-relaxed space-y-4 whitespace-pre-line rounded-xl border border-slate-800/60 bg-slate-950/30 p-5 font-sans">
-              {job.descriptionMarkdown || t('common.loading')}
+            <div className="rounded-xl border border-slate-800/60 bg-slate-950/30 p-5">
+              {job.descriptionMarkdown ? <MarkdownText markdown={job.descriptionMarkdown} /> : <span className="text-xs text-muted">{t('common.loading')}</span>}
             </div>
           </div>
         </div>

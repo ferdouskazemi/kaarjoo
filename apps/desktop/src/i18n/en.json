@@ -302,7 +302,31 @@
     "companyPlaceholder": "Company",
     "startDatePlaceholder": "Start date",
     "endDatePlaceholder": "End date / Present",
-    "rawTextEmpty": "Raw extracted résumé text will appear here."
+    "rawTextEmpty": "Raw extracted résumé text will appear here.",
+    "aiScan": {
+      "eyebrow": "Local AI · second look",
+      "scanningTitle": "Scanning your résumé to improve the details",
+      "loadingModel": "Loading the local model",
+      "step": "Question {{step}} of {{total}}",
+      "elapsed": "{{s}} s",
+      "keepGoing": "Takes 1-3 minutes on this computer. You can keep going; changes appear here when it is done.",
+      "improvedTitle": "Local AI improved your résumé",
+      "improvedDesc": "Updated: {{parts}}. Check them below.",
+      "nothingTitle": "Local AI checked your résumé",
+      "nothingDesc": "Nothing needed changing.",
+      "failedTitle": "The local AI could not check your résumé this time",
+      "failedDesc": "What you see was read by the rules. You can edit anything below.",
+      "chipScanning": "AI is improving your résumé…",
+      "chipImproved": "Résumé improved · View",
+      "part": {
+        "name": "your name",
+        "location": "your location",
+        "jobs": "jobs",
+        "education": "education",
+        "skills": "skills",
+        "titles": "target titles"
+      }
+    }
   },
   "jobs": {
     "title": "Live Job Opportunities",
@@ -902,7 +926,25 @@
       "pillDiscovering": "Finding matching jobs…",
       "pillPreparing": "Preparing {{current}} of {{total}}",
       "viewJobs_one": "View {{n}} job in the list",
-      "viewJobs_other": "View all {{n}} jobs in the list"
+      "viewJobs_other": "View all {{n}} jobs in the list",
+      "pillDiscoveringCount_one": "Finding jobs… {{n}} found",
+      "pillDiscoveringCount_other": "Finding jobs… {{n}} found"
+    },
+    "live": {
+      "label": "Jobs found so far",
+      "searchingTitle": "Finding jobs for you…",
+      "searchingDetail_one": "{{done}} of {{total}} job boards answered · {{n}} job so far",
+      "searchingDetail_other": "{{done}} of {{total}} job boards answered · {{n}} jobs so far",
+      "scoringTitle": "Scoring the jobs against your résumé…",
+      "scoringDetail": "{{done}} of {{total}} scored",
+      "doneTitle_one": "Found {{n}} job · {{good}} good matches",
+      "doneTitle_other": "Found {{n}} jobs · {{good}} good matches",
+      "doneDetail_one": "From {{n}} company · best matches first",
+      "doneDetail_other": "From {{n}} companies · best matches first",
+      "openList": "Open the job list",
+      "waitingFirst": "Asking the first job boards…",
+      "scoringSoon": "Scoring…",
+      "watch": "Watch jobs arrive"
     }
   },
   "titleBar": {
@@ -1084,5 +1126,10 @@
       "education_field": "Field of study",
       "education_end_year": "Graduation year"
     }
+  },
+  "links": {
+    "openFailedTitle": "Could not open your browser",
+    "openFailedDesc": "Copy the link and paste it into your browser.",
+    "copyLink": "Copy link"
   }
 }

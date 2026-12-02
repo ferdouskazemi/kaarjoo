@@ -261,18 +261,20 @@ describe('JobsView: choose jobs and start a batch', () => {
     });
     await render();
     const rows = () => rowTitles();
-    expect(rows()[0]).toContain('Old Co'); // best match first by default
-    expect(rows()[0]).toContain('Old posting');
-    expect(rows()[0]).toMatch(/Posted .*months? ago/);
+    // Newest posting first by default (owner's request), undated last.
+    expect(rows().map((r) => r.match(/(Old|Fresh|Nodate) Co/)?.[1])).toEqual(['Fresh', 'Old', 'Nodate']);
+    const old = rows().find((r) => r.includes('Old Co'))!;
+    expect(old).toContain('Old posting');
+    expect(old).toMatch(/Posted .*months? ago/);
     expect(rows().find((r) => r.includes('Fresh Co'))).not.toContain('Old posting');
     expect(rows().find((r) => r.includes('Nodate Co'))).toContain('No posting date');
 
     const sort = container.querySelector('select[aria-label="Sort"]') as HTMLSelectElement;
     await act(async () => {
-      sort.value = 'newest';
+      sort.value = 'match';
       sort.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(rows().map((r) => r.match(/(Old|Fresh|Nodate) Co/)?.[1])).toEqual(['Fresh', 'Old', 'Nodate']);
+    expect(rows()[0]).toContain('Old Co'); // best match first
 
     const posted = container.querySelector('select[aria-label="Posted"]') as HTMLSelectElement;
     await act(async () => {
@@ -281,6 +283,21 @@ describe('JobsView: choose jobs and start a batch', () => {
     });
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toContain('Fresh Co');
+  });
+
+  it('puts the newest posting first and breaks ties by match score', async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    const day = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'lower', company: 'Lower Co', title: 'Frontend Engineer A', postedAt: day, matchScore: 70 },
+        { ...base, id: 'higher', company: 'Higher Co', title: 'Frontend Engineer B', postedAt: day, matchScore: 90 },
+        { ...base, id: 'older', company: 'Older Co', title: 'Frontend Engineer C', postedAt: new Date(Date.now() - 9 * 86_400_000).toISOString(), matchScore: 99 },
+      ],
+    });
+    await render();
+    expect(rowTitles().map((r) => r.match(/(Lower|Higher|Older) Co/)?.[1])).toEqual(['Higher', 'Lower', 'Older']);
   });
 
   it("shows each company's logo, and initials when it has none", async () => {

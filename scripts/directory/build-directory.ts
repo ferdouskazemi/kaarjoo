@@ -90,6 +90,12 @@ const LIMIT = argValue('--limit') ? Number(argValue('--limit')) : Infinity;
  * (Common Crawl, GitHub lists) stays.
  */
 const EXTEND = args.includes('--extend');
+/**
+ * --refresh-facts: check every board already in the directory again and recount its openings,
+ * remote share and role families (after the role-family classifier learns new families), dropping
+ * boards that no longer have MIN_OPENINGS open postings.
+ */
+const REFRESH = args.includes('--refresh-facts');
 mkdirSync(CACHE_DIR, { recursive: true });
 
 const VERIFY_CACHE_PATH = join(CACHE_DIR, 'verify-cache.json');
@@ -346,6 +352,10 @@ function loadExistingDirectory(): CompanyBoard[] {
 
 async function collectCandidates(): Promise<Record<string, number>> {
   if (EXTEND) return collectExtendCandidates();
+  if (REFRESH) {
+    for (const b of loadExistingDirectory()) addCandidate(b.atsType as DirAts, b.boardSlug, 'existing', b.name);
+    return { existing: candidates.size };
+  }
   const perSource: Record<string, number> = {};
   const count = (source: string, before: number) => (perSource[source] = candidates.size - before);
 
@@ -682,7 +692,11 @@ async function main() {
   const unique = Array.from(byEmployer.values()).sort((a, b) => b.jobCount - a.jobCount || a.id.localeCompare(b.id));
   const byJobs = (a: { jobCount: number; id: string }, b: { jobCount: number; id: string }) => b.jobCount - a.jobCount || a.id.localeCompare(b.id);
   let selected: (typeof boards)[number][];
-  if (EXTEND) {
+  if (REFRESH) {
+    // Same boards, fresh facts: every board that still answers with enough openings stays.
+    selected = [...boards].sort(byJobs);
+    console.log(`  ${selected.length} boards still open (of ${candidates.size})`);
+  } else if (EXTEND) {
     // New employers only. US boards and remote-friendly boards anywhere are kept (remote seekers
     // outside the US apply to them); other non-US boards stay capped as in a full build.
     const known = new Set(existing.map((b) => b.name.toLowerCase().replace(/[^a-z0-9]/g, '')));
@@ -718,7 +732,7 @@ async function main() {
       'Public GitHub job lists: SimplifyJobs, vanshb03, poteto/hiring-without-whiteboards',
       'Common Crawl URL index (keyless CDX API) for Greenhouse, Lever, Ashby and Workable hosts',
       'Verified live against the keyless public APIs of Greenhouse, Lever (US and EU servers), Ashby and Workable',
-      ...(EXTEND ? ['MIT-licensed public board lists Gsync/jobsync and kalil0321/ats-scrapers (added with --extend)'] : []),
+      ...(EXTEND || REFRESH ? ['MIT-licensed public board lists Gsync/jobsync and kalil0321/ats-scrapers (added with --extend)'] : []),
     ],
     stats: {
       byAts: tally((b) => b.atsType),

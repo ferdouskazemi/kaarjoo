@@ -117,3 +117,49 @@ describe('Hacker News: Who is hiring', () => {
     expect(classifyApplyMethod({ atsType: 'jobicy', sourceId: 'jobicy', applyUrl: 'https://jobicy.com/jobs/1' })).toBe('manual');
   });
 });
+
+describe('EURES', () => {
+  it('finds EU countries in places, capitals and Persian names, and nothing for remote', async () => {
+    const { euCountryCodes } = await import('../src/adapters/eures.js');
+    expect(euCountryCodes(['Berlin, Germany'])).toEqual(['DE']);
+    expect(euCountryCodes(['Amsterdam', 'Madrid'])).toEqual(['NL', 'ES']);
+    expect(euCountryCodes(['آلمان'])).toEqual(['DE']);
+    expect(euCountryCodes(['Europe'])).toEqual(['ALL']);
+    expect(euCountryCodes(['Remote', 'Kabul'])).toEqual([]);
+  });
+
+  it("keeps EURES's keyword matches even when the title is in the local language", async () => {
+    const { EuresAdapter } = await import('../src/adapters/eures.js');
+    const calls: Array<{ url: string; body: any }> = [];
+    const http = {
+      fetch: async (url: string, init: { body?: string }) => {
+        calls.push({ url, body: JSON.parse(init.body ?? '{}') });
+        const text = JSON.stringify({
+          jvs: [
+            {
+              id: 'abc',
+              title: 'Gesundheits- und Krankenpfleger (m/w/d)',
+              description: 'Pflege im Krankenhaus',
+              creationDate: String(Date.parse('2026-12-01T09:00:00Z')),
+              locationMap: { DE: ['DE71E'] },
+              employer: { name: 'Klinikum Mainz' },
+            },
+          ],
+        });
+        return { status: 200, text: async () => text, json: async () => JSON.parse(text), headers: new Headers(), fromCache: false };
+      },
+    } as never;
+    const jobs = await collect(new EuresAdapter().search({ titles: ['Nurse'], locations: ['DE'], limit: 10 } as never, { httpClient: http }));
+    expect(calls[0].body.locationCodes).toEqual(['de']);
+    expect(calls[0].body.keywords).toEqual([{ keyword: 'Nurse', specificSearchCode: 'EVERYWHERE' }]);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      company: 'Klinikum Mainz',
+      location: 'Germany',
+      atsType: 'eures',
+      url: 'https://europa.eu/eures/portal/jv-se/jv-details/abc?lang=en',
+      postedAt: '2026-12-01T09:00:00.000Z',
+    });
+    expect(classifyApplyMethod({ atsType: 'eures', sourceId: 'eures', applyUrl: jobs[0].url })).toBe('company_site');
+  });
+});

@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react';
+import { ResumeAiScanBeam, ResumeAiScanCard } from '../components/profile/ResumeAiScan.js';
+import { useResumeAiStore } from '../stores/resumeAiStore.js';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -117,7 +119,7 @@ export const ProfileView: React.FC = () => {
     let unlisten: (() => void) | undefined;
     import('@tauri-apps/api/event')
       .then(({ listen }) =>
-        listen<{ stage?: string; page?: number; totalPages?: number }>('engine:profile.progress', (ev) => {
+        listen<{ stage?: string; page?: number; totalPages?: number }>('engine:profile:progress', (ev) => {
           if (ev.payload?.stage) setParseStage(ev.payload.stage);
           setParseStep(
             ev.payload?.stage === 'llm' && ev.payload.page && ev.payload.totalPages
@@ -157,8 +159,11 @@ export const ProfileView: React.FC = () => {
     }
 
     try {
+      useResumeAiStore.getState().dismiss();
       const res = await extractMutation.mutateAsync();
       if (!res) return;
+      // The local AI keeps improving this reading in the background; the scan shows on screen.
+      if (res.aiPending) useResumeAiStore.setState({ phase: 'scanning', startedAt: Date.now(), step: null, changed: [] });
       if (!fileSelected) {
         animStartedAt = Date.now();
         setIsProcessing(true);
@@ -592,6 +597,9 @@ export const ProfileView: React.FC = () => {
         </div>
       ) : activeStep === 'preferences' ? (
         <div className="flex-1 overflow-y-auto">
+          <div className="px-5 pt-5">
+            <ResumeAiScanCard />
+          </div>
           <PreferencesPanel
             profile={profile as UserProfileDto}
             onSaveProfile={async (updated) => {
@@ -604,7 +612,9 @@ export const ProfileView: React.FC = () => {
         /* Split View Review Screen */
         <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#242424]">
           {/* Left Column: Structured Profile Cards */}
-          <div className="h-full overflow-y-auto p-5 flex flex-col gap-4">
+          <div className="relative h-full overflow-y-auto p-5 flex flex-col gap-4">
+            <ResumeAiScanBeam />
+            <ResumeAiScanCard />
             <IssuesFixCard
               profile={profile as UserProfileDto}
               issues={profileIssues}
