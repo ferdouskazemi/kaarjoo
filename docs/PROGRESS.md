@@ -72,6 +72,11 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-02: "View posting" did nothing, found the real cause (owner, third report)
+- **Status:** COMPLETED & VERIFIED by tests (461; the new one fails on the old handler). Not yet installed.
+- **Cause:** the Tauri shell plugin always injects a script with a click handler on `<body>` that cancels every `target="_blank"` click and invokes `plugin:shell|open`. The app does not grant `shell:allow-open`, so that call was refused silently; Kaarjoo's own handler (on `document`, bubble phase) then saw an already-cancelled click and skipped it. So neither the first `rundll32` version nor the later `ShellExecute` version of `system_open_url` was ever called, which is why changing how the browser is started did not help.
+- **Fix:** `installExternalLinkHandler` listens in the capture phase and stops the click after taking it, so the plugin's handler never sees it and every posting, apply and company link goes through `system_open_url` (with the copy-the-link notice when the browser cannot be opened). No permission was added.
+
 ### 2026-12-02: The owner's résumé read field by field against the PDF (owner request: "test on this and fix it")
 - **Status:** COMPLETED & VERIFIED by tests (459 TypeScript, 14 new on made-up text with the same layout), type checks, the 34-résumé extraction eval (rules **91.4% -> 91.8%**, location 76.5% -> 82.4%, no field worse) and the real Qwen3 4B step on the owner's résumé (97 s on the CPU, changed nothing the rules read).
 - **What was wrong and is fixed:**

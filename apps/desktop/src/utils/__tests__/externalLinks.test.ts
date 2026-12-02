@@ -33,6 +33,22 @@ describe('installExternalLinkHandler', () => {
     expect(ev.defaultPrevented).toBe(true);
   });
 
+  it('opens the link even though the shell plugin also listens for these clicks', () => {
+    // Regression for 2026-12-02: the Tauri shell plugin's own <body> handler cancelled every
+    // target="_blank" click and called a command the app may not use, so "View posting" did nothing.
+    const pluginHandler = vi.fn((e: MouseEvent) => {
+      if ((e.target as Element).closest('a[target="_blank"]')) e.preventDefault();
+    });
+    document.body.addEventListener('click', pluginHandler);
+    const open = vi.fn(async () => ({ status: 'ok' }));
+    uninstall = installExternalLinkHandler(document, open);
+    const ev = click(link('https://boards.greenhouse.io/acme/jobs/123', '_blank').querySelector('span')!);
+    document.body.removeEventListener('click', pluginHandler);
+    expect(open).toHaveBeenCalledWith('https://boards.greenhouse.io/acme/jobs/123');
+    expect(pluginHandler).not.toHaveBeenCalled();
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
   it('leaves in-app links and non-web links alone', () => {
     const open = vi.fn(async () => ({ status: 'ok' }));
     uninstall = installExternalLinkHandler(document, open);
