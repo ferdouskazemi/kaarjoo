@@ -1,11 +1,11 @@
-/* Kaarjoo landing page: language switch (Persian, the default, is written in the HTML;
-   English is in en.js), mobile menu, "How it works" tabs, and scroll reveals. No dependencies. */
+/* Kaarjoo landing page: language switch (the default language, English, is written in the HTML;
+   Persian is in fa.js), mobile menu, "How it works" tabs, and scroll reveals. No dependencies. */
 (function () {
   'use strict';
 
   var STORE_KEY = 'kaarjoo-site-lang';
   var root = document.documentElement;
-  var DEFAULT_LANG = root.getAttribute('data-default-lang') === 'en' ? 'en' : 'fa';
+  var DEFAULT_LANG = root.getAttribute('data-default-lang') === 'fa' ? 'fa' : 'en';
   var TEXT = window.KAARJOO_TEXT || {};
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

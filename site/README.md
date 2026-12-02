@@ -4,9 +4,9 @@ A self-contained static site (HTML, CSS and a little JavaScript, no build step a
 
 ```
 site/
-├── index.html          # the page; its text is Persian (the default language)
+├── index.html          # the page; its text is English (the default language)
 ├── assets/
-│   ├── en.js           # English text, keyed like the data-i18n attributes in index.html
+│   ├── fa.js           # Persian text, keyed like the data-i18n attributes in index.html
 │   ├── main.js         # language switch, mobile menu, "How it works" tabs, scroll reveals
 │   ├── styles.css      # v3 dark tokens from apps/desktop/src/styles/tokens.css, logical properties only
 │   ├── fonts/          # Inter + Vazirmatn subsets (SIL OFL 1.1, see fonts/README.md)
@@ -17,10 +17,11 @@ site/
 
 ## Languages
 
-- **Persian is the default** (owner decision 2026-12-02): `index.html` is written in Persian with `lang="fa" dir="rtl"` and `data-default-lang="fa"`. English is one click away in the header.
-- Every translatable element has `data-i18n="key"` (its inner HTML is replaced) or `data-i18n-attr="attr:key;attr:key"` (for `aria-label`, `content` and so on). The English for each key lives in `assets/en.js`.
-- When you add or change text, change it in both places. In the browser console, `main.js` warns about any key that has no English.
-- The visitor's choice is saved in `localStorage` (`kaarjoo-site-lang`) and shown in the URL as `?lang=en`. A small inline script in `<head>` applies a saved English choice before the first paint.
+- **English is the default** (owner decision 2026-12-02): `index.html` is written in English with `lang="en" dir="ltr"` and `data-default-lang="en"`. Persian is one click away in the header.
+- Every translatable element has `data-i18n="key"` (its inner HTML is replaced) or `data-i18n-attr="attr:key;attr:key"` (for `aria-label`, `content` and so on). The Persian for each key lives in `assets/fa.js`.
+- When you add or change text, change it in both places. In the browser console, `main.js` warns about any key that has no Persian.
+- The visitor's choice is saved in `localStorage` (`kaarjoo-site-lang`) and shown in the URL as `?lang=fa`. A small inline script in `<head>` applies a saved Persian choice before the first paint, so there is no flash of English.
+- `main.js` reads the default from `data-default-lang`, so switching the default later means swapping the text between `index.html` and the dictionary file and changing that attribute.
 - Write layout CSS with logical properties (`margin-inline-start`, `inset-inline-end`, `padding-block`, ...) so both directions keep working. Wrap Latin names inside Persian sentences in `<bdi>`.
 
 ## Preview locally
