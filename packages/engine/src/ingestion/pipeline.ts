@@ -352,7 +352,20 @@ export function applyAiReading(profile: UserProfile, ai: VerifiedResume): AiRefi
   const merged: UserProfile = JSON.parse(JSON.stringify(profile));
   mergeLlmResume(merged, ai);
   tidyProfile(merged);
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  // Values only: the merge may list a job's fields in another order or write a missing end date
+  // as null, which is no change to show (the installed app said "AI improved your jobs" for that).
+  const canon = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(canon)
+      : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>)
+            .filter(([, x]) => x !== null && x !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([k, x]) => [k, canon(x)])
+        )
+      : v;
+  const same = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
   const changed: string[] = [];
   if (!same(profile.contact?.fullName, merged.contact?.fullName)) changed.push('name');
   if (!same(profile.contact?.location, merged.contact?.location)) changed.push('location');

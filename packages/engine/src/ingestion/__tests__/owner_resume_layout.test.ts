@@ -114,6 +114,25 @@ describe('education and header', () => {
   });
 });
 
+describe('what the AI step reports as improved', () => {
+  it('reports nothing when only the order of fields or a missing value written as null differs', async () => {
+    const { applyAiReading } = await import('../pipeline.js');
+    const job = { id: 'j1', title: 'Web Developer', company: 'Contoso', startDate: '2021-03', isCurrent: true, achievements: ['Built the site'], skillsUsed: ['React'] };
+    const profile: any = { contact: { fullName: 'Layla Haidari', location: 'Kabul, Afghanistan' }, experiences: [job], education: [], skills: [], certifications: [], targetTitles: ['Web Developer'] };
+    const ai: any = {
+      fullName: '',
+      location: '',
+      headline: '',
+      experiences: [{ title: 'Web Developer', company: 'Contoso', location: '', startDate: '2021', endDate: '', isCurrent: true, achievements: [] }],
+      education: [],
+      skills: [],
+      certifications: [],
+      droppedCount: 0,
+    };
+    expect(applyAiReading(profile, ai).changed).toEqual([]);
+  });
+});
+
 describe('tidy', () => {
   it('writes dates, names and schools the same way', () => {
     expect(['2022 Dec', 'Dec 2022', 'December, 2022', '12/2022', '2022/12', '2024', '1399', 'present'].map((d) => normalizeMonthYear(d))).toEqual([

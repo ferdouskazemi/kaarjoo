@@ -83,6 +83,7 @@
   - The location ("City, Country") on its own line was left to the model: a header "City, Country" with a known country is read by the rules (`extractHeaderLocation`).
   - The headline (fifth header line) was missed for search titles: the first six header lines are checked.
   - A name in capitals ("FIRST LAST") goes into forms as "First Last" (`tidyProfile`, applied after the rules and after the AI step).
+- **"AI improved your jobs" when nothing changed:** after installing, the AI step on this résumé reported `changed: ["jobs"]` although no value changed (only the order of fields, and a missing end date written as null). The comparison now looks at values only.
 - **Left as the résumé writes it:** the long title "Part-time Front-End Developer | UI & UX | WordPress Designer" and "Develop and Create Website use HubSpot CMS" (the résumé's own title lines).
 
 ### 2026-12-02: Automatic test of the 12:41 build on the owner's machine
