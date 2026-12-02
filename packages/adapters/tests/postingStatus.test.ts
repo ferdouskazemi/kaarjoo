@@ -87,3 +87,14 @@ describe('checkPostingStatus', () => {
     expect(offline.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('large Greenhouse boards', () => {
+  it('lists a board of thousands of jobs without descriptions, a small one with them', async () => {
+    // Regression for 2026-12-02: with descriptions SpaceX's board was 37 MB (34 s) and timed out.
+    const urls: string[] = [];
+    const recording = { fetch: vi.fn(async (url: string) => { urls.push(url); return { status: 200, text: async () => '{"jobs":[]}', json: async () => ({ jobs: [] }), headers: new Headers(), fromCache: false }; }) } as never;
+    for await (const _ of new GreenhouseAdapter().search({ limit: 5 }, { httpClient: recording, companySlug: 'bigco', expectedJobs: 2938 })) void _;
+    for await (const _ of new GreenhouseAdapter().search({ limit: 5 }, { httpClient: recording, companySlug: 'smallco', expectedJobs: 40 })) void _;
+    expect(urls).toEqual(['https://boards-api.greenhouse.io/v1/boards/bigco/jobs', 'https://boards-api.greenhouse.io/v1/boards/smallco/jobs?content=true']);
+  });
+});

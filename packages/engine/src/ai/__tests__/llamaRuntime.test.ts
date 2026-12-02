@@ -18,12 +18,15 @@ const fakeLlama = (name: string, failLoad: boolean) => {
       return {
         dispose: vi.fn(async () => {}),
         createContext: vi.fn(async () => ({
+          ...((contextDisposed = false), {}),
           getSequence: () => {
             if (sequenceInUse) throw new Error('No sequences left');
             sequenceInUse = true;
             return {};
           },
-          dispose: vi.fn(async () => {}),
+          dispose: vi.fn(async () => {
+            contextDisposed = true;
+          }),
         })),
         createEmbeddingContext: vi.fn(async () => ({ getEmbeddingFor: async () => ({ vector: [1, 0] }), dispose: vi.fn(async () => {}) })),
       };
@@ -39,12 +42,16 @@ let cpu: ReturnType<typeof fakeLlama>;
 // One sequence per context, like node-llama-cpp's default: a second getSequence() while one is
 // in use throws "No sequences left".
 let sequenceInUse = false;
+// How long a fake answer takes, and whether the context was disposed while it ran.
+let promptDelayMs = 20;
+let contextDisposed = false;
 
 vi.mock('node-llama-cpp', () => ({
   getLlama: vi.fn(async (opts?: { gpu?: boolean }) => (opts?.gpu === false ? cpu : gpu)),
   LlamaChatSession: class {
     prompt = async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, promptDelayMs));
+      if (contextDisposed) throw new Error('Object is disposed');
       return '{"index":"1"}';
     };
     dispose() {
@@ -129,4 +136,20 @@ describe('LocalLlamaRuntime GPU fallback', () => {
     await defaultLlamaRuntime.embedText('hello');
     expect(gpu.loadModel).not.toHaveBeenCalled();
   });
+
+  it('does not unload the model while an answer is still being written', async () => {
+    // Regression for 2026-12-02: a long answer on the CPU outlasted the idle time, the model was
+    // unloaded mid-answer ("Object is disposed") and the résumé was read by the rules only.
+    const { LocalLlamaRuntime } = await import('../llamaRuntime.js');
+    const runtime = new LocalLlamaRuntime();
+    runtime.setIdleTimeoutMs(1000);
+    promptDelayMs = 1600;
+    try {
+      const out = await runtime.generateStructured<{ index: string }>({ systemPrompt: 's', userPrompt: 'u', jsonSchema: { type: 'object' } as never });
+      expect(out.data).toEqual({ index: '1' });
+    } finally {
+      promptDelayMs = 20;
+      await runtime.unloadAll();
+    }
+  }, 10000);
 });

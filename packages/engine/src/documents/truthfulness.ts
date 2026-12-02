@@ -100,8 +100,10 @@ export class TruthfulnessGuard {
 
     // 1. Check Employers, Titles, and Dates in Experiences
     for (const exp of tailored.experiences) {
-      const compLower = exp.company.toLowerCase().trim();
-      if (!groundTruth.verifiedCompanies.has(compLower)) {
+      const compLower = (exp.company ?? '').toLowerCase().trim();
+      // An empty employer is missing, not invented (2026-12-02: a job read without its title
+      // failed the whole résumé at 70).
+      if (compLower && !groundTruth.verifiedCompanies.has(compLower)) {
         unsupportedClaims.push({
           claim: exp.company,
           field: 'experience.company',
@@ -112,8 +114,8 @@ export class TruthfulnessGuard {
         verifiedClaims.push(`Verified employer: ${exp.company}`);
       }
 
-      const titleLower = exp.title.toLowerCase().trim();
-      if (groundTruth.verifiedTitles.size > 0 && !groundTruth.verifiedTitles.has(titleLower)) {
+      const titleLower = (exp.title ?? '').toLowerCase().trim();
+      if (titleLower && groundTruth.verifiedTitles.size > 0 && !groundTruth.verifiedTitles.has(titleLower)) {
         unsupportedClaims.push({
           claim: exp.title,
           field: 'experience.title',

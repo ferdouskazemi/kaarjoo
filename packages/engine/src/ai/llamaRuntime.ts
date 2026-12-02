@@ -98,9 +98,18 @@ export class LocalLlamaRuntime {
   private instructQueue: Promise<unknown> = Promise.resolve();
   private embeddingQueue: Promise<unknown> = Promise.resolve();
 
+  /** Model calls running or waiting; the idle unload waits until this is 0. */
+  private activeCalls = 0;
+
   private inTurn<T>(queue: 'instruct' | 'embedding', fn: () => Promise<T>): Promise<T> {
     const prev = queue === 'instruct' ? this.instructQueue : this.embeddingQueue;
-    const run = prev.then(fn, fn);
+    this.activeCalls++;
+    const tracked = () =>
+      fn().finally(() => {
+        this.activeCalls--;
+        this.resetIdleTimer();
+      });
+    const run = prev.then(tracked, tracked);
     const settled = run.catch(() => undefined);
     if (queue === 'instruct') this.instructQueue = settled;
     else this.embeddingQueue = settled;
@@ -121,6 +130,12 @@ export class LocalLlamaRuntime {
     }
     if (this.idleTimeoutMs > 0 && (this.instructModel || this.embeddingModel)) {
       this.idleTimer = setTimeout(() => {
+        // A long answer on the CPU can outlast the idle time: unloading then disposed the model
+        // mid-answer ("Object is disposed", 2026-12-02, reading the owner's résumé).
+        if (this.activeCalls > 0) {
+          this.resetIdleTimer();
+          return;
+        }
         void this.unloadAll();
       }, this.idleTimeoutMs);
       this.idleTimer.unref?.();

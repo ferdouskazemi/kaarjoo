@@ -218,3 +218,30 @@ describe('Phase 4: Tailored Documents & Truthfulness Guard', () => {
     });
   });
 });
+
+describe('missing values are not invented claims', () => {
+  it('passes a résumé with a job whose title was not read', () => {
+    // Regression for 2026-12-02: a job read without its title failed the whole résumé at 70.
+    const profile = {
+      id: 'p_missing',
+      version: 1,
+      createdAt: '',
+      updatedAt: '',
+      contact: { fullName: 'Jane Doe', email: 'jane@example.com' },
+      targetTitles: ['Front-End Developer'],
+      experiences: [
+        { id: 'e1', title: 'Front-End Developer', company: 'Example Corp', startDate: '2022-08', isCurrent: true, achievements: [], skillsUsed: [] },
+        { id: 'e2', title: null, company: 'Example Studio', startDate: '2023', endDate: '2024', isCurrent: false, achievements: [], skillsUsed: [] },
+      ],
+      education: [],
+      skills: [{ id: 's1', name: 'React' }],
+      languages: [],
+      certifications: [],
+      workAuthorization: [],
+    } as unknown as UserProfile;
+    const job = { id: 'j', title: 'Frontend Engineer', company: 'Acme', descriptionMarkdown: 'React', requirements: [], atsType: 'ashby' } as unknown as JobPosting;
+    const check = TruthfulnessGuard.verifyTailoredResume(profile, tailorResume(profile, job, {} as never));
+    expect(check.unsupportedClaims.filter((c) => !c.claim)).toEqual([]);
+    expect(check.score).toBeGreaterThanOrEqual(85);
+  });
+});

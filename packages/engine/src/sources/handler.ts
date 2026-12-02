@@ -42,7 +42,8 @@ export interface SearchJobsWithStatusResult {
 }
 
 const DEFAULT_MAX_CONCURRENCY = 6;
-const PER_SOURCE_TIMEOUT_MS = 15_000;
+// 25 s: a board of several hundred jobs took 10-20 s on a busy computer (2026-12-02: 17 of 41 timed out).
+const PER_SOURCE_TIMEOUT_MS = 25_000;
 const PER_BOARD_CAP = 10;
 const DEFAULT_TOTAL_CAP = 200;
 /** Directory boards are ranked by their open postings in the query's role families, so more of them pay off. */
@@ -246,7 +247,7 @@ export class JobSourcesManager {
       const adapter = defaultAdapterRegistry.get(params.adapterId);
       if (adapter) {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(new Error('Source search timeout (15s)')), PER_SOURCE_TIMEOUT_MS);
+        const timer = setTimeout(() => ctrl.abort(new Error(`Source search timeout (${PER_SOURCE_TIMEOUT_MS / 1000}s)`)), PER_SOURCE_TIMEOUT_MS);
         try {
           for await (const stub of adapter.search(query, {
             httpClient: defaultPoliteClient,
@@ -299,7 +300,7 @@ export class JobSourcesManager {
         run: async () => {
           const ctrl = new AbortController();
           const timer = setTimeout(
-            () => ctrl.abort(new Error(`Source ${sourceLabel} timed out after 15s`)),
+            () => ctrl.abort(new Error(`Source ${sourceLabel} timed out after ${PER_SOURCE_TIMEOUT_MS / 1000}s`)),
             PER_SOURCE_TIMEOUT_MS
           );
           const collected: HydratedJobStub[] = [];
@@ -307,6 +308,7 @@ export class JobSourcesManager {
             for await (const stub of adapter.search(q, {
               httpClient: defaultPoliteClient,
               companySlug: board?.boardSlug,
+              expectedJobs: board?.jobCount,
               abortSignal: ctrl.signal,
             })) {
               if (board) {

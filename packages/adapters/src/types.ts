@@ -10,6 +10,8 @@ export interface AdapterLogger {
 export interface AdapterContext {
   httpClient: PoliteHttpClient;
   companySlug?: string;
+  /** How many openings the board had when the directory was built (a size hint). */
+  expectedJobs?: number;
   abortSignal?: AbortSignal;
   logger?: AdapterLogger;
 }
