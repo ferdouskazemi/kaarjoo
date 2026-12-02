@@ -85,6 +85,7 @@ vi.mock('react-i18next', async () => {
 import { JobsView } from '../JobsView.js';
 import { useBatchStore } from '../../stores/batchStore.js';
 import { resetLogoStore } from '../../stores/logoStore.js';
+import { commands } from '../../bindings.js';
 
 async function flush() {
   await act(async () => {
@@ -353,5 +354,28 @@ describe('JobsView: choose jobs and start a batch', () => {
     await flush();
     expect(jobsSearchMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 300 }));
     expect(container.textContent).toContain('Found 2 new jobs; 1 of them good matches.');
+  });
+
+  it("marks a job whose conditions the profile does not meet, using the Application answers", async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    (commands.settingsGetAll as unknown as { mockResolvedValueOnce: (v: unknown) => void }).mockResolvedValueOnce({
+      status: 'ok',
+      data: { 'pref.answers': JSON.stringify({ visa_sponsorship: 'Yes' }) },
+    });
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'novisa', company: 'NoVisa Co', title: 'Frontend Engineer A', descriptionMarkdown: `Requirements:
+- React
+
+We are unable to provide visa sponsorship.` },
+        { ...base, id: 'fine', company: 'Fine Co', title: 'Frontend Engineer B', descriptionMarkdown: `Requirements:
+- React` },
+      ],
+    });
+    await render();
+    await flush();
+    expect(rowTitles().find((r) => r.includes('NoVisa Co'))).toContain('No visa sponsorship');
+    expect(rowTitles().find((r) => r.includes('Fine Co'))).not.toContain('visa');
   });
 });

@@ -18,6 +18,8 @@ import {
 import type { DisplayJob } from './JobCard.js';
 import { CompanyAvatar } from './CompanyAvatar.js';
 import { MarkdownText } from '../ui/MarkdownText.js';
+import { JobConditions } from './JobConditions.js';
+import type { JobCondition } from '@kaarjoo/shared';
 import type { CompanyLogo } from '../../stores/logoStore.js';
 import { formatNumber } from '../../utils/formatters.js';
 
@@ -30,9 +32,11 @@ interface JobDetailDrawerProps {
   applyMode?: 'auto' | 'manual';
   /** The company's logo, when the job list has it. */
   logo?: CompanyLogo | null;
+  /** The ad's conditions judged against the profile (visa, years, degree ...). */
+  conditions?: JobCondition[];
 }
 
-export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo }) => {
+export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo, conditions = [] }) => {
   const { t, i18n } = useTranslation();
   if (!job) return null;
 
@@ -95,6 +99,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
+          <JobConditions conditions={conditions} />
           {/* Match Score Card with Breakdown */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between">

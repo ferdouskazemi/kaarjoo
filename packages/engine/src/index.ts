@@ -21,6 +21,7 @@ import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
 import { toJobPostingDto } from './sources/dto.js';
 import { defaultCompanyLogoService } from './companies/logos.js';
+import { importJobFromUrl } from './sources/importUrl.js';
 import { defaultMatchingService } from './matching/handler.js';
 import {
   tailorResume,
@@ -423,6 +424,12 @@ server.register('jobs.fetchDetail', {
   handler: async ({ stub }) => {
     return defaultJobSourcesManager.fetchDetail(stub as any);
   },
+});
+
+// One job added by pasting its link (board API for Greenhouse/Lever/Ashby, JobPosting data otherwise).
+server.register('jobs.importFromUrl', {
+  inputSchema: z.object({ url: z.string().min(1).max(4096) }),
+  handler: async ({ url }) => toJobPostingDto(await importJobFromUrl(url)),
 });
 
 server.register('jobs.importFromHtml', {

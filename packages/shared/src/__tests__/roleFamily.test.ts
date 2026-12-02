@@ -86,3 +86,18 @@ describe('classifyRoleFamily: every kind of job, not only tech', () => {
     expect(classifyRoleFamily('برقکار')).toBe('trades');
   });
 });
+
+describe('relatedTitles', () => {
+  it('adds other ways employers write the job, in the same family only', async () => {
+    const { relatedTitles } = await import('../relatedTitles.js');
+    expect(relatedTitles(['Front-End Developer'])).toEqual(['Frontend Developer', 'Frontend Engineer', 'React Developer']);
+    expect(relatedTitles(['WordPress Designer'])).toEqual(['Web Designer']); // "WordPress Developer" is another family
+    expect(relatedTitles(['Senior Software Engineer'])).toEqual([]);
+  });
+
+  it('gives a Persian/Dari title its English equivalents', async () => {
+    const { relatedTitles } = await import('../relatedTitles.js');
+    expect(relatedTitles(['حسابدار'])).toEqual(['Accountant', 'Finance Officer', 'Bookkeeper']);
+    expect(relatedTitles(['پرستار'])).toEqual(['Registered Nurse', 'Staff Nurse']);
+  });
+});

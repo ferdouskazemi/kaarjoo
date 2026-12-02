@@ -25,4 +25,18 @@ describe('interleaveSourceResults', () => {
     const out = interleaveSourceResults([same, [job('s0', 'Bjak', 'Full Stack Engineer'), job('other', 'Bjak', 'Designer')]], 50);
     expect(out.map((j) => j.id)).toEqual(['s0', 'other', 's1', 's2']);
   });
+
+  it('keeps one copy of the same posting whatever link it came with', () => {
+    const a = { id: '1', url: 'https://boards.greenhouse.io/acme/jobs/42?gh_src=li', company: 'Acme', title: 'Engineer' };
+    const b = { id: '2', url: 'https://job-boards.greenhouse.io/embed/job_app?for=acme&token=42', company: 'Acme', title: 'Engineer' };
+    const c = { id: '3', url: 'https://jobs.lever.co/beta/x-1/apply', company: 'Beta', title: 'Designer' };
+    const d = { id: '4', url: 'https://jobs.lever.co/beta/x-1?lever-source=LinkedIn', company: 'Beta', title: 'Designer' };
+    expect(interleaveSourceResults([[a, c], [b, d]], 10).map((j) => j.id)).toEqual(['1', '4']); // b is a's twin, c is d's
+  });
+
+  it("prefers the employer's own board over an aggregator's copy of the same job", () => {
+    const fromAggregator = { id: 'rok', url: 'https://remoteok.com/remote-jobs/1', company: 'Acme, Inc.', title: 'Frontend Engineer', location: 'Remote', atsType: 'remoteok' };
+    const fromBoard = { id: 'gh', url: 'https://boards.greenhouse.io/acme/jobs/9', company: 'Acme', title: 'Frontend Engineer', location: 'Remote', atsType: 'greenhouse' };
+    expect(interleaveSourceResults([[fromAggregator], [fromBoard]], 10).map((j) => j.id)).toEqual(['gh']);
+  });
 });

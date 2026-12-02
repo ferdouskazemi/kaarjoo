@@ -20,19 +20,21 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import { classifyApplyMethod, isBatchApplicable, type ApplyMethod, type AtsType } from '@kaarjoo/shared';
+import { checkJobConditions, classifyApplyMethod, isBatchApplicable, type ApplyMethod, type AtsType, type JobCondition } from '@kaarjoo/shared';
 import type { DisplayJob } from '../components/jobs/JobCard.js';
 import { JobDetailDrawer } from '../components/jobs/JobDetailDrawer.js';
 import { CompanyBoardsModal } from '../components/jobs/CompanyBoardsModal.js';
 import { CompanyAvatar } from '../components/jobs/CompanyAvatar.js';
 import { ApplyMethodBadge } from '../components/jobs/ApplyMethodBadge.js';
 import { MatchScore } from '../components/jobs/MatchScore.js';
+import { AddJobByLink } from '../components/jobs/AddJobByLink.js';
+import { candidateFactsFrom, conditionLabel } from '../components/jobs/JobConditions.js';
 import { useAppStore } from '../stores/appStore.js';
 import { useProfileStore } from '../stores/profileStore.js';
 import { useBatchStore } from '../stores/batchStore.js';
 import { logoKey, useLogoStore } from '../stores/logoStore.js';
 import { useProfile, useSavedJobs, useSettings } from '../queries/index.js';
-import { commands, type SourceSearchStatusDto } from '../bindings.js';
+import { commands, type JobPostingDto, type SourceSearchStatusDto } from '../bindings.js';
 import { formatNumber, formatRelativeTime } from '../utils/formatters.js';
 import { formatUserFriendlyError } from '../utils/errorMessages.js';
 import { GOOD_MATCH_SCORE, applicableJobIds, groupSameRole } from '../utils/jobSelection.js';
@@ -51,6 +53,8 @@ interface ListJob extends DisplayJob {
   /** Found for the first time by the latest search. */
   isNew: boolean;
   companyLogoUrl?: string;
+  /** The ad's conditions judged against the profile. */
+  conditions: JobCondition[];
 }
 
 interface SearchSummary {
@@ -110,9 +114,8 @@ export const JobsView: React.FC = () => {
   const autoSearched = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const jobs: ListJob[] = useMemo(() => {
-    const cutoff = newJobsCutoff(savedJobs.map((j) => j.firstSeen));
-    return savedJobs.map((j) => ({
+  const candidate = useMemo(() => candidateFactsFrom(profile as never, settingsMap?.['pref.answers']), [profile, settingsMap]);
+  const toListJob = (j: JobPostingDto, cutoff: number | null): ListJob => ({
       id: j.id,
       title: j.title,
       company: j.company,
@@ -132,8 +135,13 @@ export const JobsView: React.FC = () => {
       }),
       isNew: isNewJob(j.firstSeen, cutoff),
       companyLogoUrl: j.companyLogoUrl ?? undefined,
-    }));
-  }, [savedJobs]);
+      conditions: checkJobConditions(j.descriptionMarkdown || '', candidate),
+  });
+  const jobs: ListJob[] = useMemo(() => {
+    const cutoff = newJobsCutoff(savedJobs.map((j) => j.firstSeen));
+    return savedJobs.map((j) => toListJob(j, cutoff));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedJobs, candidate]);
 
   // Every filter except the tab, so each tab's count is exactly the number of rows it shows.
   const filtered = useMemo(() => {
@@ -371,6 +379,12 @@ export const JobsView: React.FC = () => {
             />
           </div>
           <div className="flex items-center gap-2">
+            <AddJobByLink
+              onAdded={(job) => {
+                void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+                setDetailJob(toListJob(job, null));
+              }}
+            />
             <Button variant="secondary" size="sm" onClick={() => setIsBoardsModalOpen(true)}>
               <Building2 className="w-4 h-4" aria-hidden="true" />
               <span>{t('jobs.sources')}</span>
@@ -662,6 +676,15 @@ export const JobsView: React.FC = () => {
                                 {t('jobs.newBadge')}
                               </Badge>
                             )}
+                            {isLead &&
+                              job.conditions
+                                .filter((c) => c.status === 'unmet')
+                                .slice(0, 2)
+                                .map((c, ci) => (
+                                  <Badge key={ci} tone="bad" className="shrink-0" title={c.evidence}>
+                                    {conditionLabel(c, t, i18n.language)}
+                                  </Badge>
+                                ))}
                             {isLead && isOldPosting(job.postedAt) && (
                               <Badge tone="warn" className="shrink-0" title={t('jobs.oldPostingHint')}>
                                 {t('jobs.oldPosting')}
@@ -795,6 +818,7 @@ export const JobsView: React.FC = () => {
       <JobDetailDrawer
         job={detailJob}
         logo={detailJob ? logos[logoKey(detailJob.company)] : undefined}
+        conditions={detailJob?.conditions}
         onClose={() => setDetailJob(null)}
         onApply={(job) => void startBatch([job.id])}
         applyMode={detailJob && !isBatchApplicable(detailJob.method) ? 'manual' : 'auto'}

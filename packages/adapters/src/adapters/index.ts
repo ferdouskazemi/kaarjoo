@@ -60,6 +60,7 @@ export * from './jobsaf.js';
 export * from './jobicy.js';
 export * from './hackernews.js';
 export * from './eures.js';
+export * from './leverHost.js';
 
 export class AdapterRegistry {
   private adapters = new Map<string, SourceAdapter>();

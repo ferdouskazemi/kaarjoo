@@ -522,6 +522,35 @@
       "great": "Great",
       "good": "Good",
       "fair": "Fair"
+    },
+    "conditions": {
+      "title": "Requirements check",
+      "visaOffered": "Visa sponsorship offered",
+      "visaNotOffered": "No visa sponsorship",
+      "authorization": "Must be authorized to work in {{country}}",
+      "experience": "{{n}}+ years of experience",
+      "degree": "{{degree}} required",
+      "clearance": "Security clearance required",
+      "language": "{{language}} required",
+      "status": {
+        "met": "you meet this",
+        "unmet": "you do not meet this",
+        "unknown": "check yourself"
+      },
+      "note": "Read from the job ad by rules and compared with your profile and Application answers. Not part of the match score."
+    },
+    "addByLink": {
+      "button": "Add by link",
+      "title": "Add a job by its link",
+      "hint": "Paste a job link from an e-mail, a friend or a company site. Kaarjoo reads it from the employer's own board or page and scores it.",
+      "add": "Add",
+      "adding": "Adding…",
+      "error": {
+        "bad_url": "That is not a web address.",
+        "blocked": "This site does not allow apps to read its pages. Open the job there and paste the employer's own application link instead.",
+        "not_a_job": "No job posting was found on that page.",
+        "unreachable": "The page could not be reached. Check the link and your connection."
+      }
     }
   },
   "matching": {

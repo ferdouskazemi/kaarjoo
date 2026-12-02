@@ -27,6 +27,7 @@ export const HEADER_SCHEMA = {
 const JOB_ITEM = {
   type: 'object',
   properties: {
+    line: { type: 'integer' },
     title: S,
     company: S,
     location: S,
@@ -53,14 +54,14 @@ export const JOBS_SCHEMA_NO_BULLETS = {
       type: 'array',
       minItems: 1,
       maxItems: 12,
-      items: { type: 'object', properties: { title: S, company: S, location: S, startDate: S, endDate: S, isCurrent: { type: 'boolean' } } },
+      items: { type: 'object', properties: { line: { type: 'integer' }, title: S, company: S, location: S, startDate: S, endDate: S, isCurrent: { type: 'boolean' } } },
     },
   },
 } as const satisfies GbnfJsonSchema;
 
 const EDUCATION_ITEM = {
   type: 'object',
-  properties: { institution: S, degree: S, fieldOfStudy: S, startDate: S, endDate: S },
+  properties: { line: { type: 'integer' }, institution: S, degree: S, fieldOfStudy: S, startDate: S, endDate: S },
 } as const;
 
 export const EDUCATION_SCHEMA = {
@@ -71,13 +72,18 @@ export const EDUCATION_SCHEMA = {
 export const HEADER_PROMPT =
   'Copy from the top of this résumé: the person\'s full name, their professional title (headline) and the city/country where they live (location). Copy exactly as written, never translate; "" if not stated.';
 
+/** Lines are sent numbered ("12| text"); the model says on which line each job or degree begins. */
+const LINE_NOTE = ' Each line starts with its number and "|"; line = the number of the line where that entry begins. Never copy the numbers into the values.';
+
 export const JOBS_PROMPT =
-  'List each job in this work-experience section. Copy exactly as written, never translate or reword. title = the job title; company = the employer (a line such as "Acme Corp - Senior Engineer" holds both; decide which part is the employer). startDate and endDate as written; for a current job endDate is "" and isCurrent is true. achievements = that job\'s bullet points, copied as written.';
+  'List each job in this work-experience section. Copy exactly as written, never translate or reword. title = the job title; company = the employer (a line such as "Acme Corp - Senior Engineer" holds both; decide which part is the employer). startDate and endDate as written; for a current job endDate is "" and isCurrent is true. achievements = that job\'s bullet points, copied as written.' + LINE_NOTE;
 
 export const EDUCATION_PROMPT =
-  'List each degree in this education section. Copy exactly as written, never translate. degree = only the degree name (e.g. "Bachelor of Science", "کارشناسی"); fieldOfStudy = the subject (e.g. "Computer Engineering"); institution = the school or university. Dates as written.';
+  'List each degree in this education section. Copy exactly as written, never translate. degree = only the degree name (e.g. "Bachelor of Science", "کارشناسی"); fieldOfStudy = the subject (e.g. "Computer Engineering"); institution = the school or university. Dates as written.' + LINE_NOTE;
 
 export interface LlmResumeExperience {
+  /** The section line (1-based) where the model says the job begins. */
+  line?: number;
   title: string;
   company: string;
   location: string;
@@ -88,6 +94,7 @@ export interface LlmResumeExperience {
 }
 
 export interface LlmResumeEducation {
+  line?: number;
   institution: string;
   degree: string;
   fieldOfStudy: string;
@@ -243,6 +250,57 @@ export interface ResumeSections {
   jobsWithoutBullets?: boolean;
 }
 
+const withoutLineNote = (prompt: string, keep: boolean) => (keep ? prompt : prompt.replace(LINE_NOTE, ''));
+
+/** The schema without the "line" field (line references off). */
+function withoutLineField<T>(schema: T, keep: boolean): T {
+  if (keep) return schema;
+  const copy = JSON.parse(JSON.stringify(schema));
+  const strip = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    const obj = node as Record<string, unknown>;
+    if (obj.properties && typeof obj.properties === 'object') delete (obj.properties as Record<string, unknown>).line;
+    for (const value of Object.values(obj)) strip(value);
+  };
+  strip(copy);
+  return copy as T;
+}
+
+/** The section's non-empty lines, numbered for the model ("1| ..."), and the lines themselves. */
+export function numberLines(text: string): { prompt: string; lines: string[] } {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return { prompt: lines.map((l, i) => `${i + 1}| ${l}`).join('\n'), lines };
+}
+
+/**
+ * Keeps a value only if it is written near the line the model cited for its entry (one line
+ * before, four after): a title or employer copied from another job is dropped
+ * (OpenApply's line-reference check, 2026-12-02). Entries without a usable line keep the
+ * whole-text check only.
+ */
+export function keepNearCitedLine<T extends { line?: number }>(
+  items: T[],
+  lines: string[],
+  fields: Array<keyof T>
+): { items: T[]; dropped: number } {
+  let dropped = 0;
+  const out = items.map((item) => {
+    const n = typeof item.line === 'number' ? Math.round(item.line) : NaN;
+    if (!Number.isFinite(n) || n < 1 || n > lines.length) return item;
+    const near = makeChecker(lines.slice(Math.max(0, n - 2), n + 4).join('\n'));
+    const copy = { ...item };
+    for (const field of fields) {
+      const value = copy[field];
+      if (typeof value === 'string' && value.trim() && !near(value)) {
+        (copy as Record<string, unknown>)[field as string] = '';
+        dropped++;
+      }
+    }
+    return copy;
+  });
+  return { items: out, dropped };
+}
+
 function dedupeJobs(jobs: LlmResumeExperience[]): LlmResumeExperience[] {
   const seen = new Set<string>();
   return jobs.filter((j) => {
@@ -269,20 +327,39 @@ export async function extractResumeWithLlm(
     ? { data: { fullName: '', headline: '', location: '' } }
     : await ask<Pick<LlmResume, 'fullName' | 'headline' | 'location'>>(HEADER_PROMPT, header.slice(0, 1500), HEADER_SCHEMA, 200);
   onStep?.(2, 3);
+  // Line references (OpenApply's idea) are off unless KAARJOO_LINE_REFS=1. Measured on 2026-12-02
+  // on the 6 golden résumés where readings differ (CPU): with them 84.8% of fields right in 431 s,
+  // without 93.9% in 184 s. On two-column and table résumés the text order is scrambled, so the
+  // "near the cited line" check dropped right values, and numbered text slowed the model.
+  const lineRefs = process.env.KAARJOO_LINE_REFS === '1';
+  const jobLines = lineRefs ? numberLines(sections.experience) : { prompt: sections.experience, lines: [] as string[] };
   const jobs = sections.experience.trim()
     ? sections.jobsWithoutBullets
-      ? await ask<{ experiences: LlmResumeExperience[] }>(JOBS_PROMPT.replace(/ achievements = .*$/, ''), sections.experience, JOBS_SCHEMA_NO_BULLETS, 700)
-      : await ask<{ experiences: LlmResumeExperience[] }>(JOBS_PROMPT, sections.experience, JOBS_SCHEMA, 2000)
+      ? await ask<{ experiences: LlmResumeExperience[] }>(
+          withoutLineNote(JOBS_PROMPT.replace(/ achievements = [^.]*\./, ''), lineRefs),
+          jobLines.prompt,
+          withoutLineField(JOBS_SCHEMA_NO_BULLETS, lineRefs),
+          1100
+        )
+      : await ask<{ experiences: LlmResumeExperience[] }>(withoutLineNote(JOBS_PROMPT, lineRefs), jobLines.prompt, withoutLineField(JOBS_SCHEMA, lineRefs), 2400)
     : { data: { experiences: [] as LlmResumeExperience[] } };
   onStep?.(3, 3);
+  const eduLines = lineRefs ? numberLines(sections.education) : { prompt: sections.education, lines: [] as string[] };
   const edu = sections.education.trim()
-    ? await ask<{ education: LlmResumeEducation[] }>(EDUCATION_PROMPT, sections.education, EDUCATION_SCHEMA, 800)
+    ? await ask<{ education: LlmResumeEducation[] }>(withoutLineNote(EDUCATION_PROMPT, lineRefs), eduLines.prompt, withoutLineField(EDUCATION_SCHEMA, lineRefs), 1000)
     : { data: { education: [] as LlmResumeEducation[] } };
 
+  const nearJobs = keepNearCitedLine(jobs.data?.experiences ?? [], jobLines.lines, ['title', 'company']);
+  const nearEdu = keepNearCitedLine(edu.data?.education ?? [], eduLines.lines, ['institution', 'degree']);
   const raw: Partial<LlmResume> = {
     ...(head.data ?? {}),
-    experiences: dedupeJobs(jobs.data?.experiences ?? []),
-    education: edu.data?.education ?? [],
+    experiences: dedupeJobs(nearJobs.items),
+    education: nearEdu.items,
   };
-  return { ...verifyResumeAgainstText(sections.rawText, raw), tokensPerSec: (jobs as { tokensPerSec?: number }).tokensPerSec };
+  const verified = verifyResumeAgainstText(sections.rawText, raw);
+  return {
+    ...verified,
+    droppedCount: verified.droppedCount + nearJobs.dropped + nearEdu.dropped,
+    tokensPerSec: (jobs as { tokensPerSec?: number }).tokensPerSec,
+  };
 }

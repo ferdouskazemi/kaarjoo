@@ -735,6 +735,46 @@ pub async fn jobs_get_all(
     .map_err(|e| format!("Database error fetching jobs: {}", e))
 }
 
+/// One job added by pasting its link: the engine reads it (board API or the page's JobPosting
+/// data), the job is saved, scored against the résumé and returned with its score.
+#[tauri::command]
+#[specta::specta]
+pub async fn jobs_import_url(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<JobPostingDto, String> {
+    let res = state
+        .engine
+        .request("jobs.importFromUrl", json!({ "url": url }))
+        .await?;
+    let job: JobPostingDto = serde_json::from_value(res)
+        .map_err(|e| format!("Failed to read the imported job: {}", e))?;
+    let mut jobs = vec![job];
+    db::save_jobs_batch(&state.pool, &mut jobs)
+        .await
+        .map_err(|e| format!("Database error saving the imported job: {}", e))?;
+    let mut job = jobs.remove(0);
+    if let Ok(Some(profile)) = db::get_profile(&state.pool).await {
+        if let Ok(rank) = state
+            .engine
+            .request(
+                "matching.rankAllJobs",
+                json!({ "profile": profile, "jobs": [job.clone()] }),
+            )
+            .await
+        {
+            let matches: Vec<MatchResultDto> = serde_json::from_value(rank).unwrap_or_default();
+            for m in &matches {
+                let _ = db::save_match(&state.pool, m).await;
+            }
+            if let Some(m) = matches.first() {
+                job.match_score = Some(m.score);
+            }
+        }
+    }
+    Ok(job)
+}
+
 /// Logos for the companies in the job list. The engine looks them up on the job's own pages and
 /// the employer's site and keeps them on disk; companies still being looked up come back pending.
 #[tauri::command]

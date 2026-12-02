@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { defaultPoliteClient, loadBundledDirectory, type PoliteHttpClient } from '@kaarjoo/adapters';
+import { defaultPoliteClient, loadBundledDirectory, parseLenientJson, type PoliteHttpClient } from '@kaarjoo/adapters';
 
 /**
  * Company logos for the job list (owner request, 2026-12-02: "show company icons in the list so
@@ -116,7 +116,7 @@ function organizationsFromJsonLd(html: string): Array<Record<string, unknown>> {
   for (const m of html.matchAll(rx)) {
     let data: unknown;
     try {
-      data = JSON.parse(m[1].trim());
+      data = parseLenientJson(m[1].trim());
     } catch {
       continue;
     }

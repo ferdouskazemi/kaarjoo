@@ -1,5 +1,6 @@
 import {
   classifyRoleFamily,
+  relatedTitles,
   sharesTargetTitleWord,
   type CompanyBoard,
   type JobPosting,
@@ -8,6 +9,7 @@ import {
   type SearchQuery,
   type SourceHealthStatus,
 } from '@kaarjoo/shared';
+import { atsJobRef, cleanJobUrl } from './importUrl.js';
 import { euCountryCodes,
   defaultAdapterRegistry,
   defaultPoliteClient,
@@ -80,12 +82,43 @@ const postedTime = (stub: { postedAt?: string }) => {
  * no longer crowd out every company board), each source's newest postings come first, duplicate
  * URLs are dropped, and one company's same role in many cities counts at most MAX_SAME_ROLE times.
  */
-export function interleaveSourceResults<T extends { id: string; url?: string; title: string; company: string; postedAt?: string }>(
-  batches: T[][],
-  cap: number
-): T[] {
+/** Boards Kaarjoo reads straight from the employer (their copy of a job is preferred). */
+const DIRECT_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'recruitee', 'personio', 'teamtailor', 'bamboohr', 'breezy', 'jazzhr', 'pinpoint', 'rippling', 'join']);
+
+/**
+ * One key per posting whatever link it came with: tracking parameters dropped, Greenhouse's
+ * embed / board / job-board hosts and Lever's apply pages reduced to board + posting id
+ * (AIHawk's posting_key idea, 2026-12-02).
+ */
+export function postingKey(rawUrl: string | undefined, fallback: string): string {
+  if (!rawUrl) return fallback.toLowerCase();
+  try {
+    const url = cleanJobUrl(rawUrl);
+    const ref = atsJobRef(url);
+    if (ref) return `${ref.ats}:${ref.slug}:${ref.jobId}`.toLowerCase();
+    const path = url.pathname.replace(/\/(apply|application)\/?$/i, '').replace(/\/+$/, '');
+    return `${url.hostname.replace(/^www\./, '')}${path}${url.search}`.toLowerCase();
+  } catch {
+    return rawUrl.toLowerCase();
+  }
+}
+
+const norm = (s?: string) => (s ?? '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const companyNorm = (s: string) => norm(s).replace(/\b(inc|llc|ltd|gmbh|corp|corporation|co|plc|limited)\b/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Merges each source's results into one list: sources take turns (so a big remote job board can
+ * no longer crowd out every company board), each source's newest postings come first, the same
+ * posting is kept once (by its posting key, or by company + title + location across sources,
+ * preferring the copy from the employer's own board), and one company's same role in many
+ * cities counts at most MAX_SAME_ROLE times.
+ */
+export function interleaveSourceResults<
+  T extends { id: string; url?: string; title: string; company: string; postedAt?: string; location?: string; atsType?: string }
+>(batches: T[][], cap: number): T[] {
   const queues = batches.map((batch) => [...batch].sort((a, b) => postedTime(b) - postedTime(a)));
   const seen = new Set<string>();
+  const sameJob = new Map<string, number>();
   const perRole = new Map<string, number>();
   const out: T[] = [];
   let progressed = true;
@@ -94,11 +127,22 @@ export function interleaveSourceResults<T extends { id: string; url?: string; ti
     for (const queue of queues) {
       while (queue.length > 0) {
         const stub = queue.shift()!;
-        const key = (stub.url || stub.id).toLowerCase();
+        const key = postingKey(stub.url, stub.id);
+        if (seen.has(key)) continue;
+        // The same job listed by an aggregator and by the employer's board.
+        // Without a location two listings cannot be told apart from two cities: kept apart.
+        const jobKey = norm(stub.location) ? `${companyNorm(stub.company)}|${norm(stub.title)}|${norm(stub.location)}` : '';
+        const twin = jobKey ? sameJob.get(jobKey) : undefined;
+        if (twin !== undefined) {
+          seen.add(key);
+          if (DIRECT_ATS.has(stub.atsType ?? '') && !DIRECT_ATS.has(out[twin].atsType ?? '')) out[twin] = stub;
+          continue;
+        }
         // "Lead Engineer (Vietnam)" and "Lead Engineer (Thailand)" are one role.
-        const role = `${stub.company}|${stub.title.replace(/\([^)]*\)/g, '')}`.toLowerCase().replace(/\s+/g, ' ').trim();
-        if (seen.has(key) || (perRole.get(role) ?? 0) >= MAX_SAME_ROLE) continue;
+        const role = `${companyNorm(stub.company)}|${norm(stub.title)}`;
+        if ((perRole.get(role) ?? 0) >= MAX_SAME_ROLE) continue;
         seen.add(key);
+        if (jobKey) sameJob.set(jobKey, out.length);
         perRole.set(role, (perRole.get(role) ?? 0) + 1);
         out.push(stub);
         progressed = true;
@@ -295,6 +339,9 @@ export class JobSourcesManager {
       limit: DEFAULT_TOTAL_CAP,
       ...params.query,
     };
+    // Other ways employers write the same job (same role family only), and English titles for a
+    // Persian/Dari one.
+    if (query.titles && query.titles.length > 0) query.titles = [...query.titles, ...relatedTitles(query.titles, 4)];
     const totalCap = Math.min(query.limit ?? DEFAULT_TOTAL_CAP, DEFAULT_TOTAL_CAP);
     const results: HydratedJobStub[] = [];
     const sources: SourceSearchStatus[] = [];

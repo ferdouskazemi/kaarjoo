@@ -33,6 +33,8 @@ pub fn timeout_for_method(method: &str) -> Duration {
         "matching.rankAllJobs" => Duration::from_secs(180),
         // One batch of logos answers within 20 s in the engine; the rest come back pending.
         "companies.logos" => Duration::from_secs(40),
+        // One job page or board API call (plus robots.txt).
+        "jobs.importFromUrl" => Duration::from_secs(40),
         // Reading a résumé with the local AI takes 1-3 minutes on a CPU (three model calls).
         "profile.parseAndExtract" => Duration::from_secs(600),
         // The AI step after the first reading (three model calls on a CPU: 1-3 minutes).

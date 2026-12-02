@@ -125,6 +125,20 @@ function findJobPostingObjects(node: unknown): Record<string, unknown>[] {
 /**
  * Extracts schema.org JobPosting data from HTML.
  */
+const CONTROL_CHARS = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(31)}]+`, 'g');
+
+/**
+ * JSON.parse, forgiving raw line breaks and tabs inside strings: many job pages write them into
+ * their JSON-LD (We Work Remotely, 2026-12-02), which strict JSON rejects.
+ */
+export function parseLenientJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return JSON.parse(raw.replace(CONTROL_CHARS, ' '));
+  }
+}
+
 export function extractJobPostingJsonLd(html: string): ExtractedJobLd | null {
   try {
     const $ = load(html);
@@ -137,7 +151,7 @@ export function extractJobPostingJsonLd(html: string): ExtractedJobLd | null {
       try {
         const rawContent = $(el).text().trim();
         if (!rawContent) return;
-        const parsed = JSON.parse(rawContent);
+        const parsed = parseLenientJson(rawContent);
         const postings = findJobPostingObjects(parsed);
         if (postings.length > 0) {
           matchedPosting = postings[0];

@@ -73,6 +73,42 @@ function rememberGpuFailure(err: unknown): void {
   }
 }
 
+/**
+ * JSON cut off mid-way ('{"experiences":[{...},{...},{"title":"Eng'): cut after the last finished
+ * element and close what is still open. undefined when nothing complete is left.
+ */
+export function repairTruncatedJson(text: string): unknown | undefined {
+  const cuts: Array<{ at: number; open: string[] }> = [];
+  const open: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === String.fromCharCode(92)) escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') open.push('}');
+    else if (ch === '[') open.push(']');
+    else if (ch === '}' || ch === ']') {
+      open.pop();
+      cuts.push({ at: i + 1, open: [...open] });
+    }
+  }
+  for (let k = cuts.length - 1; k >= 0; k--) {
+    const candidate = text.slice(0, cuts[k].at) + [...cuts[k].open].reverse().join('');
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Try an earlier cut.
+    }
+  }
+  return undefined;
+}
+
 export class LocalLlamaRuntime {
   private llama: Llama | null = null;
   /** A llama.cpp instance without GPU, used once the GPU failed to load a model. */
@@ -334,7 +370,16 @@ export class LocalLlamaRuntime {
     }
 
     const durationMs = Math.max(1, performance.now() - start);
-    const parsedJson = grammar.parse(rawResponse);
+    let parsedJson: unknown;
+    try {
+      parsedJson = grammar.parse(rawResponse);
+    } catch (err) {
+      // An answer cut off at maxTokens: keep every entry that was finished (2026-12-02: a table
+      // résumé lost its whole AI reading this way).
+      const repaired = repairTruncatedJson(rawResponse);
+      if (repaired === undefined) throw err;
+      parsedJson = repaired;
+    }
     const data = options.parseResult ? options.parseResult(parsedJson) : (parsedJson as T);
 
     // Approximate token count cleanly using ~4 chars/token if exact tokenizer count isn't requested

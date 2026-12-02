@@ -94,6 +94,18 @@ async jobsCompanyLogos(items: CompanyLogoRequestDto[]) : Promise<Result<CompanyL
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * One job added by pasting its link: the engine reads it (board API or the page's JobPosting
+ * data), the job is saved, scored against the résumé and returned with its score.
+ */
+async jobsImportUrl(url: string) : Promise<Result<JobPostingDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("jobs_import_url", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async jobsGet(id: string) : Promise<Result<JobPostingDto | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("jobs_get", { id }) };

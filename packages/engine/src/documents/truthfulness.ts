@@ -5,6 +5,7 @@ import type {
   UserProfile,
 } from '@kaarjoo/shared';
 import { calculateTotalExperienceYears } from '../matching/hardFilters.js';
+import { extractSkillsFromText } from '../matching/skillCoverage.js';
 
 function normalizeDigits(input: string): string {
   const persian = '۰۱۲۳۴۵۶۷۸۹';
@@ -12,6 +13,37 @@ function normalizeDigits(input: string): string {
   return input
     .replace(/[۰-۹]/g, (d) => String(persian.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String(arabic.indexOf(d)));
+}
+
+/** Words that say the candidate took part, not that they led. */
+const WEAK_ROLE = /\b(helped|assisted|supported|contributed|participated|took part|was involved|involved in|collaborated|worked with|aided)\b/i;
+const STRONG_ROLE = /\b(led|lead|owned|spearheaded|directed|headed|managed|architected|drove|founded|oversaw|ran)\b/i;
+/** Qualifiers that must survive a rewrite. */
+const HEDGE = /\b(basic|basics of|familiar with|familiarity with|exposure to|some experience|introductory|beginner|learning|informally|part[- ]time|junior|intern(?:ship)?|no production use|academic|personal project)\b/i;
+
+/** Percentages, "k"/"m"/"b" amounts and numbers of 100 or more: the figures a rewrite must not invent or move. */
+function significantNumbers(text: string): string[] {
+  const nums = normalizeDigits(text).match(/(?<![\w.])\d+(?:[.,]\d+)?(?:%|(?:k|m|b)\b)?/gi) || [];
+  return nums.map((n) => n.toLowerCase()).filter((n) => /[%kmb]$/.test(n) || parseFloat(n) >= 100);
+}
+
+const wordSet = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+
+/** The source bullet a rewritten one came from (most shared words, at least 40% of the shorter). */
+function closestBullet(rewritten: string, sources: string[]): string | null {
+  const a = wordSet(rewritten);
+  let best: string | null = null;
+  let bestScore = 0.4;
+  for (const src of sources) {
+    const b = wordSet(src);
+    if (a.size === 0 || b.size === 0) continue;
+    const shared = [...a].filter((w) => b.has(w)).length / Math.min(a.size, b.size);
+    if (shared >= bestScore) {
+      best = src;
+      bestScore = shared;
+    }
+  }
+  return best;
 }
 
 export class TruthfulnessGuard {
@@ -48,14 +80,14 @@ export class TruthfulnessGuard {
       const texts = [...(exp.achievements || []), exp.description || ''];
       for (const txt of texts) {
         const normTxt = normalizeDigits(txt);
-        const nums = normTxt.match(/\b\d+(?:[\.,]\d+)?(?:%|k|m|b)?\b/gi) || [];
+        const nums = normTxt.match(/(?<![\w.])\d+(?:[.,]\d+)?(?:%|(?:k|m|b)\b)?/gi) || [];
         for (const n of nums) verifiedNumbers.add(n.toLowerCase());
       }
     }
 
     if (profile.summary) {
       const normSum = normalizeDigits(profile.summary);
-      const nums = normSum.match(/\b\d+(?:[\.,]\d+)?(?:%|k|m|b)?\b/gi) || [];
+      const nums = normSum.match(/(?<![\w.])\d+(?:[.,]\d+)?(?:%|(?:k|m|b)\b)?/gi) || [];
       for (const n of nums) verifiedNumbers.add(n.toLowerCase());
     }
 
@@ -200,7 +232,7 @@ export class TruthfulnessGuard {
     for (const exp of tailored.experiences) {
       for (const ach of exp.tailoredAchievements) {
         const achNorm = normalizeDigits(ach);
-        const nums = achNorm.match(/\b\d+(?:[\.,]\d+)?(?:%|k|m|b)?\b/gi) || [];
+        const nums = achNorm.match(/(?<![\w.])\d+(?:[.,]\d+)?(?:%|(?:k|m|b)\b)?/gi) || [];
         for (const num of nums) {
           const nLower = num.toLowerCase();
           const numericVal = parseFloat(nLower);
@@ -222,6 +254,69 @@ export class TruthfulnessGuard {
       }
     }
 
+    // 6. Each rewritten bullet against its own job (resume-matcher's per-line fact check,
+    // OpenApply's ownership and hedge rules, 2026-12-02): a metric from another job, "helped"
+    // upgraded to "led", a qualifier such as "basic" dropped, or a tool the résumé never shows.
+    const candidateSkillIds = new Set(
+      extractSkillsFromText(
+        [
+          ...(profile.skills || []).map((s) => s.name),
+          profile.summary || '',
+          ...(profile.experiences || []).flatMap((e) => [e.title || '', ...(e.achievements || []), ...(e.skillsUsed || []), e.description || '']),
+        ].join('\n')
+      ).map((s) => s.escoId)
+    );
+    for (const exp of tailored.experiences) {
+      const company = (exp.company ?? '').toLowerCase().trim();
+      const source = (profile.experiences || []).find((e) => (e.company ?? '').toLowerCase().trim() === company);
+      const sourceBullets = [...(source?.achievements ?? []), ...(exp.originalAchievements ?? [])];
+      const jobNumbers = new Set(significantNumbers([...sourceBullets, source?.description ?? ''].join(' ')));
+      for (const ach of exp.tailoredAchievements) {
+        if (sourceBullets.length > 0) {
+          for (const num of significantNumbers(ach)) {
+            if (groundTruth.verifiedNumbers.has(num) && !jobNumbers.has(num)) {
+              unsupportedClaims.push({
+                claim: `Metric "${num}" under ${exp.company}`,
+                field: 'experience.achievement',
+                severity: 'medium',
+                reason: `Metric moved between jobs: "${num}" belongs to another job in your résumé, not ${exp.company}.`,
+              });
+            }
+          }
+        }
+        const twin = closestBullet(ach, sourceBullets);
+        if (twin) {
+          if (WEAK_ROLE.test(twin) && STRONG_ROLE.test(ach) && !STRONG_ROLE.test(twin)) {
+            unsupportedClaims.push({
+              claim: ach.slice(0, 80),
+              field: 'experience.achievement',
+              severity: 'high',
+              reason: `Ownership upgraded: your résumé says "${WEAK_ROLE.exec(twin)?.[0]}", the tailored line says "${STRONG_ROLE.exec(ach)?.[0]}".`,
+            });
+          }
+          const hedge = HEDGE.exec(twin)?.[0];
+          if (hedge && !ach.toLowerCase().includes(hedge.toLowerCase())) {
+            unsupportedClaims.push({
+              claim: ach.slice(0, 80),
+              field: 'experience.achievement',
+              severity: 'low',
+              reason: `Qualifier removed: your résumé says "${hedge}" here; the tailored line drops it.`,
+            });
+          }
+        }
+        for (const skill of extractSkillsFromText(ach)) {
+          if (!candidateSkillIds.has(skill.escoId) && !groundTruth.verifiedSkills.has(skill.canonicalName.toLowerCase())) {
+            unsupportedClaims.push({
+              claim: skill.canonicalName,
+              field: 'experience.achievement',
+              severity: 'high',
+              reason: `Unverified tool in a bullet: "${skill.canonicalName}" appears nowhere in your résumé.`,
+            });
+          }
+        }
+      }
+    }
+
     let score = 100;
     for (const uc of unsupportedClaims) {
       if (uc.severity === 'high') score -= 30;
@@ -230,7 +325,8 @@ export class TruthfulnessGuard {
     }
 
     score = Math.max(0, score);
-    const isTruthful = unsupportedClaims.length === 0;
+    // A dropped qualifier is a warning to read, not a false claim.
+    const isTruthful = unsupportedClaims.every((uc) => uc.severity === 'low');
 
     return {
       isTruthful,
