@@ -14,6 +14,9 @@ build/
 target/
 **/*.rs.bk
 Cargo.lock
+# The desktop app's lock file is committed so CI builds the same crate versions as local builds
+# (without it, a fresh checkout picks up newer tauri crates than the locked @tauri-apps npm packages).
+!apps/desktop/src-tauri/Cargo.lock
 
 # Tauri
 apps/desktop/src-tauri/target/

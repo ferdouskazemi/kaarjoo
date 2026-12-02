@@ -361,7 +361,7 @@ pub(crate) async fn enrich_search_query(
                 serde_json::from_str(pref_titles).unwrap_or_default()
             } else {
                 pref_titles
-                    .split(|c| c == ',' || c == ';' || c == '\n')
+                    .split([',', ';', '\n'])
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
                     .collect()
@@ -377,7 +377,7 @@ pub(crate) async fn enrich_search_query(
         query.titles = Some(titles);
     }
 
-    if query.skills.as_ref().map_or(true, |s| s.is_empty()) {
+    if query.skills.as_ref().is_none_or(|s| s.is_empty()) {
         if let Some(ref prof) = profile_opt {
             let skills: Vec<String> = prof
                 .skills
@@ -402,7 +402,7 @@ pub(crate) async fn enrich_search_query(
 
     if locs.is_empty() {
         if let Some(pref_locs) = settings.get("pref.locations") {
-            for part in pref_locs.split(|c| c == ',' || c == ';' || c == '\n') {
+            for part in pref_locs.split([',', ';', '\n']) {
                 let trimmed = part.trim();
                 if !trimmed.is_empty() && !locs.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
                     locs.push(trimmed.to_string());

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Kaarjoo (کارجو) - Local-first AI job application desktop app",
+  "packageManager": "pnpm@10.18.3",
   "scripts": {
     "dev": "pnpm --filter desktop dev",
     "tauri": "pnpm --filter desktop tauri",

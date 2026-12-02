@@ -323,6 +323,7 @@ pub async fn clear_profile(pool: &DbPool) -> Result<(), sqlx::Error> {
 // Source Files
 // -----------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)] // one argument per column of the source_files row
 pub async fn save_source_file(
     pool: &DbPool,
     id: &str,
@@ -550,7 +551,7 @@ pub async fn search_jobs_fts(
     query: &str,
     limit: i64,
 ) -> Result<Vec<JobPostingDto>, sqlx::Error> {
-    let clean_query = query.trim().replace('"', "").replace('\'', "");
+    let clean_query = query.trim().replace(['"', '\''], "");
     if clean_query.is_empty() {
         return get_jobs(pool, None, None, None, limit).await;
     }

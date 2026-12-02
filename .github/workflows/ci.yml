@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-latest instead of a pinned image: GitHub retired macos-14, which made every run fail at once.
+          - os: macos-latest
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             sidecar_flag: --all-mac
             tauri_args: --target universal-apple-darwin
@@ -53,6 +54,11 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      # Build first: the packages type-check and run against each other's dist/ output,
+      # which does not exist in a fresh checkout.
+      - name: Build packages and stage standalone engine resources
+        run: pnpm build
+
       - name: Run TypeScript lint check across all packages
         run: pnpm lint
 
@@ -68,19 +74,19 @@ jobs:
       - name: Run AI, OCR, matching, and truthfulness evaluation gate
         run: pnpm eval:ci
 
-      - name: Build packages and stage standalone engine resources
-        run: pnpm build
-
       - name: Prepare Node.js sidecar binaries
         run: node scripts/prepare-sidecar.mjs ${{ matrix.sidecar_flag }}
 
+      # bash on every OS: on Windows the default PowerShell only reports the last command's exit code,
+      # so a failing fmt/clippy/test line would be ignored. --locked keeps the committed Cargo.lock.
       - name: Verify Rust formatting, clippy, tests, and bindings sync
         working-directory: apps/desktop/src-tauri
+        shell: bash
         run: |
           cargo fmt --check
-          cargo clippy -- -D warnings
-          cargo test
-          cargo run --bin export_bindings
+          cargo clippy --locked -- -D warnings
+          cargo test --locked
+          cargo run --locked --bin export_bindings
           git diff --exit-code ../src/bindings.ts
 
       - name: Install Chromium for Playwright smoke test (CI)
