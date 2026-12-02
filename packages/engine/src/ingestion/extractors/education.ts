@@ -30,6 +30,9 @@ function findDegree(text: string): RegExpExecArray | null {
 
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
 // "2018 Jan", "Jan 2018", "2018" and ranges of them at the end of a line ("Kabul University, Kabul 2018 Jan").
+// "2018 Jan – 2022 Dec", "Jan 2018 - Dec 2022", "09/2018 – 06/2022" (the owner's résumé read no dates).
+const MONTH_YEAR = `(?:(?:19|20)\\d{2}\\s+${MONTH}|${MONTH}\\s+(?:19|20)\\d{2}|\\d{1,2}/(?:19|20)\\d{2})`;
+const MONTH_RANGE_REGEX = new RegExp(`(${MONTH_YEAR})\\s*(?:-|–|—|to)\\s*(${MONTH_YEAR}|present|current)`, 'i');
 const TRAILING_DATES = new RegExp(`(?:[\\s,(]+(?:(?:19|20)\\d{2}(?:\\s+${MONTH})?|${MONTH}\\s+(?:19|20)\\d{2}|present|current)(?:\\s*[-–—]|\\s+to)?)+\\)?\\s*$`, 'i');
 
 const stripDates = (text: string) =>
@@ -87,8 +90,9 @@ export function extractEducation(sectionText: string): EducationItem[] {
     const normalizedLine = normalizeDigits(line);
     const jalali = normalizedLine.match(JALALI_RANGE_REGEX);
     const greg = normalizedLine.match(GREGORIAN_RANGE_REGEX);
-    const startDate = jalali?.[1] ?? greg?.[1];
-    const endDate = jalali?.[2] ?? greg?.[2];
+    const monthRange = jalali || greg ? null : normalizedLine.match(MONTH_RANGE_REGEX);
+    const startDate = jalali?.[1] ?? greg?.[1] ?? monthRange?.[1];
+    const endDate = jalali?.[2] ?? greg?.[2] ?? monthRange?.[2];
 
     const parts = line.split(/\s+[-–—|]\s+|\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
     const institutionPart = parts.find((p) => INSTITUTION.test(p) && !findDegree(p)) ?? parts.find((p) => INSTITUTION.test(p));

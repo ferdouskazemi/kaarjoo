@@ -79,13 +79,33 @@ export function extractContactInfo(pages: RawTextPage[]): ContactInfo | null {
     fullName: candidateName,
     email: email || undefined,
     phone: detectedPhone || undefined,
-    location: extractLabelledLocation(fullDocumentText),
+    location: extractLabelledLocation(fullDocumentText) ?? extractHeaderLocation(firstPageLines.slice(1, 6)),
     linkedinUrl,
     githubUrl,
   };
 }
 
 const LOCATION_LABEL = /^(?:location|address|city|based in|lives in|محل سکونت|محل زندگی|محل اقامت|آدرس|نشانی|شهر)\s*[:：]\s*(.*)$/i;
+
+const COUNTRIES =
+  /^(?:afghanistan|iran|pakistan|india|tajikistan|uzbekistan|turkmenistan|turkey|türkiye|united states(?: of america)?|usa|u\.s\.a?\.?|united kingdom|uk|england|scotland|ireland|germany|france|netherlands|belgium|luxembourg|switzerland|austria|italy|spain|portugal|poland|czechia|czech republic|sweden|norway|denmark|finland|estonia|canada|mexico|brazil|australia|new zealand|japan|china|south korea|singapore|malaysia|indonesia|philippines|united arab emirates|uae|qatar|saudi arabia|kuwait|oman|bahrain|jordan|egypt|kenya|nigeria|south africa|افغانستان|ایران)$/i;
+
+/**
+ * "Kandahar, Afghanistan" on its own in the header, right under the name (or as one part of
+ * "Kabul, Afghanistan • +93 … • name@mail.com"): a place, when its last part names a country.
+ */
+export function extractHeaderLocation(headerLines: string[]): string | undefined {
+  for (const line of headerLines) {
+    for (const part of line.split(/\s*[|•·]\s*/)) {
+      const value = part.trim().replace(/[.;]+$/, '');
+      if (!value || value.length > 60 || /[\d@:]/.test(value)) continue;
+      const pieces = value.split(/\s*[,،]\s*/).filter(Boolean);
+      if (pieces.length < 2 || pieces.length > 3 || pieces.some((p) => p.split(/\s+/).length > 4)) continue;
+      if (COUNTRIES.test(pieces[pieces.length - 1])) return value;
+    }
+  }
+  return undefined;
+}
 
 /**
  * Where the applicant lives, when the résumé labels it ("Location: Kabul, Afghanistan",

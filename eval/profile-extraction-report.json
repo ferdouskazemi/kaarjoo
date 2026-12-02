@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-02T05:32:45.439Z",
+  "generatedAt": "2026-12-02T08:58:42.791Z",
   "useLlm": false,
   "rules": {
     "fields": {
       "name": 100,
       "email": 94.1,
       "phone": 94.1,
-      "location": 76.5,
+      "location": 82.4,
       "job.found": 93.2,
       "job.title": 86.4,
       "job.company": 86.4,
@@ -18,8 +18,8 @@
       "edu.field": 93.8,
       "edu.end": 85.3
     },
-    "allFields": 91.4,
-    "allOk": 479,
+    "allFields": 91.8,
+    "allOk": 481,
     "allTotal": 524,
     "skills": {
       "recall": 98.4,
@@ -289,7 +289,7 @@
     {
       "file": "resume_33_en_accountant",
       "rules": {
-        "ok": 11,
+        "ok": 12,
         "total": 13,
         "skills": "6/6 (+1)"
       }
@@ -297,7 +297,7 @@
     {
       "file": "resume_34_en_nurse",
       "rules": {
-        "ok": 11,
+        "ok": 12,
         "total": 13,
         "skills": "6/6 (+0)"
       }

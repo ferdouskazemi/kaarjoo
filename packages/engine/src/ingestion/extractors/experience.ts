@@ -1,6 +1,7 @@
 import * as chrono from 'chrono-node';
 import { ExperienceItem } from '@kaarjoo/shared';
 import { normalizeDigits } from '../normalizer.js';
+import { joinWrappedLines } from './wrappedLines.js';
 
 const JALALI_RANGE_REGEX =
   /(13[7-9]\d|14[0-1]\d)\s*(?:تا|-|–|—|به\s*مدت|to)\s*(13[7-9]\d|14[0-1]\d|تاکنون|اکنون|حال|present|current)/i;
@@ -20,10 +21,29 @@ const nameLike = (text: string) => text.split(/\s+/).length <= 10 && !/[.!?:]$/.
 const ORG_DESCRIPTION_REGEX =
   /\b(?:company|agency|solutions|studio|startup|firm|outsourcing|consult(?:ing|ancy)|corporation|inc|ltd|llc|gmbh|group|services|enterprise|organi[sz]ation)\b|(?:شرکت|موسسه|مؤسسه|سازمان)/i;
 
+/** Whether a "location" is really a description of the employer ("Software Outsourcing Company"). */
+export function isEmployerDescription(text?: string | null): boolean {
+  return Boolean(text && ORG_DESCRIPTION_REGEX.test(text));
+}
+
 /** The text after the employer's name as a location, unless it describes the employer. */
 function placeFrom(parts: string[]): string | undefined {
   const place = parts.join(', ').trim();
-  return place && !ORG_DESCRIPTION_REGEX.test(place) ? place : undefined;
+  return place && !isEmployerDescription(place) ? place : undefined;
+}
+
+/**
+ * The role in "Acted as a Freelancer to develop and design ..." or "Worked as an IT Officer at ...":
+ * the job's own words, for a job whose header names no title.
+ */
+export function roleFromActedAs(line: string): string | null {
+  const m =
+    /^(?:acted|worked|working|served|serving|employed|engaged|hired)\s+as\s+(?:an?\s+|the\s+)?(.+?)(?=\s+(?:to|for|at|in|on|with|where|responsible|and|who|helping|supporting)\b|[,.;(]|$)/i.exec(
+      line.trim()
+    );
+  const role = m?.[1]?.trim();
+  if (!role || role.split(/\s+/).length > 4 || /^(?:part|member|one|key|team)\b/i.test(role)) return null;
+  return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
 export function isDateLikeCandidate(text: string): boolean {
@@ -75,7 +95,7 @@ function parseDateSpan(line: string, normalizedLine: string) {
     startDate = first.start.date().toISOString().slice(0, 7);
     if (first.end) {
       endDate = first.end.date().toISOString().slice(0, 7);
-    } else if (/\b(present|current|now)\b/i.test(line)) {
+    } else if (/\b(present|current|now)\b|تاکنون|اکنون/i.test(line)) {
       isCurrent = true;
     }
   }
@@ -183,10 +203,8 @@ function titleLineAboveCompanyDateLine(
 export function extractExperiences(sectionText: string): ExperienceItem[] {
   if (!sectionText.trim()) return [];
 
-  const lines = sectionText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+  // A bullet point or a list of tools that wraps onto the next line is one line again.
+  const lines = joinWrappedLines(sectionText.split(/\r?\n/));
   const experiences: ExperienceItem[] = [];
 
   let currentItem: Partial<ExperienceItem> | null = null;
@@ -318,6 +336,9 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
       if (cleanBullet) {
         currentBullets.push(cleanBullet);
       }
+    } else if (currentItem && !currentItem.title && !isBullet && sinceHeader <= 2 && roleFromActedAs(line)) {
+      // "Acme , Software Outsourcing Company • 2024" / "Acted as a Freelancer to ...".
+      currentItem.title = roleFromActedAs(line);
     } else if (currentItem && !currentItem.title && !isBullet && !isDateLikeCandidate(line) && nameLike(line)) {
       if (ROLE_HINT_REGEX.test(line) || currentItem.company !== line) {
         currentItem.title = line;

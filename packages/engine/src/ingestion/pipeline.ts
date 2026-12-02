@@ -2,7 +2,8 @@ import type { ProfileIssue, UserProfile } from '@kaarjoo/shared';
 import { parseDocument, type ParsedDocument } from './parsers/index.js';
 import { detectSectionType, type SectionType } from './sections.js';
 import { extractContactInfo } from './extractors/contact.js';
-import { extractExperiences, isDateLikeCandidate } from './extractors/experience.js';
+import { extractExperiences, isDateLikeCandidate, isEmployerDescription } from './extractors/experience.js';
+import { summaryFromHeader, tidyProfile } from './tidy.js';
 import { extractEducation } from './extractors/education.js';
 import { extractSkills } from './extractors/skills.js';
 import { normalizeDigits } from './normalizer.js';
@@ -66,11 +67,13 @@ export async function extractProfileFromParsedDocument(
     ...sectionTexts.experience,
     ...sectionTexts.contact,
     ...sectionTexts.summary,
+    ...sectionTexts.projects,
     ...sectionTexts.unknown,
   ].join('\n');
   const skills = extractSkills(skillsText, sectionTexts.skills);
 
-  const summary = sectionTexts.summary.join(' ') || undefined;
+  // No "Summary" heading: the paragraph under the name and headline is the summary.
+  const summary = sectionTexts.summary.join(' ') || summaryFromHeader(sectionTexts.contact) || undefined;
 
   const targetTitles = computeTargetTitles({
     contactLines: sectionTexts.contact,
@@ -114,6 +117,7 @@ export async function extractProfileFromParsedDocument(
       mergeLlmResume(profile, llm);
     }
   }
+  tidyProfile(profile);
 
   const sourceFileId = options.sourceFileId || document.fileName;
   const method = document.isScanned ? 'ocr' : 'rule';
@@ -144,6 +148,8 @@ export function isValidTargetTitleCandidate(
     return null;
   }
   if (isDateLikeCandidate(cleaned)) return null;
+  // "Freelancer" (from "Acted as a Freelancer") is how the person worked, not a job to search for.
+  if (/^(?:freelancer|freelance|self[- ]employed|contractor|volunteer)$/i.test(cleaned)) return null;
   // Reject strings containing Persian/Arabic digits or phone-like numbers
   if (/[\u06F0-\u06F9\u0660-\u0669]/.test(cleaned)) return null;
   if (/^\+?\d[\d\s()-]{4,}$/.test(normalizeDigits(cleaned))) return null;
@@ -216,12 +222,15 @@ function computeTargetTitles(args: {
   // 2. Headline lines in contact header (right under name, e.g. "مهندس هوش مصنوعی | AI & Machine Learning Engineer")
   const headlineRoleRx =
     /(?:^|[^a-zA-Z0-9_\u0600-\u06FF])(engineer|developer|designer|accountant|nurse|officer|manager|analyst|specialist|coordinator|director|researcher|architect|consultant|lead|مهندس|حسابدار|پرستار|مدیر|کارشناس|طراح|تحلیلگر)(?:$|[^a-zA-Z0-9_\u0600-\u06FF])/i;
-  for (const line of args.contactLines.slice(0, 4)) {
+  // Six lines: name, place, contacts and a "Resume" label can come before the headline
+  // (owner's résumé: the headline was the fifth line and was missed).
+  for (const line of args.contactLines.slice(0, 6)) {
     if (line.includes('@') || /^http/i.test(line)) continue;
     for (const part of line.split(/[|—]/)) {
       const trimmed = part.trim();
       if (
         trimmed &&
+        trimmed.split(/\s+/).length <= 8 &&
         !trimmed.includes('،') &&
         !/^(?:تهران|کابل|هرات|kabul|tehran|iran|afghanistan)/i.test(trimmed) &&
         headlineRoleRx.test(trimmed)
@@ -342,6 +351,7 @@ export async function refineProfileWithAi(
 export function applyAiReading(profile: UserProfile, ai: VerifiedResume): AiRefinement {
   const merged: UserProfile = JSON.parse(JSON.stringify(profile));
   mergeLlmResume(merged, ai);
+  tidyProfile(merged);
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const changed: string[] = [];
   if (!same(profile.contact?.fullName, merged.contact?.fullName)) changed.push('name');
@@ -464,19 +474,25 @@ export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy
       if (i < 0) return rule;
       usedJobs.add(i);
       const ai = llm.experiences[i];
+      // "Software Outsourcing Company" is in the résumé but describes the employer, not a place.
+      const aiPlace = ai.location && !isEmployerDescription(ai.location) ? ai.location : null;
+      // The rules read this job's dates and saw no "present": the model may not make it current
+      // (owner's résumé: a freelance job dated "• 2024" became a current job).
+      const datedByRules = Boolean(rule.startDate) && !rule.isCurrent && !rule.endDate;
       if (!jobComplete(rule) && jobComplete(ai)) {
+        const aiCurrent = ai.isCurrent && !datedByRules;
         return {
           ...rule,
           title: ai.title,
           company: ai.company,
-          location: ai.location || rule.location || null,
+          location: aiPlace || rule.location || null,
           startDate: ai.startDate,
-          endDate: ai.isCurrent ? null : ai.endDate || null,
-          isCurrent: ai.isCurrent,
+          endDate: aiCurrent ? null : ai.endDate || null,
+          isCurrent: aiCurrent,
           achievements: ai.achievements.length > 0 ? ai.achievements : rule.achievements,
         };
       }
-      const endDate = rule.endDate || (ai.isCurrent ? null : ai.endDate || null);
+      const endDate = rule.endDate || (ai.isCurrent && !datedByRules ? null : ai.endDate || null);
       // A plausible name wins over a misread sentence, whichever reading it came from.
       // The model may fill an empty field only with something that reads like a title or a name:
       // it once filled a missing title with "Acted as a Freelancer to develop and design ...".
@@ -486,10 +502,10 @@ export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy
         ...rule,
         title: pick(rule.title, ai.title),
         company: pick(rule.company, ai.company),
-        location: rule.location || ai.location || null,
+        location: rule.location || aiPlace || null,
         startDate: rule.startDate || ai.startDate || null,
         endDate,
-        isCurrent: rule.isCurrent || (!endDate && ai.isCurrent),
+        isCurrent: rule.isCurrent || (!endDate && ai.isCurrent && !datedByRules),
         achievements: rule.achievements?.length ? rule.achievements : ai.achievements,
       };
     });
@@ -499,7 +515,7 @@ export function mergeLlmResume(profile: UserProfile, llm: VerifiedResume, policy
         id: `exp_${profile.experiences.length + 1}`,
         title: ai.title,
         company: ai.company,
-        location: ai.location || null,
+        location: ai.location && !isEmployerDescription(ai.location) ? ai.location : null,
         startDate: ai.startDate,
         endDate: ai.isCurrent ? null : ai.endDate || null,
         isCurrent: ai.isCurrent,

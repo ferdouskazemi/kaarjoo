@@ -114,8 +114,10 @@ describe('Deterministic Experience Extractor', () => {
     `);
     expect(items.map((e) => [e.title, e.company, e.startDate])).toEqual([
       ['Build Marketing Sites on a Headless CMS', 'Northwind Labs', '2021-03'],
-      [null, 'Contoso Studio', '2023'],
+      // No title line: the job's own words "Acted as a freelancer" name the role.
+      ['Freelancer', 'Contoso Studio', '2023'],
     ]);
+    expect(items[1].isCurrent).toBe(false); // "• 2023" says nothing about still working there
     expect(items[0].achievements).toEqual(['Built custom modules for five client sites']);
     expect(items[1].achievements).toEqual(['Built a storefront theme']);
     // "Software Outsourcing Company" and "Design Agency" describe the employer: not a location.

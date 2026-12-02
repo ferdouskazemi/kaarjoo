@@ -191,7 +191,32 @@ describe('mergeLlmResume (rules first)', () => {
       })
     );
     expect(p.experiences[0].title).toBeNull();
-    expect(p.experiences[0].isCurrent).toBe(true); // the rest of the model's reading still fills gaps
+    // The rules read "• 2024" and saw no "present": the model's guess does not make it current.
+    expect(p.experiences[0].isCurrent).toBe(false);
+  });
+
+  it('keeps an employer description out of the location and lets the model date an undated job', async () => {
+    const { mergeLlmResume } = await import('../../ingestion/pipeline.js');
+    const p: any = {
+      ...(ruleProfile() as object),
+      experiences: [
+        { id: 'r1', title: 'Freelancer', company: 'Acme Marketing', location: null, startDate: '2024', isCurrent: false, achievements: [], skillsUsed: [] },
+        { id: 'r2', title: 'Web Developer', company: 'Contoso Studio', location: null, startDate: null, isCurrent: false, achievements: [], skillsUsed: [] },
+      ],
+    };
+    mergeLlmResume(
+      p,
+      reading({
+        experiences: [
+          { title: 'Freelancer', company: 'Acme Marketing', location: 'Software Outsourcing Company', startDate: '2024', endDate: '', isCurrent: true, achievements: [] },
+          { title: 'Web Developer', company: 'Contoso Studio', location: 'Berlin, Germany', startDate: '2021', endDate: '', isCurrent: true, achievements: [] },
+        ],
+      })
+    );
+    expect(p.experiences.map((e: any) => [e.location, e.startDate, e.isCurrent])).toEqual([
+      [null, '2024', false],
+      ['Berlin, Germany', '2021', true],
+    ]);
   });
 
   it('uses the model\'s jobs and degrees when the rules found none', async () => {
