@@ -78,5 +78,16 @@ export function toJobPostingDto(raw: any) {
       createHash('sha256').update(`${raw.company || ''}|${raw.title || ''}|${canonicalUrl}`).digest('hex'),
     simHash: raw.simHash ?? null,
     matchScore: raw.matchScore ?? null,
+    // The employer's logo when the job board's own feed names one (only https images).
+    companyLogoUrl: httpsUrl(raw.companyLogoUrl ?? raw.extra?.companyLogoUrl),
   };
+}
+
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    return new URL(value).protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
 }

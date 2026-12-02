@@ -475,7 +475,30 @@
     "postedWithin7": "Posted: last 7 days",
     "postedWithin30": "Posted: last 30 days",
     "postedWithin90": "Posted: last 90 days",
-    "sortLabel": "Sort"
+    "sortLabel": "Sort",
+    "listSummary": "{{roles}} roles at {{companies}} companies",
+    "quickFilters": "Quick filters",
+    "newOnly": "New",
+    "newOnlyHint": "Jobs the latest search found for the first time",
+    "newBadge": "New",
+    "newHint": "Found for the first time by the latest search",
+    "searchingTitle": "Searching job boards…",
+    "searchingHint": "Kaarjoo asks 40+ employer job boards and the big remote job sites, then scores every job against your résumé. This takes about a minute.",
+    "foundNothingNew": "Search finished: no new jobs since the last search. Try again later, or add more job titles in Preferences.",
+    "foundFirst_one": "Found {{n}} job; {{good}} of them a good match.",
+    "foundFirst_other": "Found {{n}} jobs; {{good}} of them good matches.",
+    "foundNew_one": "Found {{n}} new job; {{good}} of them a good match.",
+    "foundNew_other": "Found {{n}} new jobs; {{good}} of them good matches.",
+    "showNewOnly": "Show only new",
+    "keyboardHint": "↑↓ move · Enter open · Space select",
+    "openPostingFor": "Open the posting for {{title}}",
+    "showMore_one": "Show {{n}} more",
+    "showMore_other": "Show {{n}} more",
+    "matchTier": {
+      "great": "Great",
+      "good": "Good",
+      "fair": "Fair"
+    }
   },
   "matching": {
     "overallScore": "Overall Match Score",

@@ -10,6 +10,8 @@ interface HimalayasJobRaw {
   title: string;
   companyName?: string;
   companySlug?: string;
+  /** The employer's logo on Himalayas' image CDN (checked against the live API on 2026-12-02). */
+  companyLogo?: string;
   applicationLink?: string;
   guid?: string;
   excerpt?: string;
@@ -138,6 +140,7 @@ export class HimalayasAdapter implements SourceAdapter {
             maxSalary: item.maxSalary,
             currency: item.currency || item.salaryCurrency,
             employmentType: item.employmentType,
+            companyLogoUrl: item.companyLogo || undefined,
           },
         };
 

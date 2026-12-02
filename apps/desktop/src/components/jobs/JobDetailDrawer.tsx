@@ -16,6 +16,8 @@ import {
   ThumbsDown,
 } from 'lucide-react';
 import type { DisplayJob } from './JobCard.js';
+import { CompanyAvatar } from './CompanyAvatar.js';
+import type { CompanyLogo } from '../../stores/logoStore.js';
 import { formatNumber } from '../../utils/formatters.js';
 
 interface JobDetailDrawerProps {
@@ -25,9 +27,11 @@ interface JobDetailDrawerProps {
   onFeedback?: (jobId: string, feedback: 'relevant' | 'irrelevant') => void;
   /** 'manual' when Kaarjoo cannot fill this job's form: the main action opens the posting instead. */
   applyMode?: 'auto' | 'manual';
+  /** The company's logo, when the job list has it. */
+  logo?: CompanyLogo | null;
 }
 
-export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto' }) => {
+export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo }) => {
   const { t, i18n } = useTranslation();
   if (!job) return null;
 
@@ -53,7 +57,9 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
       <div className="w-full max-w-2xl bg-slate-900 border-s border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden animate-slide-left">
         {/* Header */}
         <div className="p-6 border-b border-slate-800 flex items-start justify-between gap-4 bg-slate-900/80 sticky top-0 z-10 backdrop-blur-md">
-          <div className="min-w-0">
+          <div className="min-w-0 flex items-start gap-4">
+            <CompanyAvatar name={job.company} size="lg" logo={logo} />
+            <div className="min-w-0">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-800/50">
                 {job.remoteType === 'remote' ? t('jobs.remoteOnly') : job.remoteType === 'hybrid' ? t('jobs.hybrid') : t('jobs.onSite')}
@@ -73,6 +79,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
                 <MapPin className="w-4 h-4 text-slate-400" />
                 {job.location || t('jobs.worldwide')}
               </span>
+            </div>
             </div>
           </div>
 

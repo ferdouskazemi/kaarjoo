@@ -441,14 +441,15 @@ pub async fn save_jobs_batch(
                 id, source_id, canonical_url, apply_url, title, company, location,
                 remote_type, employment_type, salary_json, description_markdown,
                 requirements_json, ats_type, content_hash, sim_hash, posted_at, expires_at,
-                first_seen, last_seen, status
+                company_logo_url, first_seen, last_seen, status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
             ON CONFLICT(canonical_url) DO UPDATE SET
                 last_seen = datetime('now'),
                 status = 'active',
                 posted_at = COALESCE(excluded.posted_at, jobs.posted_at),
                 expires_at = COALESCE(excluded.expires_at, jobs.expires_at),
+                company_logo_url = COALESCE(excluded.company_logo_url, jobs.company_logo_url),
                 apply_url = excluded.apply_url,
                 title = excluded.title,
                 location = excluded.location,
@@ -473,6 +474,7 @@ pub async fn save_jobs_batch(
         .bind(&job.sim_hash)
         .bind(&job.posted_at)
         .bind(&job.expires_at)
+        .bind(&job.company_logo_url)
         .execute(&mut *tx)
         .await?;
 
@@ -523,6 +525,11 @@ fn map_job_row(r: &SqliteRow) -> JobPostingDto {
         content_hash: r.get("content_hash"),
         sim_hash: r.get("sim_hash"),
         match_score,
+        company_logo_url: r
+            .try_get::<Option<String>, _>("company_logo_url")
+            .ok()
+            .flatten(),
+        first_seen: r.try_get::<Option<String>, _>("first_seen").ok().flatten(),
     }
 }
 
@@ -537,7 +544,7 @@ pub async fn get_jobs(
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at, j.company_logo_url,
                m.overall_score as match_score
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
@@ -587,7 +594,7 @@ pub async fn get_job_by_id(pool: &DbPool, id: &str) -> Result<Option<JobPostingD
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at, j.company_logo_url,
                m.overall_score as match_score
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
@@ -621,7 +628,7 @@ pub async fn search_jobs_fts(
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at, j.company_logo_url,
                CAST(coalesce(m.overall_score, 0.0) AS REAL) as match_score
         FROM jobs_fts
         JOIN jobs j ON j.rowid = jobs_fts.rowid

@@ -45,15 +45,60 @@ const DEFAULT_MAX_CONCURRENCY = 6;
 // 25 s: a board of several hundred jobs took 10-20 s on a busy computer (2026-12-02: 17 of 41 timed out).
 const PER_SOURCE_TIMEOUT_MS = 25_000;
 const PER_BOARD_CAP = 10;
-const DEFAULT_TOTAL_CAP = 200;
+/**
+ * 300: with 200 the four remote job boards (read first) filled most of the list and the company
+ * boards' results were cut off (owner's search, 2026-12-02). Sources now take turns, see below.
+ */
+const DEFAULT_TOTAL_CAP = 300;
+/** The same role at the same company in many cities counts at most this often per search. */
+const MAX_SAME_ROLE = 3;
 /** Directory boards are ranked by their open postings in the query's role families, so more of them pay off. */
 const MAX_BOARDS_PER_SEARCH = 40;
-const MAX_DETAIL_HYDRATE = 40;
+const MAX_DETAIL_HYDRATE = 50;
 /** Per-aggregator cap for the remote job boards (Himalayas returns up to 3 x 20 role-specific jobs). */
 const REMOTE_AGGREGATOR_CAP = 50;
 
 const NGO_HUMANITARIAN_FAMILIES = new Set<RoleFamily>(['ngo_programme', 'health', 'finance', 'education']);
 const TECH_FAMILIES = new Set<RoleFamily>(['frontend', 'backend', 'fullstack', 'devops', 'mobile', 'qa', 'engineering', 'data', 'design', 'product']);
+
+const postedTime = (stub: { postedAt?: string }) => {
+  const t = stub.postedAt ? Date.parse(stub.postedAt) : NaN;
+  return Number.isFinite(t) ? t : -Infinity;
+};
+
+/**
+ * Merges each source's results into one list: sources take turns (so a big remote job board can
+ * no longer crowd out every company board), each source's newest postings come first, duplicate
+ * URLs are dropped, and one company's same role in many cities counts at most MAX_SAME_ROLE times.
+ */
+export function interleaveSourceResults<T extends { id: string; url?: string; title: string; company: string; postedAt?: string }>(
+  batches: T[][],
+  cap: number
+): T[] {
+  const queues = batches.map((batch) => [...batch].sort((a, b) => postedTime(b) - postedTime(a)));
+  const seen = new Set<string>();
+  const perRole = new Map<string, number>();
+  const out: T[] = [];
+  let progressed = true;
+  while (out.length < cap && progressed) {
+    progressed = false;
+    for (const queue of queues) {
+      while (queue.length > 0) {
+        const stub = queue.shift()!;
+        const key = (stub.url || stub.id).toLowerCase();
+        const role = `${stub.company}|${stub.title}`.toLowerCase().replace(/\s+/g, ' ');
+        if (seen.has(key) || (perRole.get(role) ?? 0) >= MAX_SAME_ROLE) continue;
+        seen.add(key);
+        perRole.set(role, (perRole.get(role) ?? 0) + 1);
+        out.push(stub);
+        progressed = true;
+        break;
+      }
+      if (out.length >= cap) break;
+    }
+  }
+  return out;
+}
 
 function hasRichDescriptionInStub(stub: HydratedJobStub): boolean {
   const titleLen = (stub.title || '').trim().length;
@@ -304,8 +349,12 @@ export class JobSourcesManager {
             PER_SOURCE_TIMEOUT_MS
           );
           const collected: HydratedJobStub[] = [];
+          // A company board lists its matches in its own order, often oldest first: read up to
+          // three times its share and keep the newest (owner, 2026-12-02: "are these live?").
+          const keep = q.limit ?? PER_BOARD_CAP;
+          const gather = board ? keep * 3 : keep;
           try {
-            for await (const stub of adapter.search(q, {
+            for await (const stub of adapter.search(board ? { ...q, limit: gather } : q, {
               httpClient: defaultPoliteClient,
               companySlug: board?.boardSlug,
               expectedJobs: board?.jobCount,
@@ -315,10 +364,10 @@ export class JobSourcesManager {
                 stub.company = board.name;
               }
               collected.push(stub);
-              if (collected.length >= (q.limit ?? PER_BOARD_CAP)) break;
+              if (collected.length >= gather) break;
             }
             sources.push({ id: sourceLabel, status: 'ok' });
-            return collected;
+            return board ? [...collected].sort((a, b) => postedTime(b) - postedTime(a)).slice(0, keep) : collected;
           } catch (err) {
             sources.push({
               id: sourceLabel,
@@ -383,17 +432,7 @@ export class JobSourcesManager {
       this.boardYield.record(this.yieldKeyFor(query), boardObservations);
     }
 
-    const seenKeys = new Set<string>();
-    for (const batch of batches) {
-      for (const stub of batch) {
-        const dedupKey = (stub.url || stub.id).toLowerCase();
-        if (seenKeys.has(dedupKey)) continue;
-        seenKeys.add(dedupKey);
-        results.push(stub);
-        if (results.length >= totalCap) break;
-      }
-      if (results.length >= totalCap) break;
-    }
+    results.push(...interleaveSourceResults(batches, totalCap));
 
     await this.hydrateTopCandidateDetails(results);
 

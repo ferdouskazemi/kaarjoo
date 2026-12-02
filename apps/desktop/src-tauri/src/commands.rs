@@ -631,6 +631,26 @@ pub async fn jobs_get_all(
     .map_err(|e| format!("Database error fetching jobs: {}", e))
 }
 
+/// Logos for the companies in the job list. The engine looks them up on the job's own pages and
+/// the employer's site and keeps them on disk; companies still being looked up come back pending.
+#[tauri::command]
+#[specta::specta]
+pub async fn jobs_company_logos(
+    state: State<'_, AppState>,
+    items: Vec<CompanyLogoRequestDto>,
+) -> Result<Vec<CompanyLogoDto>, String> {
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    let items: Vec<CompanyLogoRequestDto> = items.into_iter().take(60).collect();
+    let res = state
+        .engine
+        .request("companies.logos", json!({ "items": items }))
+        .await?;
+    let logos = res.get("logos").cloned().unwrap_or_else(|| json!([]));
+    serde_json::from_value(logos).map_err(|e| format!("Failed to read company logos: {}", e))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn jobs_get(
@@ -2611,6 +2631,8 @@ mod tests {
             content_hash: format!("hash_{}", id),
             sim_hash: None,
             match_score: score,
+            company_logo_url: None,
+            first_seen: None,
         }
     }
 
@@ -2888,6 +2910,8 @@ d
             content_hash: format!("hash_{}", id),
             sim_hash: None,
             match_score: None,
+            company_logo_url: None,
+            first_seen: None,
         };
         let make_match = |job_id: &str, score: f64| MatchResultDto {
             job_id: job_id.to_string(),
@@ -3141,6 +3165,8 @@ d
             content_hash: format!("hash_{}", id),
             sim_hash: None,
             match_score: None,
+            company_logo_url: None,
+            first_seen: None,
         };
         let mut first = vec![
             make_job("old", Some("2026-05-19T09:16:30.000Z"), None),
@@ -3178,13 +3204,28 @@ d
             Some("2999-01-01T00:00:00.000Z")
         );
 
-        // A later search that gives no date keeps the date already known.
+        assert!(
+            by_id("old").unwrap().first_seen.is_some(),
+            "the list needs when a job was first seen to mark new ones"
+        );
+
+        // A later search that gives no date keeps the date already known; a feed logo is kept
+        // once known, even when a later search has none.
+        let mut with_logo = make_job("old", None, None);
+        with_logo.company_logo_url = Some("https://cdn.example/acme.png".to_string());
+        db::save_jobs_batch(&pool, &mut vec![with_logo])
+            .await
+            .unwrap();
         let mut again = vec![make_job("old", None, None)];
         db::save_jobs_batch(&pool, &mut again).await.unwrap();
         let reloaded = db::get_job_by_id(&pool, "old").await.unwrap().unwrap();
         assert_eq!(
             reloaded.posted_at.as_deref(),
             Some("2026-05-19T09:16:30.000Z")
+        );
+        assert_eq!(
+            reloaded.company_logo_url.as_deref(),
+            Some("https://cdn.example/acme.png")
         );
 
         // A posting found closed before applying leaves the list.

@@ -82,6 +82,18 @@ async jobsGetAll(atsType: string | null, remoteType: string | null, search: stri
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Logos for the companies in the job list. The engine looks them up on the job's own pages and
+ * the employer's site and keeps them on disk; companies still being looked up come back pending.
+ */
+async jobsCompanyLogos(items: CompanyLogoRequestDto[]) : Promise<Result<CompanyLogoDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("jobs_company_logos", { items }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async jobsGet(id: string) : Promise<Result<JobPostingDto | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("jobs_get", { id }) };
@@ -410,6 +422,23 @@ coverLetterPath?: string | null; notes: string | null; interviewDate: string | n
 export type BoundingBoxDto = { x: number; y: number; width: number; height: number }
 export type ChecklistOptionDto = { label: string; value: string }
 export type CompanyBoardDto = { id: string; name: string; domain: string; atsType: string; boardSlug: string; boardUrl: string; country: string; headquarters: string | null; industry: string | null; active: boolean; lastSyncedAt: string | null; jobCount: number; logoUrl: string | null; sizeBucket: string | null; tags?: string[]; remotePolicy: string | null; isFollowed: boolean }
+export type CompanyLogoDto = { company: string; 
+/**
+ * A data: URL of the image, or None when no logo was found.
+ */
+dataUrl: string | null; 
+/**
+ * Still being looked up; ask again later.
+ */
+pending?: boolean | null; 
+/**
+ * A small icon: show it at its own size.
+ */
+small?: boolean | null }
+/**
+ * One company whose logo the job list wants.
+ */
+export type CompanyLogoRequestDto = { company: string; canonicalUrl: string | null; applyUrl: string | null; atsType: string | null; logoUrl: string | null }
 export type ContactInfoDto = { fullName: string | null; email: string | null; phone: string | null; location: string | null; linkedinUrl: string | null; githubUrl: string | null; portfolioUrl: string | null; provenance: FactProvenanceDto | null }
 export type DirectoryUpdateCheckDto = { hasUpdate: boolean; currentVersion: string; latestVersion: string | null; sha256: string | null }
 export type EducationItemDto = { id: string; institution: string; degree: string; fieldOfStudy: string | null; startDate: string | null; endDate: string | null; grade: string | null; provenance: FactProvenanceDto | null }
@@ -418,7 +447,15 @@ export type ExtractedFactProvenanceDto = { value: string; confidence: number; ev
 export type FactEvidenceDto = { sourceFileId: string; page: number; charStart: number; charEnd: number; text: string }
 export type FactProvenanceDto = { sourceFileId: string; page: number; textSpan: string; bbox: BoundingBoxDto | null; confidence: number; status: string }
 export type FilledFieldDto = { fieldId: string; label: string; value: string; displayValue: string; confidence: number; isRequired: boolean }
-export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null }
+export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null; 
+/**
+ * The employer's logo when the job board's feed names one.
+ */
+companyLogoUrl?: string | null; 
+/**
+ * When Kaarjoo first saw the job (UTC "YYYY-MM-DD HH:MM:SS"); None outside the database.
+ */
+firstSeen?: string | null }
 export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
 export type JobsSearchResponseDto = { jobs: JobPostingDto[]; sources: SourceSearchStatusDto[] }
 export type LogsSnapshotDto = { 

@@ -13,6 +13,7 @@ import { formatStopReason, formatUserFriendlyError } from '../../utils/errorMess
 import { drawerVariants } from '../../styles/motion.js';
 import { Button } from '../ui/Button.js';
 import { CompanyAvatar } from './CompanyAvatar.js';
+import { logoKey, useLogoStore } from '../../stores/logoStore.js';
 
 const STATE_STYLES: Record<BatchItemState, string> = {
   waiting: 'bg-surface-3 text-muted',
@@ -32,6 +33,7 @@ const STATE_STYLES: Record<BatchItemState, string> = {
  */
 export const BatchPanel: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const logos = useLogoStore((s) => s.logos);
   const queryClient = useQueryClient();
   const { phase, jobs, appIds, skippedByUser, error, minimized, stop, markSkipped, setMinimized, dismiss } = useBatchStore();
   const { data: applications = [], refetch } = useApplications();
@@ -172,7 +174,7 @@ export const BatchPanel: React.FC = () => {
             {rows.map(({ job, app, state }) => (
               <li key={job.id} className="rounded-[var(--radius-md)] bg-surface-2/60 p-2.5 flex flex-col gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <CompanyAvatar name={job.company} size="sm" />
+                  <CompanyAvatar name={job.company} size="sm" logo={logos[logoKey(job.company)]} />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-text truncate">{job.title}</div>
                     <div className="text-xs text-muted truncate">{job.company}</div>

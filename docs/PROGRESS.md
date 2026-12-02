@@ -72,6 +72,21 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-02: Company logos, more and fresher jobs, a faster-to-scan job list (owner request)
+- **Status:** COMPLETED & VERIFIED by tests (392 TypeScript + 28 Rust), type checks, the discovery eval (10/10 profiles) and live runs. Not yet installed for the owner.
+- **More, fresher jobs per search** (live, the owner's titles, remote only; same board memory as the morning deep test):
+
+  | | jobs | posted under 7 days | under 30 days | over 60 days | sources answered |
+  |---|---|---|---|---|---|
+  | before (deep test, 08:00) | 200 | - | 63 | 124 | 24/41 |
+  | after | 300 | 40 | 167 | 69 | 45/45 |
+
+  - The 200-job cap was filled source by source, so the four remote job boards (asked first) crowded out most company boards. Sources now take turns, each one's newest postings first; the cap is 300; one company's same role counts at most 3 times (`interleaveSourceResults`).
+  - A company board lists matches in its own order, often oldest first: each board now reads up to 3x its share and keeps its 10 newest.
+  - Ranking had the 60 s default timeout (40 s measured for 200 jobs on the CPU): now 180 s, so a bigger search is never left unranked.
+- **Company logos** (`packages/engine/src/companies/logos.ts`, `companies.logos` RPC, `jobs_company_logos` command, `stores/logoStore.ts`): from the job board's own feed (Himalayas, Remote OK, Remotive; stored in the new `jobs.company_logo_url` column), the job page's JobPosting data (Ashby, Lever, Remote OK, company sites), Ashby's square logo, the Greenhouse board's uploaded logo, a We Work Remotely logo image, or the employer's own site icon. No third-party logo or favicon service: only the job's own pages and the employer's site, through the polite client (robots.txt for every hop, per-host rate limit, 1.5 MB page / 400 KB image caps, image type checked from its bytes). Cached on disk for 60 days (no logo: 7 days, but a feed logo found later is still tried). Live on 36 of the owner's saved companies before feed logos were stored: 16 found in 27 s (Ashby 4/4, Greenhouse 8/10, Lever 1/1); Himalayas' own feed gives a logo for 13 of 15 jobs. Pinterest's careers site answers with a bot check, so it keeps its initial (never bypassed).
+- **Job list:** logo tiles (a small icon is drawn at its own size, not stretched), the title with "New" (first found by the latest search, from the stored first-seen time) and "Old posting" badges, a meta line with icons (company, location, remote/hybrid, posted), a match ring with "Great / Good / Fair", an open-posting button on hover, quick filters with counts (New, Remote, Kaarjoo can fill), a clear button in the search box, a summary under the title (roles and companies), a message after each search ("Found 37 new jobs; 12 of them good matches" with "Show only new"), skeleton rows while the first search runs, 60 rows at a time with more loaded while scrolling, and the keyboard (arrows move, Enter opens, Space selects). The job details panel and the apply panel show the logo too. English and Persian (RTL checked in a mocked preview).
+
 ### 2026-12-02: Deep test with the owner's real CV, and faster, cleaner résumé reading
 - **Status:** COMPLETED & VERIFIED by tests and the golden eval (rules 91.4%, unchanged). Not yet installed for the owner.
 - **Deep test** (`eval/scripts/deep-test.ts`: the installed engine on a copy of the app data; nothing sent to employers, nothing submitted) found: the local AI step failed after 5.6 min ("Object is disposed", the idle unload fired during a long CPU answer); the truthfulness check scored 70 because a job without a title counted as the claim ""; 17 of 41 sources timed out on very large Greenhouse boards. All three fixed in `5b2c356`.

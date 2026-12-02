@@ -19,6 +19,7 @@ import { processAndExtractProfile } from './ingestion/pipeline.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
 import { toJobPostingDto } from './sources/dto.js';
+import { defaultCompanyLogoService } from './companies/logos.js';
 import { defaultMatchingService } from './matching/handler.js';
 import {
   tailorResume,
@@ -301,7 +302,7 @@ server.register('jobs.search', {
             locations: params?.locations || [],
             remoteOnly: params?.remoteOnly ?? false,
             company: params?.company ?? undefined,
-            limit: params?.limit ?? 200,
+            limit: params?.limit ?? 300,
           },
         };
     const res = await defaultJobSourcesManager.searchJobsWithStatus(normalized as any);
@@ -310,6 +311,24 @@ server.register('jobs.search', {
       sources: res.sources,
     };
   },
+});
+
+// Company logos for the job list, from the job's own pages and the employer's site (cached on disk).
+server.register('companies.logos', {
+  inputSchema: z.object({
+    items: z
+      .array(
+        z.object({
+          company: z.string(),
+          canonicalUrl: z.string().nullable().optional(),
+          applyUrl: z.string().nullable().optional(),
+          atsType: z.string().nullable().optional(),
+          logoUrl: z.string().nullable().optional(),
+        })
+      )
+      .max(60),
+  }),
+  handler: async ({ items }) => ({ logos: await defaultCompanyLogoService.logos(items) }),
 });
 
 server.register('jobs.checkOpen', {

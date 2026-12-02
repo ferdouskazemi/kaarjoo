@@ -28,6 +28,11 @@ pub fn timeout_for_method(method: &str) -> Duration {
         // A live search asks ~40 employer boards (15 s each at most, in parallel) and reads the
         // best postings: 48-73 s measured on 2026-12-01, so 60 s often cut it off.
         "jobs.search" => Duration::from_secs(150),
+        // Ranking embeds each new posting on the CPU: 40 s for 200 jobs measured on 2026-12-02,
+        // so the 60 s default left larger searches unranked.
+        "matching.rankAllJobs" => Duration::from_secs(180),
+        // One batch of logos answers within 20 s in the engine; the rest come back pending.
+        "companies.logos" => Duration::from_secs(40),
         // Reading a résumé with the local AI takes 1-3 minutes on a CPU (three model calls).
         "profile.parseAndExtract" => Duration::from_secs(600),
         "application.execute" => Duration::from_secs(180),

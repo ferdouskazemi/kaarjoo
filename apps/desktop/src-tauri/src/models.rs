@@ -211,6 +211,40 @@ pub struct JobPostingDto {
     pub sim_hash: Option<String>,
     #[serde(rename = "matchScore")]
     pub match_score: Option<f64>,
+    /// The employer's logo when the job board's feed names one.
+    #[serde(rename = "companyLogoUrl", default)]
+    pub company_logo_url: Option<String>,
+    /// When Kaarjoo first saw the job (UTC "YYYY-MM-DD HH:MM:SS"); None outside the database.
+    #[serde(rename = "firstSeen", default)]
+    pub first_seen: Option<String>,
+}
+
+/// One company whose logo the job list wants.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct CompanyLogoRequestDto {
+    pub company: String,
+    #[serde(rename = "canonicalUrl")]
+    pub canonical_url: Option<String>,
+    #[serde(rename = "applyUrl")]
+    pub apply_url: Option<String>,
+    #[serde(rename = "atsType")]
+    pub ats_type: Option<String>,
+    #[serde(rename = "logoUrl")]
+    pub logo_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct CompanyLogoDto {
+    pub company: String,
+    /// A data: URL of the image, or None when no logo was found.
+    #[serde(rename = "dataUrl")]
+    pub data_url: Option<String>,
+    /// Still being looked up; ask again later.
+    #[serde(default)]
+    pub pending: Option<bool>,
+    /// A small icon: show it at its own size.
+    #[serde(default)]
+    pub small: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
