@@ -113,7 +113,7 @@ export const ResumeAiScanCard: React.FC = () => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -8, scale: 0.98 }}
           transition={{ duration: 0.35, ease: EASE }}
-          className="relative overflow-hidden fr-studio-panel p-4 flex items-center gap-4"
+          className="shrink-0 relative overflow-hidden fr-studio-panel p-4 flex items-center gap-4"
         >
           <ScanStage />
           <div className="min-w-0 flex-1">
@@ -143,7 +143,7 @@ export const ResumeAiScanCard: React.FC = () => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-          className={`relative overflow-hidden rounded-2xl border p-4 flex items-start gap-3 ${
+          className={`shrink-0 relative overflow-hidden rounded-2xl border p-4 flex items-start gap-3 ${
             changed.length > 0 ? 'border-success/40 bg-success-weak/40' : 'border-border bg-surface'
           }`}
         >
@@ -189,7 +189,7 @@ export const ResumeAiScanCard: React.FC = () => {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          className="rounded-2xl border border-warning/40 bg-warning-weak/40 p-4 flex items-start gap-3"
+          className="shrink-0 rounded-2xl border border-warning/40 bg-warning-weak/40 p-4 flex items-start gap-3"
         >
           <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 flex-1 text-xs text-text-2">

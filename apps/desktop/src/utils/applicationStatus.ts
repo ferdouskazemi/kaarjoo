@@ -42,3 +42,13 @@ export function userStatusChoices(status: ApplicationStatus | string): Applicati
   if (WITHDRAWABLE.has(status)) out.push('withdrawn');
   return out;
 }
+
+/**
+ * Whether an application belongs in the Application Queue: still to do, needing the user, or sent.
+ * Interviews and closed ones (withdrawn, rejected, offer) live in the Tracker only (2026-12-02:
+ * a removed application stayed in "Needs you", and removing it again failed).
+ */
+export function isInQueue(status: ApplicationStatus | string): boolean {
+  const column = kanbanColumnOf(status);
+  return column !== 'closed' && column !== 'interview';
+}

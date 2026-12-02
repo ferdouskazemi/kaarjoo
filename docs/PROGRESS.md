@@ -72,6 +72,12 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-02: Fixes from the owner's use of the 12:12 build
+- **Status:** COMPLETED & VERIFIED by tests (445) and a mocked preview of the Jobs, Profile and Queue pages. Not yet installed for the owner.
+- **The AI scan card and the live job list were cut off:** inside a scrolling column, flex items with overflow-hidden shrank to a thin strip. Both now keep their height (`shrink-0`).
+- **Jobs being found appear on the Jobs page** (owner's question: "should Find jobs bring me to this page or to Jobs?"): "Find jobs" / "Continue" opens the Jobs page, where the live list sits on top while the search runs (closable when done); the activity drawer's "Watch jobs arrive" goes there too; the Application Queue shows one line linking to Jobs. The Jobs page no longer starts a second search while the profile's search runs, nor shows "no jobs" meanwhile.
+- **Removing an application from the queue failed the second time** ("Forbidden application state transition from 'withdrawn' via Withdraw"): a withdrawn application stayed in "Needs you" because that lane looked only at missing answers. The queue now lists only open applications (`isInQueue`); interviews and closed ones (withdrawn, rejected, offer) are in the Tracker; removing an already closed one just refreshes.
+
 ### 2026-12-02: Ideas from the open-source job agents, phases 2 and 3 (owner request)
 - **Status:** COMPLETED & VERIFIED by tests (444 TypeScript, 28 Rust), type checks, the CI evals (truthfulness 48/48, 0/8 false positives) and live runs. Not yet installed for the owner.
 - **Job conditions** (`shared/jobConditions.ts`, JobApplyAI / career-agent rules): visa sponsorship (offered / not), work authorization or citizenship, required years (skipping the company's age and "preferred" lines; "more than 3" = 4), degree ("or equivalent experience" is not required), security clearance and languages, each judged met / unmet / unknown against the profile and the Application answers (visa, US authorization). Shown as a "Requirements check" in the job details and as red badges on list rows for unmet ones; never folded into the score.

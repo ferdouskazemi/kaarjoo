@@ -25,12 +25,13 @@ import { useApplicationStore } from '../stores/applicationStore.js';
 import { useProfileStore } from '../stores/profileStore.js';
 import { useAppStore } from '../stores/appStore.js';
 import { usePipelineStore } from '../stores/pipelineStore.js';
-import { LiveDiscoveryFeed } from '../components/pipeline/LiveDiscoveryFeed.js';
+import { LiveDiscoveryBanner } from '../components/pipeline/LiveDiscoveryBanner.js';
 import { commands } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatStopReason, formatUserFriendlyError } from '../utils/errorMessages.js';
 import { resolveSnapshotSrc } from '../utils/media.js';
 import { describeApplication, findReviewWindowHolder } from '../utils/reviewWindow.js';
+import { isInQueue } from '../utils/applicationStatus.js';
 import { Badge } from '../components/ui/Badge.js';
 import { NeedsAnswersCard } from '../components/review/NeedsAnswersCard.js';
 import { Button } from '../components/ui/Button.js';
@@ -113,7 +114,7 @@ export const QueueView: React.FC = () => {
   }, [refetchApps]);
 
   // Single source of truth: SQLite DB in production; storeApps only when demoMode is explicitly ON
-  const applications: ApplicationRecord[] = (demoMode
+  const applications: ApplicationRecord[] = ((demoMode
     ? storeApps
     : dbApplications.map((a) => ({
         id: a.id,
@@ -142,7 +143,7 @@ export const QueueView: React.FC = () => {
         missingRequiredFields: a.missingRequiredFields ?? [],
         createdAt: a.createdAt,
         updatedAt: a.updatedAt,
-      }))) as ApplicationRecord[];
+      }))) as ApplicationRecord[]).filter((a) => isInQueue(a.status));
 
   const activeAppRaw: ApplicationRecord | undefined =
     applications.find((a) => a.id === activeApplicationId) || applications[0];
@@ -223,6 +224,12 @@ export const QueueView: React.FC = () => {
     setActionError(null);
     try {
       if (isUsingDb) {
+        // Already withdrawn or closed: it only has to leave the queue.
+        const current = dbApplications.find((a) => a.id === id);
+        if (current && !isInQueue(current.status)) {
+          await refetchApps();
+          return;
+        }
         await updateStatusMutation.mutateAsync({ id, status: 'withdrawn' });
         await refetchApps();
       } else {
@@ -365,7 +372,7 @@ export const QueueView: React.FC = () => {
         </div>
       </div>
 
-      {showLive && <LiveDiscoveryFeed />}
+      {showLive && <LiveDiscoveryBanner />}
 
       {applications.length === 0 && showLive ? null : applications.length === 0 ? (
         /* Empty State */

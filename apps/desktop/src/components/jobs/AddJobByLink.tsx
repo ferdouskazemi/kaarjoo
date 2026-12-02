@@ -49,7 +49,7 @@ export const AddJobByLink: React.FC<{ onAdded: (job: JobPostingDto) => void }> =
     <div className="relative">
       <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Link2 className="w-4 h-4" aria-hidden="true" />
-        <span>{t('jobs.addByLink.button')}</span>
+        <span className="whitespace-nowrap">{t('jobs.addByLink.button')}</span>
       </Button>
       <AnimatePresence>
         {open && (

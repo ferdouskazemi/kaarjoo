@@ -327,7 +327,8 @@ export const ActivityPill: React.FC = () => {
                     size="sm"
                     onClick={() => {
                       setDrawerOpen(false);
-                      setCurrentView('queue');
+                      // Jobs being found are watched on the Jobs page; applications in the queue.
+                      setCurrentView(status === 'discovering' ? 'jobs' : 'queue');
                     }}
                   >
                     <span>{status === 'discovering' ? t('pipeline.live.watch') : t('pipeline.activity.openApplications')}</span>

@@ -33,6 +33,8 @@ import { useAppStore } from '../stores/appStore.js';
 import { useProfileStore } from '../stores/profileStore.js';
 import { useBatchStore } from '../stores/batchStore.js';
 import { logoKey, useLogoStore } from '../stores/logoStore.js';
+import { usePipelineStore } from '../stores/pipelineStore.js';
+import { LiveDiscoveryFeed } from '../components/pipeline/LiveDiscoveryFeed.js';
 import { useProfile, useSavedJobs, useSettings } from '../queries/index.js';
 import { commands, type JobPostingDto, type SourceSearchStatusDto } from '../bindings.js';
 import { formatNumber, formatRelativeTime } from '../utils/formatters.js';
@@ -89,6 +91,10 @@ export const JobsView: React.FC = () => {
   const batch = useBatchStore();
   const logos = useLogoStore((s) => s.logos);
   const requestLogos = useLogoStore((s) => s.request);
+  const pipelineStatus = usePipelineStore((st) => st.status);
+  // A search started from the profile ("Find jobs") shows its jobs arriving here.
+  const pipelineSearching = pipelineStatus === 'discovering';
+  const showLive = pipelineSearching || pipelineStatus === 'discovered';
 
   const [tab, setTab] = useState<ListTab>('good');
   const [query, setQuery] = useState('');
@@ -271,6 +277,8 @@ export const JobsView: React.FC = () => {
   // First visit after the résumé is in: look for jobs once so the list is never empty by default.
   useEffect(() => {
     if (!profile || isJobsLoading || autoSearched.current || savedJobs.length > 0 || demoMode) return;
+    // The search started from the profile is already running: never a second one.
+    if (usePipelineStore.getState().isRunning) return;
     autoSearched.current = true;
     void runSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -378,7 +386,7 @@ export const JobsView: React.FC = () => {
               ]}
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <AddJobByLink
               onAdded={(job) => {
                 void queryClient.invalidateQueries({ queryKey: ['jobs'] });
@@ -511,8 +519,10 @@ export const JobsView: React.FC = () => {
           </div>
         )}
 
+        {showLive && <LiveDiscoveryFeed onJobsPage maxItems={40} />}
+
         {/* List */}
-        {isSearching && jobs.length === 0 ? (
+        {pipelineSearching && jobs.length === 0 ? null : isSearching && jobs.length === 0 ? (
           <div className="rounded-2xl border border-border bg-surface overflow-hidden" role="status" aria-label={t('jobs.syncingTitle')}>
             <div className="px-5 py-4 border-b border-border flex items-center gap-3">
               <Loader2 className="w-5 h-5 text-accent animate-spin" aria-hidden="true" />

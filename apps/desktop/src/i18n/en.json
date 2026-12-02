@@ -973,7 +973,12 @@
       "openList": "Open the job list",
       "waitingFirst": "Asking the first job boards…",
       "scoringSoon": "Scoring…",
-      "watch": "Watch jobs arrive"
+      "watch": "Watch jobs arrive",
+      "bannerSearching_one": "Finding jobs for you… {{n}} found so far",
+      "bannerSearching_other": "Finding jobs for you… {{n}} found so far",
+      "bannerDone_one": "{{n}} job found",
+      "bannerDone_other": "{{n}} jobs found",
+      "bannerOpen": "See them in Jobs"
     }
   },
   "titleBar": {

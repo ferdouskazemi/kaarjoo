@@ -48,7 +48,7 @@ export const ProfileView: React.FC = () => {
   const isRtl = i18n.dir() === 'rtl';
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { demoMode } = useAppStore();
+  const { demoMode, setCurrentView } = useAppStore();
   const queryClient = useQueryClient();
   const { startDiscoveryStage, isRunning: isPipelineRunning } = usePipelineStore();
   const { data: dbProfile } = useProfile();
@@ -263,6 +263,8 @@ export const ProfileView: React.FC = () => {
   const handleStartExplore = () => {
     if (!profile) return;
     useApplicationStore.getState().syncWithProfile(profile as any);
+    // The jobs appear one by one on the Jobs page while the search runs.
+    setCurrentView('jobs');
     void startDiscoveryStage({
       profile: profile as any,
       demoMode,

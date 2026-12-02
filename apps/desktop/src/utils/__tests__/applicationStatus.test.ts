@@ -22,3 +22,11 @@ describe('tracker columns and status choices', () => {
     expect(userStatusChoices('filling')).toEqual([]);
   });
 });
+
+describe('isInQueue', () => {
+  it('keeps to-do, needs-you and sent applications in the queue and moves closed ones to the Tracker', async () => {
+    const { isInQueue } = await import('../applicationStatus.js');
+    for (const s of ['saved', 'queued', 'ready_to_fill', 'filling', 'needs_user', 'needs_review', 'failed', 'submitted_unverified', 'applied']) expect([s, isInQueue(s)]).toEqual([s, true]);
+    for (const s of ['withdrawn', 'rejected', 'offer', 'interview', 'cancelled']) expect([s, isInQueue(s)]).toEqual([s, false]);
+  });
+});

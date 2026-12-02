@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Clock, Globe2, MapPin, Radar, Sparkles } from 'lucide-react';
+import { Clock, Globe2, MapPin, Radar, Sparkles, X } from 'lucide-react';
 import { usePipelineStore, type LiveJob } from '../../stores/pipelineStore.js';
 import { logoKey, useLogoStore } from '../../stores/logoStore.js';
 import { useAppStore } from '../../stores/appStore.js';
@@ -20,11 +20,11 @@ const FRESH_MS = 2500;
  * scores once the search is scored (owner, 2026-12-02: "show them one by one as they are found,
  * with a nice animation, instead of an empty queue").
  */
-export const LiveDiscoveryFeed: React.FC<{ compact?: boolean; maxItems?: number }> = ({ compact = false, maxItems }) => {
+export const LiveDiscoveryFeed: React.FC<{ compact?: boolean; maxItems?: number; onJobsPage?: boolean }> = ({ compact = false, maxItems, onJobsPage = false }) => {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { setCurrentView } = useAppStore();
-  const { status, liveJobs, liveProgress, isRunning } = usePipelineStore();
+  const { status, liveJobs, liveProgress, isRunning, dismissPipeline } = usePipelineStore();
   const logos = useLogoStore((s) => s.logos);
   const requestLogos = useLogoStore((s) => s.request);
   const n = (v: number) => formatNumber(v, i18n.language);
@@ -80,7 +80,7 @@ export const LiveDiscoveryFeed: React.FC<{ compact?: boolean; maxItems?: number 
     <section
       aria-label={t('pipeline.live.label')}
       aria-live="polite"
-      className={`rounded-2xl border border-border bg-surface overflow-hidden ${compact ? '' : 'shadow-lg'}`}
+      className={`shrink-0 rounded-2xl border border-border bg-surface overflow-hidden ${compact ? '' : 'shadow-lg'}`}
     >
       <div className={`relative ${compact ? 'px-4 py-3' : 'px-5 py-4'} border-b border-border flex items-center gap-3`}>
         <span className="relative w-9 h-9 shrink-0 rounded-xl bg-accent-weak text-accent-text grid place-items-center">
@@ -91,7 +91,17 @@ export const LiveDiscoveryFeed: React.FC<{ compact?: boolean; maxItems?: number 
           <div className={`${compact ? 'text-sm' : 'text-base'} font-semibold text-text truncate`}>{title}</div>
           <div className="text-xs text-text-2 truncate">{detail}</div>
         </div>
-        {!compact && phase === 'done' && !isRunning && (
+        {onJobsPage && phase === 'done' && !isRunning && (
+          <button
+            type="button"
+            onClick={dismissPipeline}
+            aria-label={t('common.dismiss')}
+            className="p-1.5 rounded-full text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+        {!compact && !onJobsPage && phase === 'done' && !isRunning && (
           <Button
             variant="primary"
             size="sm"
