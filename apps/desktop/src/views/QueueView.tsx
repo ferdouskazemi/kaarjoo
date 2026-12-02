@@ -39,6 +39,16 @@ export const QueueView: React.FC = () => {
 
   const { demoMode } = useAppStore();
   const { data: dbApplications = [], refetch: refetchApps } = useApplications();
+
+  // The user finished the form themselves (an "Action needed" item): record it as sent.
+  const handleMarkSent = async (id: string) => {
+    const res = await commands.applicationsUpdateStatus(id, 'applied');
+    if (res.status === 'error') {
+      console.error('[queue] Could not mark the application as sent:', res.error);
+      return;
+    }
+    await refetchApps();
+  };
   const { data: dbProfile } = useProfile();
   const { profile: demoProfile } = useProfileStore();
   const profile = dbProfile ?? (demoMode ? demoProfile : null);
@@ -484,6 +494,17 @@ export const QueueView: React.FC = () => {
                     <Button variant="primary" size="sm" onClick={() => void handleResume(activeApp.id)}>
                       <Play className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{t('queue.resumeInBrowser')}</span>
+                    </Button>
+                  )}
+                  {(activeApp.status === 'needs_user' || activeApp.status === 'failed' || activeApp.status === 'needs_review') && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      title={t('queue.markSentHint')}
+                      onClick={() => void handleMarkSent(activeApp.id)}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('queue.markSent')}</span>
                     </Button>
                   )}
                   <a

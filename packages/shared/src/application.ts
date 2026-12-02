@@ -23,14 +23,8 @@ export const ApplicationStatusSchema = z.enum([
 ]);
 export type ApplicationStatus = z.infer<typeof ApplicationStatusSchema>;
 
-export const KanbanColumnIdSchema = z.enum([
-  'saved',
-  'ready',
-  'applied',
-  'interview',
-  'offer',
-  'rejected',
-]);
+/** Tracker columns: to do, needs the user, sent, interview, closed (offer / rejected / withdrawn). */
+export const KanbanColumnIdSchema = z.enum(['todo', 'action', 'applied', 'interview', 'closed']);
 export type KanbanColumnId = z.infer<typeof KanbanColumnIdSchema>;
 
 export const ApplicationModeSchema = z.enum(['review', 'auto']);

@@ -20,6 +20,7 @@ import {
   Languages,
   Command,
   ScrollText,
+  KanbanSquare,
 } from 'lucide-react';
 
 interface RailItem {
@@ -34,6 +35,8 @@ const railItems: RailItem[] = [
   { id: 'home', labelKey: 'nav.today', fallback: 'Today', icon: Home },
   { id: 'jobs', labelKey: 'nav.jobsShort', fallback: 'Jobs', icon: Briefcase },
   { id: 'queue', labelKey: 'nav.appsShort', fallback: 'Apps', icon: Inbox, badgeKey: 'apps' },
+  // The tracker board (to do, needs you, sent, interview, closed) was reachable only from Today.
+  { id: 'applications', labelKey: 'nav.trackerShort', fallback: 'Tracker', icon: KanbanSquare },
 ];
 
 export const Sidebar: React.FC = () => {
@@ -102,10 +105,7 @@ export const Sidebar: React.FC = () => {
       <nav className="flex flex-col items-center gap-1.5 w-full px-2" aria-label={t('nav.mainNavigation')}>
         {railItems.map((item) => {
           const Icon = item.icon;
-          const isActive =
-            item.id === 'queue'
-              ? currentView === 'queue' || currentView === 'applications'
-              : currentView === item.id;
+          const isActive = currentView === item.id;
           const showDot = item.badgeKey === 'apps' && needsYouCount > 0;
 
           return (

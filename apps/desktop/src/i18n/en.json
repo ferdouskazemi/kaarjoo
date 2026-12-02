@@ -20,7 +20,8 @@
     "preferences": "What I'm looking for",
     "answerBank": "Answer bank",
     "quickSearch": "Quick search",
-    "logs": "Logs"
+    "logs": "Logs",
+    "trackerShort": "Tracker"
   },
   "command": {
     "placeholder": "Search jobs, commands, or navigation... (Ctrl+K)",
@@ -616,7 +617,9 @@
     "snapshotAlt": "Browser snapshot",
     "previewAlt": "Preview",
     "formShows": "The form shows: {{errors}}",
-    "originalResumeAttached": "Original CV attached (no tailored version)"
+    "originalResumeAttached": "Original CV attached (no tailored version)",
+    "markSent": "I sent it myself",
+    "markSentHint": "You finished this application yourself: record it as sent and move it to \"Sent\" in the tracker."
   },
   "applyErrors": {
     "dnsFailed": "Could not reach the job application website. Please check your internet connection or verify the job URL.",
@@ -655,12 +658,11 @@
     "statusOffer": "Offer",
     "statusRejected": "Rejected",
     "columns": {
-      "saved": "Saved",
-      "ready": "Ready / Queued",
-      "applied": "Applied",
+      "todo": "To do",
+      "action": "Needs you",
+      "applied": "Sent",
       "interview": "Interview",
-      "offer": "Offer",
-      "rejected": "Rejected"
+      "closed": "Closed"
     },
     "noAppsInColumn": "No applications",
     "companyRole": "Company & Role",
@@ -711,7 +713,23 @@
     "localAiBadge": "100% Local AI",
     "autoAnalyzed": "Auto analyzed",
     "confirmationAlt": "Confirmation page screenshot",
-    "reviewStepAlt": "Screenshot before submitting"
+    "reviewStepAlt": "Screenshot before submitting",
+    "setStatus": "Set status…",
+    "setStatusFor": "Set the status of {{title}} at {{company}}",
+    "markAs": {
+      "applied": "Sent (I applied)",
+      "interview": "Interview",
+      "offer": "Offer",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn"
+    },
+    "statusName": {
+      "offer": "Offer",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "cancelled": "Cancelled"
+    },
+    "statusChangeFailed": "Could not change the status: {{error}}"
   },
   "settings": {
     "title": "Settings & Local Configuration",

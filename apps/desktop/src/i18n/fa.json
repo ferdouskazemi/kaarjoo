@@ -20,7 +20,8 @@
     "preferences": "آنچه دنبالش هستم",
     "answerBank": "بانک پاسخ‌ها",
     "quickSearch": "جست‌وجوی سریع",
-    "logs": "گزارش‌ها"
+    "logs": "گزارش‌ها",
+    "trackerShort": "پیگیری"
   },
   "command": {
     "placeholder": "جستجو در فرصت‌ها، دستورات یا ناوبری... (Ctrl+K)",
@@ -616,7 +617,9 @@
     "snapshotAlt": "تصویر لحظه‌ای مرورگر",
     "previewAlt": "پیش‌نمایش",
     "formShows": "فرم نشان می‌دهد: {{errors}}",
-    "originalResumeAttached": "رزومهٔ اصلی پیوست شد (نسخهٔ متناسب‌شده نیست)"
+    "originalResumeAttached": "رزومهٔ اصلی پیوست شد (نسخهٔ متناسب‌شده نیست)",
+    "markSent": "خودم ارسالش کردم",
+    "markSentHint": "این درخواست را خودتان کامل کردید: به‌عنوان ارسال‌شده ثبت می‌شود و در پیگیری به ستون «ارسال‌شده» می‌رود."
   },
   "applyErrors": {
     "dnsFailed": "دسترسی به وب‌سایت آگهی ممکن نشد. اتصال اینترنت یا صحت لینک شغل را بررسی کنید.",
@@ -655,12 +658,11 @@
     "statusOffer": "پیشنهاد کاری",
     "statusRejected": "رد درخواست",
     "columns": {
-      "saved": "ذخیره‌شده",
-      "ready": "آماده ارسال / صف",
+      "todo": "برای انجام",
+      "action": "نیاز به شما",
       "applied": "ارسال‌شده",
       "interview": "مصاحبه",
-      "offer": "پیشنهاد کاری",
-      "rejected": "رد شده"
+      "closed": "بسته‌شده"
     },
     "noAppsInColumn": "موقعیتی در این ستون نیست",
     "companyRole": "شرکت و موقعیت شغلی",
@@ -711,7 +713,23 @@
     "localAiBadge": "محاسبه بدون کلید API",
     "autoAnalyzed": "تحلیل خودکار آگهی‌ها",
     "confirmationAlt": "تصویر صفحهٔ تأیید",
-    "reviewStepAlt": "تصویر پیش از ارسال"
+    "reviewStepAlt": "تصویر پیش از ارسال",
+    "setStatus": "تعیین وضعیت…",
+    "setStatusFor": "تعیین وضعیت {{title}} در {{company}}",
+    "markAs": {
+      "applied": "ارسال شد (خودم اپلای کردم)",
+      "interview": "مصاحبه",
+      "offer": "پیشنهاد کار",
+      "rejected": "رد شد",
+      "withdrawn": "انصراف"
+    },
+    "statusName": {
+      "offer": "پیشنهاد کار",
+      "rejected": "رد شد",
+      "withdrawn": "انصراف",
+      "cancelled": "لغو شد"
+    },
+    "statusChangeFailed": "تغییر وضعیت انجام نشد: {{error}}"
   },
   "settings": {
     "title": "تنظیمات و پیکربندی سیستم",

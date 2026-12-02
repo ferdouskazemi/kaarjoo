@@ -72,6 +72,11 @@
 - **Known gaps:** Remotive stays empty while its robots.txt disallows `/api/*`. Our robots matcher checks only the path, not the query string, so a rule like `/*search=` is never applied; this adapter work avoids such URLs, but the matcher should be fixed. Himalayas lists one job per country as separate postings ("... | Ireland", "... | Spain"); these are not merged yet.
 
 
+### 2026-12-02: Mark applications you sent yourself; simpler tracker board (owner request)
+- **Status:** COMPLETED & VERIFIED by tests (363/363, lint, 28 Rust tests incl. the new state-machine step). Not yet installed for the owner.
+- **"I sent it myself":** a new state-machine step (`MarkSentByUser`, status `applied`) from any unfinished state (to do, needs you, failed, unconfirmed submit, cancelled); it records the sent date. A button on "Action needed" items in the queue, and a "Set status…" menu on every tracker card (sent, interview, offer, rejected, withdrawn - only the moves the state machine allows). Before, the board's arrows into "Ready" and "Applied" set statuses the app refused, and a refused change failed silently; refusals are now shown.
+- **Tracker board:** five columns instead of six - To do, Needs you (with the reason, e.g. what the form said), Sent, Interview, Closed (offer / rejected / withdrawn badge) - and a "Tracker" entry in the side menu (it was reachable only from Today).
+
 ### 2026-12-01: One form filled twice at once (Affirm, all 26 fields empty)
 - **Status:** COMPLETED & VERIFIED by a regression test (two starts of one application fill it once and return the same result; a submit during filling is refused). 360/360 tests, lint. Not yet installed for the owner.
 - **What happened** (app log): a fill of the Affirm "Card" application ran for 79 s while a second fill of the same application started (batch step and a "Review" click) and failed in 2.5 s with "unrecognized page", and a submit was attempted during the fill. Both fills used the same browser page, so the first read back a reloaded, empty form: "Kaarjoo needs 26 answers", even the name.
