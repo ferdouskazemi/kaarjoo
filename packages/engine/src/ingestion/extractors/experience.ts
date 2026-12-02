@@ -16,6 +16,16 @@ const SINGLE_YEAR_HEADER = /^(.{2,80}?)\s*[•|·,–—-]\s*((?:19|20)\d{2})$/;
 /** A line short enough to be a title or an employer, not a sentence or a "Tasks:" label. */
 const nameLike = (text: string) => text.split(/\s+/).length <= 10 && !/[.!?:]$/.test(text.trim());
 
+// "Software Outsourcing Company", "Design Agency": what the employer is, not where it is.
+const ORG_DESCRIPTION_REGEX =
+  /\b(?:company|agency|solutions|studio|startup|firm|outsourcing|consult(?:ing|ancy)|corporation|inc|ltd|llc|gmbh|group|services|enterprise|organi[sz]ation)\b|(?:شرکت|موسسه|مؤسسه|سازمان)/i;
+
+/** The text after the employer's name as a location, unless it describes the employer. */
+function placeFrom(parts: string[]): string | undefined {
+  const place = parts.join(', ').trim();
+  return place && !ORG_DESCRIPTION_REGEX.test(place) ? place : undefined;
+}
+
 export function isDateLikeCandidate(text: string): boolean {
   const trimmed = normalizeDigits(text).trim();
   if (!trimmed) return true;
@@ -122,7 +132,7 @@ function resolveHeaderLines(pendingLines: string[]): { title?: string; company?:
     const only = pendingLines[0];
     if (only.includes(',') && !ROLE_HINT_REGEX.test(only)) {
       const parts = only.split(',').map((p) => p.trim()).filter(Boolean);
-      return { company: parts[0], location: parts.slice(1).join(', ') || undefined };
+      return { company: parts[0], location: placeFrom(parts.slice(1)) };
     }
     return splitInlineTitleAndCompany(only);
   }
@@ -165,9 +175,9 @@ function titleLineAboveCompanyDateLine(
 
   if (parts.length === 1 && parts[0].includes(',')) {
     const [company, ...loc] = parts[0].split(',').map((p) => p.trim()).filter(Boolean);
-    return { title: above, company, location: loc.join(', ') || undefined };
+    return { title: above, company, location: placeFrom(loc) };
   }
-  return { title: above, company: parts[0], location: parts.slice(1).join(', ') || undefined };
+  return { title: above, company: parts[0], location: placeFrom(parts.slice(1)) };
 }
 
 export function extractExperiences(sectionText: string): ExperienceItem[] {
@@ -288,7 +298,7 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
         const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
         currentItem = {
           company: parts[0],
-          location: parts.slice(1).join(', ') || undefined,
+          location: placeFrom(parts.slice(1)),
           startDate,
           endDate,
           isCurrent,

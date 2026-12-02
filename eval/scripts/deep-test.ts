@@ -85,7 +85,7 @@ class Rpc {
 }
 
 /** The app's own time limits (apps/desktop/src-tauri/src/engine.rs). */
-const LIMIT = { parse: 600_000, search: 150_000, rank: 60_000, tailor: 180_000, pdf: 60_000, checkOpen: 20_000, execute: 180_000, other: 60_000 };
+const LIMIT = { parse: 600_000, search: 150_000, rank: 180_000, tailor: 180_000, pdf: 60_000, checkOpen: 20_000, execute: 180_000, other: 60_000 };
 
 const problems: string[] = [];
 const lines: string[] = [];

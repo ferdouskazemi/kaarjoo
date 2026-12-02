@@ -118,6 +118,17 @@ describe('Deterministic Experience Extractor', () => {
     ]);
     expect(items[0].achievements).toEqual(['Built custom modules for five client sites']);
     expect(items[1].achievements).toEqual(['Built a storefront theme']);
+    // "Software Outsourcing Company" and "Design Agency" describe the employer: not a location.
+    expect(items.map((e) => e.location ?? null)).toEqual([null, null]);
+  });
+
+  it('keeps a real place after the employer as the location', () => {
+    const items = extractExperiences(`
+      Contoso Studio, Berlin, Germany • 2019 - 2021
+      Web Developer
+      • Built the booking site
+    `);
+    expect(items.map((e) => [e.company, e.location])).toEqual([['Contoso Studio', 'Berlin, Germany']]);
   });
 
   it("keeps each job's technologies line as the skills that job used", () => {
