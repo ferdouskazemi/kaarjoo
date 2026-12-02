@@ -32,7 +32,7 @@ const DEDICATED_FILLER_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable'
  * Aggregators whose listing links to the employer's form (followed by packages/ats applyLink).
  * Not yet sampled live by the fillability audit; reclassify if it shows otherwise.
  */
-const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf']);
+const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'hackernews']);
 
 /**
  * Sources where automation is not allowed, needs the user's own account, or never reached an
@@ -49,8 +49,10 @@ const MANUAL_SOURCES = new Set([
   'remotive',
   'workingnomads',
   'weworkremotely',
+  // Its terms ask that every apply button goes to the Jobicy job URL.
+  'jobicy',
 ]);
-const MANUAL_HOSTS = [/(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
+const MANUAL_HOSTS = [/(^|\.)ycombinator\.com$/, /(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
 
 function hostOf(url?: string | null): string | null {
   if (!url) return null;

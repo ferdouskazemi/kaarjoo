@@ -86,7 +86,8 @@ export function interleaveSourceResults<T extends { id: string; url?: string; ti
       while (queue.length > 0) {
         const stub = queue.shift()!;
         const key = (stub.url || stub.id).toLowerCase();
-        const role = `${stub.company}|${stub.title}`.toLowerCase().replace(/\s+/g, ' ');
+        // "Lead Engineer (Vietnam)" and "Lead Engineer (Thailand)" are one role.
+        const role = `${stub.company}|${stub.title.replace(/\([^)]*\)/g, '')}`.toLowerCase().replace(/\s+/g, ' ').trim();
         if (seen.has(key) || (perRole.get(role) ?? 0) >= MAX_SAME_ROLE) continue;
         seen.add(key);
         perRole.set(role, (perRole.get(role) ?? 0) + 1);
@@ -409,9 +410,14 @@ export class JobSourcesManager {
     // given role at once, so remote searches also query the large remote job boards. Himalayas and
     // Remotive filter server-side by the query's titles / role category (see remoteQuery.ts).
     if (query.remoteOnly && !isNgoOrHumanitarian) {
-      for (const id of ['himalayas', 'remotive', 'remoteok', 'workingnomads']) {
+      for (const id of ['himalayas', 'remotive', 'remoteok', 'workingnomads', 'jobicy']) {
         addAdapterTask(id, id, { ...query, limit: REMOTE_AGGREGATOR_CAP });
       }
+    }
+
+    // Hacker News "Who is hiring" posts are almost all tech roles, remote or not.
+    if (Array.from(families).some((f) => TECH_FAMILIES.has(f)) && !isNgoOrHumanitarian) {
+      addAdapterTask('hackernews', 'hackernews', { ...query, limit: 40 });
     }
 
     const selectedBoards = this.selectBoardsForQuery(query);

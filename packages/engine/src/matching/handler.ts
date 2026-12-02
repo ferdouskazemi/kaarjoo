@@ -4,7 +4,8 @@ import {
   type UserPreferences,
   type UserProfile,
 } from '@kaarjoo/shared';
-import { rankJob, rankJobAsync, type MatchWeights, DEFAULT_MATCH_WEIGHTS } from './rerank.js';
+import { rankJob, rankJobAsync, type MatchWeights, type RankContext, DEFAULT_MATCH_WEIGHTS } from './rerank.js';
+import { skillRarity } from './skillCoverage.js';
 import { defaultLlamaRuntime, type LocalLlamaRuntime } from '../ai/llamaRuntime.js';
 
 export interface ScoredJobItem {
@@ -12,8 +13,12 @@ export interface ScoredJobItem {
   match: MatchResult;
 }
 
-/** Time the models may spend refining a ranking (the request itself times out after 60 s). */
-export const RANK_BUDGET_MS = 35_000;
+/**
+ * Time the embedding model may spend refining a ranking. The app's ranking request allows 180 s
+ * (2026-12-02); at ~0.4 s per new job this refines a whole 300-job search, where 35 s refined
+ * about 85 and left the rest with the rule-only score.
+ */
+export const RANK_BUDGET_MS = 110_000;
 /** How many of the best jobs the language model re-ranks. */
 export const LLM_RERANK_TOP = 8;
 
@@ -32,9 +37,9 @@ export class MatchingService {
     this.userWeights.set(profileId, weights);
   }
 
-  public scoreJob(profile: UserProfile, job: JobPosting, preferences?: UserPreferences): MatchResult {
+  public scoreJob(profile: UserProfile, job: JobPosting, preferences?: UserPreferences, ctx: RankContext = {}): MatchResult {
     const weights = this.getWeights(profile.id);
-    const result = rankJob(profile, job, preferences, weights);
+    const result = rankJob(profile, job, preferences, weights, ctx);
 
     // Attach recorded feedback if present
     const key = `${job.id}_${profile.id}`;
@@ -49,10 +54,14 @@ export class MatchingService {
     profile: UserProfile,
     job: JobPosting,
     preferences?: UserPreferences,
-    options: { allowLlm?: boolean; runtime?: LocalLlamaRuntime } = {}
+    options: { allowLlm?: boolean; runtime?: LocalLlamaRuntime } & RankContext = {}
   ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
     const weights = this.getWeights(profile.id);
-    const result = await rankJobAsync(profile, job, preferences, weights, options.runtime ?? defaultLlamaRuntime, { allowLlm: options.allowLlm });
+    const result = await rankJobAsync(profile, job, preferences, weights, options.runtime ?? defaultLlamaRuntime, {
+      allowLlm: options.allowLlm,
+      skillRarity: options.skillRarity,
+      now: options.now,
+    });
 
     const key = `${job.id}_${profile.id}`;
     if (this.feedbackHistory.has(key)) {
@@ -84,13 +93,15 @@ export class MatchingService {
     const llmTop = cpuOnly ? 0 : (options.llmTop ?? LLM_RERANK_TOP);
     const deadline = Date.now() + budgetMs;
 
-    const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences) }));
+    // A skill most of these jobs ask for (Git, SQL) counts less than a distinctive one.
+    const ctx: RankContext = { skillRarity: skillRarity(jobs) };
+    const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences, ctx) }));
     scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
 
     if (runtime.isEmbeddingModelAvailable() || runtime.isInstructModelAvailable()) {
       for (let i = 0; i < scored.length && Date.now() < deadline; i++) {
         try {
-          scored[i].match = await this.scoreJobAsync(profile, scored[i].job, preferences, { allowLlm: i < llmTop, runtime });
+          scored[i].match = await this.scoreJobAsync(profile, scored[i].job, preferences, { allowLlm: i < llmTop, runtime, ...ctx });
         } catch {
           // Keep the rule-based score for this job.
         }
@@ -105,9 +116,10 @@ export class MatchingService {
     jobs: JobPosting[],
     preferences?: UserPreferences
   ): ScoredJobItem[] {
+    const ctx: RankContext = { skillRarity: skillRarity(jobs) };
     const scored = jobs.map((job) => ({
       job,
-      match: this.scoreJob(profile, job, preferences),
+      match: this.scoreJob(profile, job, preferences, ctx),
     }));
 
     // Sort descending by overall match score

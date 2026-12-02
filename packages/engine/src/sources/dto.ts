@@ -61,7 +61,8 @@ export function toJobPostingDto(raw: any) {
     sourceId: raw.sourceId || 'directory',
     sourceName: raw.sourceName || raw.company || 'Company Board',
     canonicalUrl,
-    applyUrl: raw.applyUrl || canonicalUrl,
+    // Hacker News posts link to the employer's own page; the post itself stays the listing.
+    applyUrl: raw.applyUrl || raw.extra?.employerApplyUrl || canonicalUrl,
     title: raw.title,
     company: raw.company,
     location: raw.location ?? null,

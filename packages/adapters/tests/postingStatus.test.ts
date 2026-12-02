@@ -98,3 +98,34 @@ describe('large Greenhouse boards', () => {
     expect(urls).toEqual(['https://boards-api.greenhouse.io/v1/boards/bigco/jobs', 'https://boards-api.greenhouse.io/v1/boards/smallco/jobs?content=true']);
   });
 });
+
+describe('Lever boards hosted in the EU', () => {
+  const posting = {
+    id: '0a1b2c3d-aaaa-bbbb-cccc-444455556666',
+    text: 'Frontend Engineer',
+    hostedUrl: 'https://jobs.eu.lever.co/eucompany/0a1b2c3d-aaaa-bbbb-cccc-444455556666',
+    applyUrl: 'https://jobs.eu.lever.co/eucompany/0a1b2c3d-aaaa-bbbb-cccc-444455556666/apply',
+    categories: { location: 'Remote' },
+    workplaceType: 'remote',
+    createdAt: Date.parse('2026-11-25T00:00:00Z'),
+  };
+
+  it('reads the board from the EU servers when the US API does not know it', async () => {
+    const { LeverAdapter } = await import('../src/adapters/lever.js');
+    const http = client({
+      'https://api.lever.co/v0/postings/eucompany': { status: 404, body: { ok: false, error: 'Document not found' } },
+      'https://api.eu.lever.co/v0/postings/eucompany': { status: 200, body: [posting] },
+    });
+    const jobs = [];
+    for await (const j of new LeverAdapter().search({ titles: ['Frontend Engineer'], limit: 10 } as never, { httpClient: http, companySlug: 'eucompany' })) jobs.push(j);
+    expect(jobs.map((j) => j.url)).toEqual([posting.hostedUrl]);
+  });
+
+  it('checks an EU posting on the EU servers instead of calling it closed', async () => {
+    const http = client({
+      'https://api.eu.lever.co/v0/postings/eucompany/0a1b2c3d-aaaa-bbbb-cccc-444455556666': { status: 200, body: posting },
+    });
+    const job = { id: 'lever_eucompany_0a1b2c3d-aaaa-bbbb-cccc-444455556666', atsType: 'lever', canonicalUrl: posting.hostedUrl };
+    expect((await checkPostingStatus(job, http, NOW)).status).toBe('open');
+  });
+});

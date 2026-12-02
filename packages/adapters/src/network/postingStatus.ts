@@ -1,4 +1,5 @@
 import type { PoliteHttpClient } from './client.js';
+import { leverApiHost } from '../adapters/leverHost.js';
 
 /**
  * Posting dates and "is this posting still open?", read from the employer's own job board.
@@ -85,7 +86,7 @@ export async function checkPostingStatus(job: PostingRef, client: PoliteHttpClie
     const lever = ats === 'lever' ? idParts(job.id, 'lever') : null;
     if (lever) {
       const res = await client.fetch(
-        `https://api.lever.co/v0/postings/${encodeURIComponent(lever.slug)}/${encodeURIComponent(lever.rawId)}?mode=json`,
+        `https://${leverApiHost(job.canonicalUrl || job.applyUrl, lever.slug)}/v0/postings/${encodeURIComponent(lever.slug)}/${encodeURIComponent(lever.rawId)}?mode=json`,
         { signal, useCache: false, maxRetries: 1 }
       );
       if (res.status === 404 || res.status === 410) return { status: 'closed', reason: 'no longer on the Lever board' };

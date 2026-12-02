@@ -13,7 +13,7 @@ describe('yearsOfExperience', () => {
       ],
       NOW
     );
-    expect(result).toEqual({ years: 8, jobs: 3, since: '2018-01' });
+    expect(result).toMatchObject({ years: 8, jobs: 3, since: '2018-01' });
   });
 
   it('reads the date spellings résumés use and treats "Present" as now', () => {
@@ -27,6 +27,6 @@ describe('yearsOfExperience', () => {
     expect(yearsOfExperience([{ startDate: null }, { startDate: 'sometime' }], NOW)).toBeNull();
     expect(yearsOfExperience([{ startDate: '2020-01', endDate: 'a while' }], NOW)).toBeNull();
     expect(yearsOfExperience([], NOW)).toBeNull();
-    expect(yearsOfExperience([{ startDate: '2026-06', isCurrent: true }], NOW)).toEqual({ years: 0, jobs: 1, since: '2026-06' });
+    expect(yearsOfExperience([{ startDate: '2026-06', isCurrent: true }], NOW)).toEqual({ years: 0, months: 7, jobs: 1, since: '2026-06' });
   });
 });

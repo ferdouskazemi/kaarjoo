@@ -181,6 +181,9 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
 
   let currentItem: Partial<ExperienceItem> | null = null;
   let currentBullets: string[] = [];
+  // "Technologies: React, Next.js, Figma" under a job: the tools that job used.
+  let currentSkills: string[] = [];
+  let skillsLineOpen = false;
   let pendingLines: string[] = [];
   // Lines read since the current job's header line: the line right after a company header is
   // its title even without a word such as "Developer" ("Develop and Create Website use HubSpot CMS").
@@ -201,18 +204,40 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
         endDate: currentItem.endDate ?? null,
         isCurrent: currentItem.isCurrent ?? false,
         achievements: currentBullets,
-        skillsUsed: [],
+        skillsUsed: Array.from(new Set(currentSkills)),
       });
     }
     currentItem = null;
     currentBullets = [];
+    currentSkills = [];
+    skillsLineOpen = false;
     pendingLines = [];
+  };
+
+  const addSkills = (list: string) => {
+    for (const item of list.split(/[,;|•]/)) {
+      const skill = item.replace(/\.$/, '').trim();
+      if (skill && skill.length <= 40 && skill.split(/\s+/).length <= 4) currentSkills.push(skill);
+    }
   };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const sinceHeader = linesSinceHeader;
     linesSinceHeader++;
+    const skillsLine = /^(technologies|technology|tech stack|stack|tools|tools used|tools & technologies|environment|skills used|تکنولوژی‌ها|فناوری‌ها|ابزارها)\s*[:：]\s*(.*)$/i.exec(line);
+    if (currentItem && skillsLine) {
+      addSkills(skillsLine[2]);
+      // A long list wraps onto the next line ("…, Plaid," / "QuickBooks,").
+      skillsLineOpen = /,\s*$/.test(skillsLine[2]);
+      continue;
+    }
+    if (currentItem && skillsLineOpen && !/^[-*•·]/.test(line) && line.split(/\s+/).length <= 12 && !parseDateSpan(line, normalizeDigits(line)).isDateLine) {
+      addSkills(line);
+      skillsLineOpen = /,\s*$/.test(line);
+      continue;
+    }
+    skillsLineOpen = false;
     const normalizedLine = normalizeDigits(line);
     const isBullet = /^[-*•·–—]\s*/.test(line) || /^\d+[.)]\s*/.test(line);
     const { isDateLine, startDate, endDate, isCurrent } = parseDateSpan(line, normalizedLine);

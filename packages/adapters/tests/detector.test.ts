@@ -25,7 +25,9 @@ describe('Company Directory & ATS Detector', () => {
     it('only lists verified, account-free boards with real openings', () => {
       for (const c of loadBundledDirectory()) {
         expect(ACCOUNT_FREE_ATS.has(c.atsType)).toBe(true);
-        expect(new URL(c.boardUrl).host).toBe(BOARD_HOST[c.atsType]);
+        // Lever boards hosted in the EU live on jobs.eu.lever.co.
+        const host = new URL(c.boardUrl).host;
+        expect(host === BOARD_HOST[c.atsType] || (c.atsType === 'lever' && host === 'jobs.eu.lever.co')).toBe(true);
         expect(c.tags).toContain('verified-board');
         expect(c.verifiedAt).toBeTruthy();
         expect(c.jobCount).toBeGreaterThanOrEqual(5);
@@ -33,10 +35,12 @@ describe('Company Directory & ATS Detector', () => {
       }
     });
 
-    it('is mostly US employers', () => {
+    it('is mostly US employers or employers hiring remotely', () => {
+      // Remote-friendly boards anywhere are kept for remote seekers outside the US (2026-12-02);
+      // on-site boards outside the US stay a small share.
       const companies = loadBundledDirectory();
-      const us = companies.filter((c) => c.country === 'US').length;
-      expect(us / companies.length).toBeGreaterThanOrEqual(0.88);
+      const usOrRemote = companies.filter((c) => c.country === 'US' || (c.remoteShare ?? 0) >= 0.15).length;
+      expect(usOrRemote / companies.length).toBeGreaterThanOrEqual(0.88);
     });
 
     it('contains none of the word-list slugs the old generator invented', () => {

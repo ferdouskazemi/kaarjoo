@@ -2,6 +2,7 @@ import { matchesSearchTitleAndLocation, type EmploymentType, type JobPosting, ty
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
+import { EU_API, US_API, euBoards, leverApiHost } from './leverHost.js';
 
 interface LeverPostingRaw {
   id: string;
@@ -53,14 +54,23 @@ export class LeverAdapter implements SourceAdapter {
       return;
     }
 
-    const url = `https://api.lever.co/v0/postings/${encodeURIComponent(companySlug)}?mode=json`;
-
     try {
-      const res = await ctx.httpClient.fetch(url, {
-        rateLimitPerMinute: this.rateLimit.requestsPerMinute,
-        concurrency: this.rateLimit.concurrency,
-        signal: ctx.abortSignal,
-      });
+      const list = (host: string) =>
+        ctx.httpClient.fetch(`https://${host}/v0/postings/${encodeURIComponent(companySlug)}?mode=json`, {
+          rateLimitPerMinute: this.rateLimit.requestsPerMinute,
+          concurrency: this.rateLimit.concurrency,
+          signal: ctx.abortSignal,
+        });
+      const firstHost = leverApiHost(null, companySlug);
+      let res = await list(firstHost);
+      // Not on the US servers: an EU-hosted board.
+      if (res.status === 404 && firstHost === US_API) {
+        const eu = await list(EU_API);
+        if (eu.status === 200) {
+          euBoards.add(companySlug.toLowerCase());
+          res = eu;
+        }
+      }
 
       const postings = await res.json<LeverPostingRaw[]>();
       if (!Array.isArray(postings)) return;
@@ -127,7 +137,7 @@ export class LeverAdapter implements SourceAdapter {
     let posting = stub.extra?.cachedPosting as LeverPostingRaw | undefined;
 
     if (!posting || !posting.description) {
-      const detailUrl = `https://api.lever.co/v0/postings/${encodeURIComponent(companySlug)}/${rawId}`;
+      const detailUrl = `https://${leverApiHost(stub.url, companySlug)}/v0/postings/${encodeURIComponent(companySlug)}/${rawId}`;
       const res = await ctx.httpClient.fetch(detailUrl, {
         rateLimitPerMinute: this.rateLimit.requestsPerMinute,
         signal: ctx.abortSignal,

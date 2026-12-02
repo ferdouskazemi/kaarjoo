@@ -119,4 +119,23 @@ describe('Deterministic Experience Extractor', () => {
     expect(items[0].achievements).toEqual(['Built custom modules for five client sites']);
     expect(items[1].achievements).toEqual(['Built a storefront theme']);
   });
+
+  it("keeps each job's technologies line as the skills that job used", () => {
+    const items = extractExperiences(`
+      Northwind Labs, Remote • 2021 - 2023
+      Frontend Developer (2021 March – 2023 May)
+      • Built the customer dashboard
+      Technologies: TypeScript, React, Next.js, Figma,
+      Chart.js, Mapbox
+      Contoso Studio, Berlin • 2019 - 2021
+      Web Developer
+      Tools: WordPress; PHP
+    `);
+    expect(items.map((e) => e.skillsUsed)).toEqual([
+      ['TypeScript', 'React', 'Next.js', 'Figma', 'Chart.js', 'Mapbox'],
+      ['WordPress', 'PHP'],
+    ]);
+    expect(items[0].achievements).toEqual(['Built the customer dashboard']);
+    expect(items[1].title).toBe('Web Developer');
+  });
 });

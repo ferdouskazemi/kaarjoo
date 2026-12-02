@@ -12,6 +12,8 @@ export interface DatedExperience {
 export interface YearsOfExperience {
   /** Whole years, rounded down (overlapping jobs are counted once). */
   years: number;
+  /** The same time in months (overlapping jobs counted once). */
+  months: number;
   /** How many jobs had a readable start date. */
   jobs: number;
   /** The earliest start, as YYYY-MM. */
@@ -68,6 +70,7 @@ export function yearsOfExperience(experiences: readonly DatedExperience[] | null
   const first = spans[0][0];
   return {
     years: Math.floor(months / 12),
+    months,
     jobs: spans.length,
     since: `${Math.floor(first / 12)}-${String((first % 12) + 1).padStart(2, '0')}`,
   };

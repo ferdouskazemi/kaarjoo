@@ -105,3 +105,26 @@ export function remotiveCategoryFor(query: SearchQuery): string | undefined {
   }
   return undefined;
 }
+
+const GENERIC_TITLE_WORDS = new Set(['senior', 'junior', 'lead', 'staff', 'principal', 'developer', 'engineer', 'designer', 'manager', 'specialist', 'remote', 'sr', 'jr', 'mid', 'level']);
+
+/**
+ * One keyword per search term for boards that search by keyword (Jobicy tags, the Hacker News
+ * search): "Senior React developer" -> "react", "Front-End Developer" -> "frontend".
+ */
+export function remoteSearchKeywords(query: SearchQuery, max: number): string[] {
+  const out: string[] = [];
+  for (const term of remoteSearchTerms(query, max + 2)) {
+    const words = term
+      .toLowerCase()
+      .replace(/\bfront[- ]end\b/g, 'frontend')
+      .replace(/\bback[- ]end\b/g, 'backend')
+      .replace(/[^a-z0-9+#. -]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const keyword = words.find((w) => !GENERIC_TITLE_WORDS.has(w)) ?? words[0];
+    if (keyword && !out.includes(keyword)) out.push(keyword);
+    if (out.length >= max) break;
+  }
+  return out;
+}

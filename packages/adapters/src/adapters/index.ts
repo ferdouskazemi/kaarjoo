@@ -26,6 +26,8 @@ import { ReliefWebAdapter } from './reliefweb.js';
 import { UNjobsAdapter } from './unjobs.js';
 import { AcbarAdapter } from './acbar.js';
 import { JobsAfAdapter } from './jobsaf.js';
+import { JobicyAdapter } from './jobicy.js';
+import { HackerNewsAdapter } from './hackernews.js';
 
 export * from './greenhouse.js';
 export * from './lever.js';
@@ -54,6 +56,8 @@ export * from './reliefweb.js';
 export * from './unjobs.js';
 export * from './acbar.js';
 export * from './jobsaf.js';
+export * from './jobicy.js';
+export * from './hackernews.js';
 
 export class AdapterRegistry {
   private adapters = new Map<string, SourceAdapter>();
@@ -78,6 +82,8 @@ export class AdapterRegistry {
     this.register(new WorkdayAdapter());
     this.register(new RemotiveAdapter());
     this.register(new RemoteOKAdapter());
+    this.register(new JobicyAdapter());
+    this.register(new HackerNewsAdapter());
     this.register(new WorkingNomadsAdapter());
     this.register(new HimalayasAdapter());
     this.register(new ReliefWebAdapter());

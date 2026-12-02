@@ -153,9 +153,12 @@ export function extractSkills(text: string, explicitSkillsLines?: string[]): Ski
 
   const addSkill = (item: SkillItem) => {
     const normName = normalizeForLookup(item.name);
-    if (seenIds.has(item.escoId || item.id) || seenNames.has(normName)) return;
+    // "Map Box" and "MapBox", "Next JS" and "Next.js" are one skill.
+    const compact = normName.replace(/[\s.\-_]+/g, '');
+    if (seenIds.has(item.escoId || item.id) || seenNames.has(normName) || seenNames.has(compact)) return;
     if (item.escoId) seenIds.add(item.escoId);
     seenNames.add(normName);
+    seenNames.add(compact);
     matchedSkills.push(item);
   };
 
@@ -213,5 +216,45 @@ export function extractSkills(text: string, explicitSkillsLines?: string[]): Ski
     }
   }
 
+  // 3. A skill list outside the skills section ("Platform: HubSpot, Hotjar, GTM, Map Box, Chart.js"):
+  // when at least two of its items are known skills, the rest are skills too (resume-matcher's
+  // restore_skills_from_markdown). The owner's r\u00e9sum\u00e9 lost Hotjar, GTM and Mapbox this way.
+  const explicit = new Set((explicitSkillsLines ?? []).map((l) => l.trim()));
+  for (const line of text.split(/\r?\n/)) {
+    if (explicit.has(line.trim())) continue;
+    const tokens = skillListTokens(line);
+    if (!tokens) continue;
+    const known = tokens.map((t) => canonicalFor(t));
+    if (known.filter(Boolean).length < 2) continue;
+    tokens.forEach((token, i) => {
+      const canonical = known[i];
+      if (canonical) {
+        addSkill({ id: `skill_${canonical.escoId}`, name: canonical.canonicalName, escoId: canonical.escoId, category: canonical.category });
+        return;
+      }
+      const slug = normalizeForLookup(token).replace(/[^a-z0-9\u0600-\u06ff]+/g, '_').replace(/^_|_$/g, '');
+      if (slug) addSkill({ id: `skill_custom_${slug}`, name: token, category: 'Domain Skill' });
+    });
+  }
+
   return matchedSkills;
+}
+
+function canonicalFor(token: string): CanonicalSkill | undefined {
+  const norm = normalizeForLookup(token);
+  return CANONICAL_SKILLS_TAXONOMY.find((sk) => normalizeForLookup(sk.canonicalName) === norm || sk.aliases.some((a) => normalizeForLookup(a) === norm));
+}
+
+/** The items of a line that reads as a list of short names (3+ items, none a sentence), or null. */
+function skillListTokens(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!/[,\u060c;|\u2022\u00b7]/.test(trimmed)) return null;
+  const tokens = splitExplicitSkillLine(trimmed)
+    .flatMap((t) => t.split(/\s+&\s+/))
+    .map((t) => t.replace(/[.]+$/, '').trim())
+    .filter(Boolean);
+  // A long item ("Shopify Admin and Theme Editor") is left out; too many of them and it is prose.
+  const short = tokens.filter((t) => t.length <= 30 && t.split(/\s+/).length <= 4);
+  if (short.length < 3 || short.length < tokens.length * (2 / 3)) return null;
+  return short;
 }

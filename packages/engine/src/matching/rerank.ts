@@ -107,6 +107,28 @@ export function evaluateRerank(
   };
 }
 
+export interface RankContext {
+  /** Skill rarity across the jobs ranked together (skillRarity). */
+  skillRarity?: Map<string, number>;
+  now?: number;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A small nudge for how fresh a posting is (career-agent's freshness curve, gentler): +3 within
+ * 3 days, +2 within a week, 0 up to three weeks, then -1 per week down to -8. No date, no nudge.
+ */
+export function freshnessAdjustment(postedAt: string | undefined | null, now: number = Date.now()): number {
+  const t = postedAt ? Date.parse(postedAt) : NaN;
+  if (!Number.isFinite(t)) return 0;
+  const days = Math.max(0, (now - t) / DAY_MS);
+  if (days <= 3) return 3;
+  if (days <= 7) return 2;
+  if (days <= 21) return 0;
+  return -Math.min(8, Math.ceil((days - 21) / 7));
+}
+
 /**
  * Computes full calibrated match between profile and job posting.
  */
@@ -114,11 +136,12 @@ export function rankJob(
   profile: UserProfile,
   job: JobPosting,
   preferences?: UserPreferences,
-  weights: MatchWeights = DEFAULT_MATCH_WEIGHTS
+  weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
+  ctx: RankContext = {}
 ): MatchResult {
   const hardFilter = evaluateHardFilters(profile, job, preferences);
   const semantic = defaultSemanticEmbedder.computeSemanticMatch(profile, job);
-  const skillCoverage = evaluateSkillCoverage(profile, job);
+  const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: ctx.skillRarity });
   const rerank = evaluateRerank(profile, job, hardFilter, semantic, skillCoverage);
 
   let overallScore = 0;
@@ -135,7 +158,7 @@ export function rankJob(
       weightedSemantic * weights.semantic +
       skillCoverage.score * weights.skillCoverage +
       rerank.score * weights.rerank
-    );
+    ) + freshnessAdjustment(job.postedAt, ctx.now);
   }
 
   overallScore = Math.max(0, Math.min(100, overallScore));
@@ -167,11 +190,11 @@ export async function rankJobAsync(
   preferences?: UserPreferences,
   weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
   runtime: LocalLlamaRuntime = defaultLlamaRuntime,
-  options: { allowLlm?: boolean } = {}
+  options: { allowLlm?: boolean } & RankContext = {}
 ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
   const hardFilter = evaluateHardFilters(profile, job, preferences);
   const semantic = await defaultSemanticEmbedder.computeSemanticMatchAsync(profile, job, runtime);
-  const skillCoverage = evaluateSkillCoverage(profile, job);
+  const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: options.skillRarity });
 
   let rerank = evaluateRerank(profile, job, hardFilter, semantic, skillCoverage);
   let scoringMode: 'local-ai' | 'rule-fallback' = 'rule-fallback';
@@ -201,7 +224,7 @@ export async function rankJobAsync(
         weightedSemantic * weights.semantic +
         skillCoverage.score * weights.skillCoverage +
         rerank.score * weights.rerank
-    );
+    ) + freshnessAdjustment(job.postedAt, options.now);
   }
 
   overallScore = Math.max(0, Math.min(100, overallScore));
