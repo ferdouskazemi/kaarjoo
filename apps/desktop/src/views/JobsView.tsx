@@ -21,7 +21,8 @@ import {
   X,
   GraduationCap,
 } from 'lucide-react';
-import { checkJobConditions, classifyApplyMethod, isBatchApplicable, readAcademicPosting, type ApplyMethod, type AtsType, type JobCondition } from '@kaarjoo/shared';
+import { checkJobConditions, classifyApplyMethod, distanceFromHome, isBatchApplicable, readAcademicPosting, type ApplyMethod, type AtsType, type CollegeDirectory, type HomePlace, type JobCondition } from '@kaarjoo/shared';
+import { useCollegeDirectory, useHomePlace } from '../utils/academic.js';
 import type { DisplayJob } from '../components/jobs/JobCard.js';
 import { JobDetailDrawer } from '../components/jobs/JobDetailDrawer.js';
 import { academicFactsFromSettings } from '../components/jobs/AcademicPanel.js';
@@ -71,15 +72,21 @@ interface AcademicListInfo {
   evening: boolean;
   weekend: boolean;
   hasPay: boolean;
+  /** Straight-line miles and drive minutes from home, when home and the college are known (Phase 5B). */
+  distance?: { miles: number; minutes: number };
 }
+
+type DistanceFilter = 'any' | '10' | '25' | '50' | '100';
 
 type AcademicFilter = 'any' | 'academic' | 'pool' | 'adjunct' | 'online' | 'in_person' | 'evening' | 'weekend' | 'pay';
 
 /** What the list shows of an academic posting, read by the shared academic rules. */
-function academicListInfo(j: JobPostingDto): AcademicListInfo | undefined {
+function academicListInfo(j: JobPostingDto, directory?: CollegeDirectory, home?: (HomePlace & { speedMph: number }) | null): AcademicListInfo | undefined {
   const posting = readAcademicPosting(j.title, j.descriptionMarkdown || '', j.company);
   if (!posting.role.isAcademic) return undefined;
+  const college = directory && home ? directory.forJob({ company: j.company, location: j.location, urls: [j.applyUrl, j.canonicalUrl] }) : undefined;
   return {
+    distance: college && home ? distanceFromHome(home, college, home.speedMph) : undefined,
     pool: posting.role.isPool,
     partTime: posting.role.partTime,
     online: posting.modality === 'online' || posting.modality === 'hybrid' || posting.role.appointments.includes('online'),
@@ -138,6 +145,9 @@ export const JobsView: React.FC = () => {
   // Newest posting first (owner, 2026-12-02: "sort the best matches by the most recent posting
   // time"); the match score breaks ties. "Best match" stays one click away.
   const [sortOrder, setSortOrder] = useState<'match' | 'newest'>('newest');
+  const [distanceFilter, setDistanceFilter] = useState<DistanceFilter>('any');
+  const { data: collegeDirectory } = useCollegeDirectory();
+  const homePlace = useHomePlace();
   // Manual-only jobs stay visible (marked and not selectable) so the tab counts always match the list.
   const [fillableOnly, setFillableOnly] = useState(false);
   const [academicFilter, setAcademicFilter] = useState<AcademicFilter>('any');
@@ -176,13 +186,13 @@ export const JobsView: React.FC = () => {
       isNew: isNewJob(j.firstSeen, cutoff),
       companyLogoUrl: j.companyLogoUrl ?? undefined,
       conditions: checkJobConditions(j.descriptionMarkdown || '', candidate),
-      academic: academicListInfo(j),
+      academic: academicListInfo(j, collegeDirectory, homePlace),
   });
   const jobs: ListJob[] = useMemo(() => {
     const cutoff = newJobsCutoff(savedJobs.map((j) => j.firstSeen));
     return savedJobs.map((j) => toListJob(j, cutoff));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedJobs, candidate]);
+  }, [savedJobs, candidate, collegeDirectory, homePlace]);
 
   // Every filter except the tab, so each tab's count is exactly the number of rows it shows.
   const filtered = useMemo(() => {
@@ -204,10 +214,15 @@ export const JobsView: React.FC = () => {
         if (academicFilter === 'weekend' && !a.weekend) return false;
         if (academicFilter === 'pay' && !a.hasPay) return false;
       }
+      // Within a distance of home: online teaching has no commute; unknown distances are left out.
+      if (distanceFilter !== 'any') {
+        const a = j.academic;
+        if (!a || (!a.online && !(a.distance && a.distance.miles <= Number(distanceFilter)))) return false;
+      }
       if (q && !`${j.title} ${j.company} ${j.location ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [jobs, remoteOnly, newOnly, methodFilter, fillableOnly, postedFilter, academicFilter, query]);
+  }, [jobs, remoteOnly, newOnly, methodFilter, fillableOnly, postedFilter, academicFilter, distanceFilter, query]);
   const hasAcademicJobs = useMemo(() => jobs.some((j) => j.academic), [jobs]);
 
   const isGood = (j: ListJob) => (j.matchScore ?? 0) >= GOOD_MATCH_SCORE;
@@ -508,6 +523,16 @@ export const JobsView: React.FC = () => {
                   <option value="pay">{t('academic.filter.pay')}</option>
                 </select>
               )}
+              {homePlace && (hasAcademicJobs || distanceFilter !== 'any') && (
+                <select value={distanceFilter} onChange={(e) => setDistanceFilter(e.target.value as DistanceFilter)} aria-label={t('academic.home.filterLabel')} className={selectClass}>
+                  <option value="any">{t('academic.home.anyDistance')}</option>
+                  {(['10', '25', '50', '100'] as const).map((m) => (
+                    <option key={m} value={m}>
+                      {t('academic.home.within', { miles: formatNumber(Number(m), i18n.language) })}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'match' | 'newest')} aria-label={t('jobs.sortLabel')} className={selectClass}>
                 <option value="match">{t('jobs.sortBestMatch')}</option>
                 <option value="newest">{t('jobs.sortNewest')}</option>
@@ -750,6 +775,11 @@ export const JobsView: React.FC = () => {
                               <Badge tone="ok" className="shrink-0 gap-1">
                                 <GraduationCap className="w-3 h-3" aria-hidden="true" />
                                 {job.academic.pool ? t('academic.badge.pool') : t('academic.badge.academic')}
+                              </Badge>
+                            )}
+                            {isLead && job.academic?.distance && (
+                              <Badge tone="neutral" className="shrink-0" title={t('academic.home.distanceHint')}>
+                                {t('academic.home.distance', { miles: formatNumber(Math.round(job.academic.distance.miles), i18n.language), minutes: formatNumber(job.academic.distance.minutes, i18n.language) })}
                               </Badge>
                             )}
                             {isLead &&

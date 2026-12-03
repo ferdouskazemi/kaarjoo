@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Calculator, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, MessageSquare, Users, Wallet } from 'lucide-react';
-import { academicJobFit, disciplinesInText, equivalencyPlan, normalizePay, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { academicJobFit, disciplinesInText, distanceFromHome, equivalencyPlan, normalizePay, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -10,6 +10,9 @@ export interface AcademicJobLike {
   title: string;
   company: string;
   descriptionMarkdown?: string | null;
+  location?: string | null;
+  applyUrl?: string | null;
+  canonicalUrl?: string | null;
 }
 import { formatNumber } from '../../utils/formatters.js';
 import { AcademicDocumentsDialog, documentsReadyFor, draftKey, parseDrafts, placeholdersOf, type Drafts } from '../academic/AcademicDocumentsDialog.js';
@@ -17,6 +20,7 @@ import { Button } from '../ui/Button.js';
 import { DepartmentContactsDialog } from '../academic/DepartmentContactsDialog.js';
 import { InterviewCoachDialog } from '../academic/InterviewCoachDialog.js';
 import { IncomePlannerDialog } from '../academic/IncomePlannerDialog.js';
+import { useCollegeDirectory, useHomePlace } from '../../utils/academic.js';
 
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
@@ -73,6 +77,14 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
   const [netOpen, setNetOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
   const [incomeOpen, setIncomeOpen] = useState(false);
+  // Phase 5B: the institution behind the posting, and its distance from home.
+  const { data: directory } = useCollegeDirectory();
+  const home = useHomePlace();
+  const college = useMemo(
+    () => directory?.forJob({ company: job.company, location: job.location, urls: [job.applyUrl, job.canonicalUrl] }),
+    [directory, job.company, job.location, job.applyUrl, job.canonicalUrl]
+  );
+  const away = college && home ? distanceFromHome(home, college, home.speedMph) : null;
   const ready = useMemo(() => documentsReadyFor(facts?.drafts ?? {}, job), [facts?.drafts, job]);
   const fit = useMemo(
     () =>
@@ -197,6 +209,21 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
             <dt className="text-muted">{t('academic.panel.startTerm')}</dt>
             <dd className="text-text font-medium" dir="ltr">
               {posting.startTerm}
+            </dd>
+          </div>
+        )}
+        {college && (
+          <div>
+            <dt className="text-muted">{t('academic.panel.institution')}</dt>
+            <dd className="text-text font-medium">
+              {t(`academic.coach.inst.${college.kind}`)}
+              <span className="text-muted font-normal" dir="ltr">
+                {' '}
+                · {college.city}, {college.state}
+              </span>
+              {away && (
+                <div className="text-[11px] font-normal text-muted">{t('academic.home.distanceLong', { miles: n(Math.round(away.miles)), minutes: n(away.minutes) })}</div>
+              )}
             </dd>
           </div>
         )}
@@ -343,7 +370,7 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
       <p className="text-[11px] text-muted leading-relaxed">{t('academic.panel.disclaimer')}</p>
       {docsOpen && <AcademicDocumentsDialog job={job} onClose={() => setDocsOpen(false)} />}
       {incomeOpen && <IncomePlannerDialog focusJobId={job.id} onClose={() => setIncomeOpen(false)} />}
-      {coachOpen && <InterviewCoachDialog job={job} onClose={() => setCoachOpen(false)} />}
+      {coachOpen && <InterviewCoachDialog job={job} institutionType={college?.kind} onClose={() => setCoachOpen(false)} />}
       {netOpen && <DepartmentContactsDialog institution={job.company} subject={subjectOf(job.title)} onClose={() => setNetOpen(false)} />}
     </section>
   );

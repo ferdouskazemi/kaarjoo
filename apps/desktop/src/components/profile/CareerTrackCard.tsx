@@ -8,6 +8,7 @@ import { SegmentedControl } from '../ui/SegmentedControl.js';
 import { AcademicProfileCard } from './AcademicProfileCard.js';
 import { CredentialsCard } from './CredentialsCard.js';
 import { BrowsePortalsCard } from './BrowsePortalsCard.js';
+import { HomeDistanceSetting } from './HomeDistanceSetting.js';
 
 export type CareerTrack = 'industry' | 'academic' | 'both';
 
@@ -161,6 +162,7 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
               )}
             </div>
             {foreign === 'yes' && evaluated !== 'yes' && <p className="text-[11px] text-text-2 leading-relaxed">{t('academic.foreign.hint')}</p>}
+            <HomeDistanceSetting />
           </>
         )}
       </CardContent>

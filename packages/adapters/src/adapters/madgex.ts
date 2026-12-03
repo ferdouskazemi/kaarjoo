@@ -4,7 +4,7 @@ import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import { extractJobPostingJsonLd } from '../extractors/jsonld.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
-import { academicSearchWords, firstWantedStateName, matchesAcademicTarget, targetDisciplineIds, usLocationOk, withoutTracking } from './academicCommon.js';
+import { academicSearchWords, directoryForSearch, firstWantedStateName, matchesAcademicTarget, targetDisciplineIds, usLocationOk, withoutTracking } from './academicCommon.js';
 
 /**
  * Higher-education job boards on the Madgex platform, read through the RSS feed each board
@@ -37,6 +37,7 @@ export class InsideHigherEdAdapter implements SourceAdapter {
     // Many listings give a city only, so a search in one state also names the state: the board's
     // keyword search covers the whole ad, its place included.
     const state = firstWantedStateName(query);
+    const directory = await directoryForSearch(query);
     const seen = new Set<string>();
     let count = 0;
     for (const [wi, word] of words.entries()) {
@@ -63,7 +64,7 @@ export class InsideHigherEdAdapter implements SourceAdapter {
           if (seen.has(link)) continue;
           seen.add(link);
           if (!matchesAcademicTarget(targets, item.title, item.snippet, item.employer)) continue;
-          if (!usLocationOk(query, item.location, item.snippet)) continue;
+          if (!usLocationOk(query, item.location, item.snippet, item.employer, directory)) continue;
           count++;
           yield {
             id: `ihe_${(/\/job\/(\d+)/.exec(link)?.[1] ?? encodeURIComponent(link))}`,

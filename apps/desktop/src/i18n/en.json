@@ -1206,7 +1206,8 @@
       "documents": "Documents to send",
       "todo": "Before you apply",
       "nothingMissing": "Nothing missing that Kaarjoo can see.",
-      "disclaimer": "Subject fit compares the subject with your degrees. It is not the chance of being hired; the college decides."
+      "disclaimer": "Subject fit compares the subject with your degrees. It is not the chance of being hired; the college decides.",
+      "institution": "Institution"
     },
     "reason": {
       "degree_in_discipline": "Your {{degree}} in {{subject}} meets the {{discipline}} minimum qualifications.",
@@ -1429,7 +1430,11 @@
     },
     "portals": {
       "title": "College job sites to check yourself",
-      "desc": "Most California community college districts post their adjunct pools on systems that do not allow automated reading (PeopleAdmin, SchoolJobs, Cornerstone). Kaarjoo respects that, so open these yourself; UC campuses, the CSU board and several university Workday sites are already searched for you."
+      "desc": "Most California community college districts post their adjunct pools on systems that do not allow automated reading (PeopleAdmin, SchoolJobs, Cornerstone). Kaarjoo respects that, so open these yourself; UC campuses, the CSU board and several university Workday sites are already searched for you.",
+      "findTitle": "Find any US college",
+      "findPlaceholder": "College name or city",
+      "findNone": "No college matches these words.",
+      "findHint": "From a list of 3,969 degree-granting US colleges and universities (IPEDS). Most colleges post faculty jobs under Human Resources or Employment on their own website."
     },
     "tracker": {
       "title": "Academic applications",
@@ -1677,6 +1682,21 @@
       "overLoad": "Over the part-time limit at this college. Colleges in one district share the limit.",
       "californiaRule": "California: part-time faculty may teach up to {{share}}% of a full-time load in one district (Education Code 87482.5). Check your district's contract.",
       "disclaimer": "Estimates before taxes, from the pay in each ad and the assumptions above. Pay schedules, lab hours and load rules differ by college; check each college's salary schedule."
+    },
+    "home": {
+      "title": "Home ZIP code (for distance)",
+      "zipPlaceholder": "ZIP",
+      "speed": "Usual driving speed (mph)",
+      "hint": "Enter a US ZIP code to see how far each college is. Kaarjoo places it with its own list of colleges; no map service is used.",
+      "found": "Home placed at {{label}}. Drive times assume {{speed}} mph and roads about 30% longer than a straight line.",
+      "foundArea": "Home placed roughly at the colleges of {{label}} (no college in this exact ZIP). Drive times assume {{speed}} mph.",
+      "notFound": "This ZIP code could not be placed with the college list.",
+      "filterLabel": "Distance from home",
+      "anyDistance": "Any distance",
+      "within": "Within {{miles}} miles",
+      "distance": "{{miles}} mi · ~{{minutes}} min",
+      "distanceLong": "{{miles}} miles from home in a straight line, about {{minutes}} minutes by car",
+      "distanceHint": "Straight-line distance from your home ZIP code and an estimated drive"
     }
   }
 }

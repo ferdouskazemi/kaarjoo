@@ -84,8 +84,10 @@ interface AiFeedback {
  */
 export const InterviewCoachDialog: React.FC<{
   job?: CoachJob | null;
+  /** The college directory's kind (Carnegie classification), when the institution is known. */
+  institutionType?: InstitutionType;
   onClose: () => void;
-}> = ({ job, onClose }) => {
+}> = ({ job, institutionType, onClose }) => {
   const { t } = useTranslation();
   const [tab, setTab] = useState<'practice' | 'demo'>('practice');
 
@@ -101,7 +103,7 @@ export const InterviewCoachDialog: React.FC<{
       topicHint: disciplinesInText(job.title)[0]?.discipline.name ?? '',
     };
   }, [job]);
-  const [institution, setInstitution] = useState<InstitutionType>(fromJob?.institution ?? 'community_college');
+  const [institution, setInstitution] = useState<InstitutionType>(institutionType ?? fromJob?.institution ?? 'community_college');
   const [appointment, setAppointment] = useState<'part_time' | 'full_time'>(fromJob?.appointment ?? 'part_time');
   const [field, setField] = useState<DisciplineField | ''>(fromJob?.field ?? '');
   const online = fromJob?.online ?? false;

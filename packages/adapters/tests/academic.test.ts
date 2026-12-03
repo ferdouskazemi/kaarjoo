@@ -191,3 +191,18 @@ describe('EconJobMarket (JSON)', () => {
     expect(jobs[0]).toMatchObject({ id: 'ejm_1', location: 'Austin, TX' });
   });
 });
+
+describe('city-only postings placed by the college directory (ADR 0002, Phase 5B)', () => {
+  it('keeps a city-only posting in the searched state and drops one in another state', async () => {
+    const { loadCollegeDirectory } = await import('@kaarjoo/shared');
+    const dir = await loadCollegeDirectory();
+    const florida = { locations: ['Gainesville, FL'] } as never;
+    const georgia = { locations: ['Atlanta, GA'] } as never;
+    expect(usLocationOk(florida, 'Gainesville', '', 'University of Florida', dir)).toBe(true);
+    expect(usLocationOk(georgia, 'Gainesville', '', 'University of Florida', dir)).toBe(false);
+    // An employer the directory does not know is kept, as before.
+    expect(usLocationOk(georgia, 'Gainesville', '', 'Example Unknown Institute', dir)).toBe(true);
+    // A place that names its state decides on its own.
+    expect(usLocationOk(georgia, 'Gainesville, GA', '', 'University of Florida', dir)).toBe(true);
+  });
+});

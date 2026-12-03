@@ -10,3 +10,4 @@ export * from './formQuestions.js';
 export * from './networking.js';
 export * from './interviewCoach.js';
 export * from './income.js';
+export * from './collegeDirectory.js';

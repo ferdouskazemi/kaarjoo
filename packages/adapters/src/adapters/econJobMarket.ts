@@ -2,7 +2,7 @@ import type { JobPosting, JobStub, SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
-import { FeedCache, targetDisciplineIds, usLocationOk, usStatesIn } from './academicCommon.js';
+import { directoryForSearch, FeedCache, targetDisciplineIds, usLocationOk, usStatesIn } from './academicCommon.js';
 
 /**
  * EconJobMarket: academic and research jobs in economics, from its documented public JSON feed
@@ -59,6 +59,7 @@ export class EconJobMarketAdapter implements SourceAdapter {
     }
     const usSearch = (query.locations ?? []).some((l) => usStatesIn(l).length > 0 || /\b(united states|usa)\b/i.test(l));
     const now = Date.now();
+    const directory = await directoryForSearch(query);
     let count = 0;
     for (const ad of ads) {
       if (count >= limit) break;
@@ -69,7 +70,7 @@ export class EconJobMarketAdapter implements SourceAdapter {
       const country = loc?.country_code ?? '';
       if (usSearch && country && country !== 'US') continue;
       const place = [loc?.city, loc?.state, country && country !== 'US' ? country : ''].filter(Boolean).join(', ');
-      if (country === 'US' && !usLocationOk(query, place)) continue;
+      if (country === 'US' && !usLocationOk(query, place, '', ad.name, directory)) continue;
       const types = (ad.position_types ?? []).map((p) => p.name).filter(Boolean).join(', ');
       count++;
       yield {

@@ -1,4 +1,4 @@
-import { classifyAcademicRole, DISCIPLINES, disciplinesInText, hasTerm, type SearchQuery } from '@kaarjoo/shared';
+import { classifyAcademicRole, DISCIPLINES, disciplinesInText, hasTerm, loadCollegeDirectory, type CollegeDirectory, type SearchQuery } from '@kaarjoo/shared';
 
 /**
  * Shared filters for the academic job boards (ADR 0002): a posting is kept when it is a college
@@ -97,14 +97,23 @@ export function usStatesIn(place: string): string[] {
  * same states (and online ones); a search with no US place keeps every posting, since academic
  * postings are filtered by subject, not by the applicant's current city.
  */
-export function usLocationOk(query: SearchQuery, place: string | undefined, text = ''): boolean {
+export function usLocationOk(query: SearchQuery, place: string | undefined, text = '', employer?: string, directory?: CollegeDirectory | null): boolean {
   const wanted = (query.locations ?? []).flatMap(usStatesIn);
   if (wanted.length === 0) return true;
   if (/\b(online|remote|distance education)\b/i.test(`${place ?? ''} ${text.slice(0, 400)}`)) return true;
   if (isOutsideUs(place)) return false;
   const have = usStatesIn(place ?? '');
-  // A city alone ("Gainesville") cannot be placed: the board was already asked for the state.
-  return have.length === 0 || have.some((s) => wanted.includes(s));
+  if (have.length > 0) return have.some((s) => wanted.includes(s));
+  // A city alone ("Gainesville"): the college directory places the employer when it knows it
+  // (ADR 0002, Phase 5B); otherwise it is kept, since the board was already asked for the state.
+  const college = employer && directory ? directory.find(employer) : undefined;
+  return college ? wanted.includes(college.state) : true;
+}
+
+/** The college directory when a search asks for US states (to place city-only postings), else null. */
+export async function directoryForSearch(query: SearchQuery): Promise<CollegeDirectory | null> {
+  if (!(query.locations ?? []).some((l) => usStatesIn(l).length > 0)) return null;
+  return loadCollegeDirectory().catch(() => null);
 }
 
 /** A link without tracking parameters, for de-duplication. */

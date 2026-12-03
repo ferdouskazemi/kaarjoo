@@ -2,7 +2,7 @@ import { load } from 'cheerio';
 import { disciplinesInText, type AtsType, type JobPosting, type JobStub, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
-import { FeedCache, matchesAcademicTarget, targetDisciplineIds, usLocationOk, usStatesIn } from './academicCommon.js';
+import { directoryForSearch, FeedCache, matchesAcademicTarget, targetDisciplineIds, usLocationOk, usStatesIn } from './academicCommon.js';
 
 /**
  * AcademicJobsOnline and MathJobs (the same software, run by Duke Mathematics; MathJobs is
@@ -119,6 +119,7 @@ class AjoFamilyAdapter implements SourceAdapter {
     }
     // A search for places in the US keeps US postings only; otherwise every country is kept.
     const usSearch = (query.locations ?? []).some((l) => usStatesIn(l).length > 0 || /\b(united states|usa|u\.s\.)\b/i.test(l));
+    const directory = await directoryForSearch(query);
     let count = 0;
     for (const item of items) {
       if (count >= limit) break;
@@ -126,7 +127,7 @@ class AjoFamilyAdapter implements SourceAdapter {
       if (usSearch && item.country && item.country !== 'US') continue;
       const employer = [item.university, item.department].filter(Boolean).join(', ');
       if (!matchesAcademicTarget(targets, item.title, item.description, employer, `${item.disciplines} ${item.department}`)) continue;
-      if (item.country === 'US' && !usLocationOk(query, place, item.description)) continue;
+      if (item.country === 'US' && !usLocationOk(query, place, item.description, item.university, directory)) continue;
       count++;
       yield {
         id: `${this.id}_${item.id}`,
