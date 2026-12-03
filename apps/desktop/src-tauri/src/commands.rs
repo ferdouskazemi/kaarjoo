@@ -471,6 +471,32 @@ pub(crate) async fn academic_profile_value(pool: &db::DbPool) -> serde_json::Val
         .unwrap_or(serde_json::Value::Null)
 }
 
+/// The academic settings a faculty application form needs (ADR 0002 Phase 7): the career
+/// track, the academic profile, the foreign-degree answers and the document drafts. The engine
+/// uses them only for academic postings.
+pub(crate) async fn academic_fill_context(pool: &db::DbPool) -> serde_json::Value {
+    let settings = db::get_all_settings(pool).await.unwrap_or_default();
+    let json_of = |key: &str| {
+        settings
+            .get(key)
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+            .unwrap_or(serde_json::Value::Null)
+    };
+    let text_of = |key: &str| {
+        settings
+            .get(key)
+            .map(|t| serde_json::Value::String(t.trim_matches('"').to_string()))
+            .unwrap_or(serde_json::Value::Null)
+    };
+    json!({
+        "careerTrack": text_of("pref.careerTrack"),
+        "academicProfile": json_of("academic.profile"),
+        "foreignDegree": text_of("pref.academic.foreignDegree"),
+        "evaluationDone": text_of("pref.academic.evaluationDone"),
+        "drafts": json_of("academic.documents"),
+    })
+}
+
 /// Reads the academic sections of the latest résumé (publications, teaching, courses,
 /// references...; ADR 0002 Phase 2), saves them as the `academic.profile` setting and returns
 /// them as JSON.
@@ -1856,7 +1882,8 @@ pub(crate) async fn execute_review_internal(
         "resumePath": resolved_resume_path,
         "coverLetterText": app.cover_letter_text,
         "coverLetterPath": app.cover_letter_path,
-        "answers": answers
+        "answers": answers,
+        "academic": academic_fill_context(&pool).await
     });
     if let Some(bounds) = window_bounds {
         params["windowBounds"] = bounds;

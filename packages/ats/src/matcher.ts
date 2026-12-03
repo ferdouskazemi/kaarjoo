@@ -188,6 +188,16 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   if (field.type === 'file') {
     // Labels are often just "Attach" (Greenhouse: ids resume / cover_letter), so ids count too.
     const fileHint = `${text} ${normalizeText(`${field.id || ''} ${field.name || ''}`.replace(/[_-]+/g, ' '))}`;
+    // Academic documents (ADR 0002, Phase 7): each its own kind, so a "Transcripts" field never
+    // receives the résumé (it did before: every other upload field was taken for the résumé).
+    if (/\b(teaching (philosophy|statement)|statement of teaching|philosophy of teaching)\b/.test(fileHint)) return 'teaching_philosophy';
+    if (/\b(research (statement|plan|agenda)|statement of research)\b/.test(fileHint)) return 'research_statement';
+    if (/\b(diversity|equity|inclusion|dei)\b/.test(fileHint) && /\b(statement|essay)\b/.test(fileHint)) return 'diversity_statement';
+    if (/\bequivalen(cy|t)\b/.test(fileHint)) return 'equivalency_document';
+    if (/\b(credential|degree|foreign|transcript) evaluation\b|\bnaces\b|\bevaluation report\b/.test(fileHint)) return 'evaluation_document';
+    if (/\btranscripts?\b/.test(fileHint)) return 'transcripts';
+    if (/\b(list of references|references|referees|recommendation|reference letters?)\b/.test(fileHint)) return 'references_document';
+    if (/\b(syllabus|syllabi|writing sample|teaching evaluations?|teaching portfolio|licen[cs]e|certificat\w*)\b/.test(fileHint)) return 'other_document';
     if (/\b(cover ?letter|letter|motivation)\b/.test(fileHint)) return 'cover_letter';
     // "Additional attachments (cover letter, portfolio…)": the cover letter is the document to add.
     if (/\b(additional|other|supporting|optional) (attachments?|documents?|files?)\b|^attachments?$/.test(text)) return 'cover_letter';

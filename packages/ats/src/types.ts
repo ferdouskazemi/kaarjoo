@@ -15,6 +15,13 @@ export interface FormFillerContext {
   coverLetterPath?: string;
   coverLetterText?: string;
   answers?: Record<string, string>;
+  /**
+   * Academic documents as PDF paths, by kind (ADR 0002, Phase 7): cv, cover_letter,
+   * teaching_philosophy, research_statement, diversity_statement, references_document,
+   * equivalency_document, other_document. A field asking for one Kaarjoo does not have is left
+   * for the user, never filled with the résumé.
+   */
+  academicDocuments?: Record<string, string>;
   /** The employer the form belongs to (for "have you worked for us before?"). */
   company?: string;
   jobTitle?: string;

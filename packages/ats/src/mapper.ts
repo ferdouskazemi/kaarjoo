@@ -1,4 +1,4 @@
-import { FormField, FormFieldOption, FilledFieldValue, ReviewChecklistItem, ExperienceItem, yearsOfExperience, degreeLevel } from '@kaarjoo/shared';
+import { FormField, FormFieldOption, FilledFieldValue, ReviewChecklistItem, ExperienceItem, yearsOfExperience, degreeLevel, academicQuestionOf, academicAnswerKey } from '@kaarjoo/shared';
 
 export { degreeLevel };
 import { FormFillerContext } from './types.js';
@@ -90,7 +90,7 @@ function normalizeQuestion(text: string): string {
 export function findAnswerBankMatch(label: string, answers: Record<string, string>): { value: string; confidence: number } | null {
   const normLabel = normalizeQuestion(label);
   if (!normLabel) return null;
-  const entries = Object.entries(answers).filter(([q, a]) => a && !KNOWN_ANSWER_KEYS.has(q));
+  const entries = Object.entries(answers).filter(([q, a]) => a && !KNOWN_ANSWER_KEYS.has(q) && !q.startsWith('academic:'));
 
   for (const [qKey, aVal] of entries) {
     if (normalizeQuestion(qKey) === normLabel) return { value: aVal, confidence: 0.98 };
@@ -295,11 +295,30 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = profile.contact.portfolioUrl || '';
         category = 'contact';
         break;
-      case 'resume':
-        value = tailoredResumePath || undefined;
-        uploadName = uploadFileName(fullName, 'Resume', tailoredResumePath);
+      case 'resume': {
+        // For a faculty post the academic CV (when written) is the résumé to send.
+        const cv = context.academicDocuments?.cv;
+        value = cv || tailoredResumePath || undefined;
+        uploadName = uploadFileName(fullName, cv ? 'CV' : 'Resume', cv || tailoredResumePath);
         category = 'documents';
         break;
+      }
+      case 'teaching_philosophy':
+      case 'research_statement':
+      case 'diversity_statement':
+      case 'equivalency_document':
+      case 'references_document':
+      case 'other_document':
+      case 'evaluation_document':
+      case 'transcripts': {
+        // Only a document Kaarjoo has (written and finished by the user); otherwise the field is
+        // left for the user to upload (transcripts and evaluations always are).
+        const path = context.academicDocuments?.[canonical];
+        value = path || undefined;
+        uploadName = path ? uploadFileName(fullName, canonical.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), path) : undefined;
+        category = 'documents';
+        break;
+      }
       case 'cover_letter':
         if (field.type === 'file') {
           // "Cover letter" / "Additional attachments (cover letter, portfolio…)" upload fields.
@@ -391,6 +410,20 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = 'Decline to self-identify';
         break;
       default: {
+        // A faculty-form question (ADR 0002, Phase 7): the user's own answer to it first, then the
+        // answer from the academic check; never the total work years for "years of college teaching".
+        const academicQ = academicQuestionOf(field.label);
+        if (academicQ) {
+          const own = findAnswerBankMatch(field.label, answers);
+          const fromCheck = answers[academicAnswerKey(academicQ)];
+          if (own || fromCheck || academicQ === 'teaching_years') {
+            value = own?.value ?? fromCheck;
+            confidence = own?.confidence ?? 0.8;
+            category = 'screening';
+            source = 'answer_bank';
+            break;
+          }
+        }
         if (canonical && ANSWER_KEYS[canonical]) {
           value = answerFor(canonical, answers);
           category = 'screening';

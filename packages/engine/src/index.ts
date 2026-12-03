@@ -19,6 +19,7 @@ import { processAndExtractProfile, refineProfileWithAi, applyAiReading, aiWouldH
 import { extractAcademicProfile } from './academic/extractProfile.js';
 import { academicProfileFrom } from './matching/academic.js';
 import { ACADEMIC_DOC_KINDS, academicMarkdownToHtml, generateAcademicDocument, type AcademicDocKind } from './academic/documents.js';
+import { academicFormAnswers, readyDraftsFor, type AcademicFillContext } from './academic/formAnswers.js';
 import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
@@ -807,6 +808,25 @@ server.register('application.closeAll', {
   },
 });
 
+/** The finished academic drafts for a job, exported as PDFs, by form upload kind. */
+async function exportAcademicDrafts(drafts: unknown, jobId: string, company: string): Promise<Record<string, string> | undefined> {
+  const ready = readyDraftsFor(drafts, jobId);
+  if (ready.length === 0) return undefined;
+  const out: Record<string, string> = {};
+  const base = company.replace(/[^\w.-]+/g, '-').slice(0, 40) || 'application';
+  for (const d of ready) {
+    try {
+      const filePath = resolveExportPath(`academic-${d.kind}-${base}.pdf`, '.pdf');
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await exportToPdf(academicMarkdownToHtml(d.markdown, d.kind), { outputPath: filePath });
+      out[d.fillKind] = filePath;
+    } catch {
+      // A document that cannot be exported is left for the user to upload.
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 server.register('application.execute', {
   inputSchema: z.object({
     id: z.string().min(1),
@@ -826,11 +846,20 @@ server.register('application.execute', {
         height: z.number(),
       })
       .optional(),
+    /** The academic settings (ADR 0002, Phase 7): answers and finished documents for faculty forms. */
+    academic: z.any().optional(),
   }),
   handler: async (params) => {
     try {
       if (params.windowBounds) {
         applicationEngine.setWindowBounds(params.windowBounds);
+      }
+      const academicCtx = (params.academic ?? null) as AcademicFillContext | null;
+      let academicDocuments: Record<string, string> | undefined;
+      if (academicCtx && params.job) {
+        // The user's own answers win over the academic ones.
+        params.answers = { ...academicFormAnswers(params.job as any, params.profile as any, academicCtx), ...(params.answers ?? {}) };
+        academicDocuments = await exportAcademicDrafts(academicCtx.drafts, params.job.id, params.job.company);
       }
       let targetId = params.id;
       let resumePath = params.tailoredResumePath || params.resumePath;
@@ -859,13 +888,16 @@ server.register('application.execute', {
           coverLetterPath,
           mode: params.mode || 'review',
           answers: params.answers,
+          academicDocuments,
         });
         targetId = queued.id;
       }
       return await applicationEngine.executeApplication(targetId, {
         ...params,
         tailoredResumePath: resumePath,
-        coverLetterPath,
+        // A finished academic cover letter when the application has none of its own.
+        coverLetterPath: coverLetterPath || academicDocuments?.cover_letter,
+        academicDocuments,
       } as any);
     } catch (err: any) {
       throw new RpcError(RpcErrorCode.BrowserAutomationError, `Application execution failed: ${err.message}`);

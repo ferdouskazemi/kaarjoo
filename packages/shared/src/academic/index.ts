@@ -6,3 +6,4 @@ export * from './academicProfile.js';
 export * from './equivalency.js';
 export * from './portals.js';
 export * from './tracker.js';
+export * from './formQuestions.js';

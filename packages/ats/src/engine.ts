@@ -110,6 +110,7 @@ export class ApplicationEngine {
   private jobDescriptions: Map<string, string> = new Map();
   /** Cover letter PDF per application id, for forms that ask for a cover letter file. */
   private coverLetterPaths: Map<string, string> = new Map();
+  private academicDocuments: Map<string, Record<string, string>> = new Map();
   private options: ApplicationEngineOptions;
 
   constructor(options: ApplicationEngineOptions = {}) {
@@ -370,6 +371,7 @@ export class ApplicationEngine {
     coverLetterPath?: string;
     mode?: ApplicationMode;
     answers?: Record<string, string>;
+    academicDocuments?: Record<string, string>;
   }): ApplicationRecord {
     const id = params.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const now = new Date().toISOString();
@@ -397,6 +399,7 @@ export class ApplicationEngine {
     this.applications.set(id, record);
     if (params.job.descriptionMarkdown) this.jobDescriptions.set(id, params.job.descriptionMarkdown);
     if (params.coverLetterPath) this.coverLetterPaths.set(id, params.coverLetterPath);
+    if (params.academicDocuments) this.academicDocuments.set(id, params.academicDocuments);
     return record;
   }
 
@@ -416,6 +419,7 @@ export class ApplicationEngine {
       coverLetterText?: string;
       coverLetterPath?: string;
       answers?: Record<string, string>;
+      academicDocuments?: Record<string, string>;
     }
   ): Promise<ApplicationRecord> {
     const running = this.fillsInFlight.get(id);
@@ -438,6 +442,7 @@ export class ApplicationEngine {
       coverLetterText?: string;
       coverLetterPath?: string;
       answers?: Record<string, string>;
+      academicDocuments?: Record<string, string>;
     }
   ): Promise<ApplicationRecord> {
     const record = this.applications.get(id);
@@ -445,6 +450,7 @@ export class ApplicationEngine {
       throw new Error(`Application with ID ${id} not found`);
     }
     if (contextParams.coverLetterPath) this.coverLetterPaths.set(id, contextParams.coverLetterPath);
+    if (contextParams.academicDocuments) this.academicDocuments.set(id, contextParams.academicDocuments);
 
     // B5: Clear any previous stop reason/message on new fill attempt
     record.status = 'filling';
@@ -469,6 +475,7 @@ export class ApplicationEngine {
             tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
             coverLetterText: contextParams.coverLetterText || record.coverLetterText,
             coverLetterPath: this.coverLetterPaths.get(id),
+            academicDocuments: this.academicDocuments.get(id),
             answers: contextParams.answers,
             company: record.company,
             jobTitle: record.jobTitle,
@@ -565,6 +572,7 @@ export class ApplicationEngine {
         tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
         coverLetterText: contextParams.coverLetterText || record.coverLetterText,
         coverLetterPath: this.coverLetterPaths.get(id),
+        academicDocuments: this.academicDocuments.get(id),
         answers: contextParams.answers,
         company: record.company,
         jobTitle: record.jobTitle,
@@ -832,7 +840,9 @@ export class ApplicationEngine {
         contextParams?.tailoredResumePath ?? session.fillContext?.tailoredResumePath ?? record.tailoredResumePath,
       coverLetterText:
         contextParams?.coverLetterText ?? session.fillContext?.coverLetterText ?? record.coverLetterText,
-      answers: contextParams?.answers ?? session.fillContext?.answers,
+      // New answers win; answers the first fill had (such as the academic ones) stay.
+      answers: contextParams?.answers ? { ...(session.fillContext?.answers ?? {}), ...contextParams.answers } : session.fillContext?.answers,
+      academicDocuments: this.academicDocuments.get(id),
       mode: record.mode,
       userEditedSelectors: session.userEditedSelectors,
     };

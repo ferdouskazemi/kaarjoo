@@ -115,3 +115,16 @@ describe('numeric answers against range options', () => {
     expect(numberFitsOption(5, 'Senior')).toBe(false);
   });
 });
+
+describe('academic upload fields', () => {
+  it('tells academic documents apart from the résumé and the cover letter', () => {
+    const f = (label: string) => ({ label, name: 'f', id: 'f', type: 'file', required: false, selector: '#f' }) as FormField;
+    expect(identifyCanonicalField(f('Statement of Teaching Philosophy'))).toBe('teaching_philosophy');
+    expect(identifyCanonicalField(f('Research Statement'))).toBe('research_statement');
+    expect(identifyCanonicalField(f('Diversity Statement'))).toBe('diversity_statement');
+    expect(identifyCanonicalField(f('Unofficial Transcripts'))).toBe('transcripts');
+    expect(identifyCanonicalField(f('Foreign Degree Evaluation'))).toBe('evaluation_document');
+    expect(identifyCanonicalField(f('Curriculum Vitae'))).toBe('resume');
+    expect(identifyCanonicalField(f('Cover Letter'))).toBe('cover_letter');
+  });
+});

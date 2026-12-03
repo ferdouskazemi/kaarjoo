@@ -93,3 +93,92 @@ describe('ATS Profile and Answer Mapper', () => {
     expect(phoneChecklist?.status).toBe('empty_required');
   });
 });
+
+describe('academic uploads (ADR 0002, Phase 7)', () => {
+  const profile = {
+    id: 'u',
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    contact: { fullName: 'Sam Rivera', email: 'sam@example.com' },
+    experiences: [],
+    education: [],
+    skills: [],
+    languages: [],
+    certifications: [],
+    targetTitles: [],
+    workAuthorization: [],
+  } as unknown as UserProfile;
+  const html = `<form>
+    <label for="cv">Curriculum Vitae</label><input type="file" id="cv" name="cv">
+    <label for="tp">Statement of Teaching Philosophy</label><input type="file" id="tp" name="tp">
+    <label for="tr">Unofficial Transcripts</label><input type="file" id="tr" name="tr">
+    <label for="eq">Equivalency Request</label><input type="file" id="eq" name="eq">
+  </form>`;
+
+  it('puts each finished document in its own field and never the CV in transcripts', () => {
+    const fields = detectFieldsFromHtml(html);
+    const mapping = mapFields(fields, {
+      profile,
+      tailoredResumePath: '/exports/resume.pdf',
+      academicDocuments: { cv: '/exports/academic-cv.pdf', teaching_philosophy: '/exports/tp.pdf' },
+    });
+    const valueOf = (id: string) => mapping.filledFields.find((f) => f.fieldId === id)?.value;
+    expect(valueOf('cv')).toBe('/exports/academic-cv.pdf');
+    expect(valueOf('tp')).toBe('/exports/tp.pdf');
+    expect(valueOf('tr')).toBeUndefined();
+    expect(valueOf('eq')).toBeUndefined();
+  });
+
+  it('falls back to the résumé for a CV field when there is no academic CV', () => {
+    const fields = detectFieldsFromHtml(html);
+    const mapping = mapFields(fields, { profile, tailoredResumePath: '/exports/resume.pdf' });
+    expect(mapping.filledFields.find((f) => f.fieldId === 'cv')?.value).toBe('/exports/resume.pdf');
+    expect(mapping.filledFields.find((f) => f.fieldId === 'tp')?.value).toBeUndefined();
+  });
+});
+
+describe('academic questions by meaning (ADR 0002, Phase 7)', () => {
+  const profile = {
+    id: 'u',
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    contact: { fullName: 'Sam Rivera', email: 'sam@example.com' },
+    experiences: [{ id: 'e1', title: 'Lab Manager', company: 'Example Labs', startDate: '2010-01', endDate: '2022-01', isCurrent: false, achievements: [], skillsUsed: [] }],
+    education: [],
+    skills: [],
+    languages: [],
+    certifications: [],
+    targetTitles: [],
+    workAuthorization: [],
+  } as unknown as UserProfile;
+  const html = `<form>
+    <label for="mq">Do you possess the minimum qualifications as stated in the job announcement?</label><select id="mq" name="mq"><option value="">Select</option><option value="y">Yes</option><option value="n">No</option></select>
+    <label for="eq">If not, are you applying on the basis of equivalency?</label><select id="eq" name="eq"><option value="">Select</option><option value="y">Yes</option><option value="n">No</option></select>
+    <label for="ty">Number of years of teaching experience at a community college or university</label><input type="text" id="ty" name="ty">
+    <label for="fd">Were any of your degrees earned outside of the United States?</label><select id="fd" name="fd"><option value="">Select</option><option value="y">Yes</option><option value="n">No</option></select>
+  </form>`;
+  const valueOf = (m: ReturnType<typeof mapFields>, id: string) => m.filledFields.find((f) => f.fieldId === id)?.displayValue;
+
+  it('answers differently worded questions from the academic check', () => {
+    const m = mapFields(detectFieldsFromHtml(html), {
+      profile,
+      answers: { 'academic:meets_minimum': 'Yes', 'academic:equivalency': 'No', 'academic:teaching_years': '3', 'academic:foreign_degree': 'Yes' },
+    });
+    expect(valueOf(m, 'mq')).toBe('Yes');
+    expect(valueOf(m, 'eq')).toBe('No');
+    expect(valueOf(m, 'ty')).toBe('3');
+    expect(valueOf(m, 'fd')).toBe('Yes');
+  });
+
+  it('lets the user\'s own answer win and never puts total work years in college teaching years', () => {
+    const m = mapFields(detectFieldsFromHtml(html), {
+      profile,
+      answers: { 'Do you possess the minimum qualifications as stated in the job announcement?': 'No', 'academic:meets_minimum': 'Yes' },
+    });
+    expect(valueOf(m, 'mq')).toBe('No');
+    expect(valueOf(m, 'ty')).toBeUndefined();
+    expect(valueOf(m, 'fd')).toBeUndefined();
+  });
+});
