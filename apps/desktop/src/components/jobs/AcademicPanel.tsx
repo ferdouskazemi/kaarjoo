@@ -1,8 +1,29 @@
-import React, { useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, Users, Wallet } from 'lucide-react';
-import { academicJobFit, disciplinesInText, equivalencyPlan, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
-import type { UserProfileDto } from '../../bindings.js';
+import React, { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  CircleDot,
+  FileText,
+  GraduationCap,
+  Info,
+  MessageSquare,
+  Users,
+  Wallet,
+} from "lucide-react";
+import {
+  academicJobFit,
+  disciplinesInText,
+  equivalencyPlan,
+  parseAcademicProfile,
+  teachingYears,
+  type AcademicGap,
+  type AcademicProfile,
+  type AcademicReason,
+  type QualificationStatus,
+} from "@kaarjoo/shared";
+import type { UserProfileDto } from "../../bindings.js";
 
 /** The parts of a job the academic check reads. */
 export interface AcademicJobLike {
@@ -11,10 +32,18 @@ export interface AcademicJobLike {
   company: string;
   descriptionMarkdown?: string | null;
 }
-import { formatNumber } from '../../utils/formatters.js';
-import { AcademicDocumentsDialog, documentsReadyFor, draftKey, parseDrafts, placeholdersOf, type Drafts } from '../academic/AcademicDocumentsDialog.js';
-import { Button } from '../ui/Button.js';
-import { DepartmentContactsDialog } from '../academic/DepartmentContactsDialog.js';
+import { formatNumber } from "../../utils/formatters.js";
+import {
+  AcademicDocumentsDialog,
+  documentsReadyFor,
+  draftKey,
+  parseDrafts,
+  placeholdersOf,
+  type Drafts,
+} from "../academic/AcademicDocumentsDialog.js";
+import { Button } from "../ui/Button.js";
+import { DepartmentContactsDialog } from "../academic/DepartmentContactsDialog.js";
+import { InterviewCoachDialog } from "../academic/InterviewCoachDialog.js";
 
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
@@ -29,27 +58,33 @@ export interface AcademicFacts {
 }
 
 /** pref.academic.* settings as the facts the academic check uses. */
-export function academicFactsFromSettings(settings?: Record<string, string> | null): AcademicFacts {
-  const f = settings?.['pref.academic.foreignDegree'];
-  const e = settings?.['pref.academic.evaluationDone'];
-  const academic = settings?.['academic.profile'] ? parseAcademicProfile(settings['academic.profile']) : null;
+export function academicFactsFromSettings(
+  settings?: Record<string, string> | null,
+): AcademicFacts {
+  const f = settings?.["pref.academic.foreignDegree"];
+  const e = settings?.["pref.academic.evaluationDone"];
+  const academic = settings?.["academic.profile"]
+    ? parseAcademicProfile(settings["academic.profile"])
+    : null;
   return {
-    foreignDegree: f === 'yes' ? true : f === 'no' ? false : null,
-    evaluationDone: e === 'yes' ? true : e === 'no' ? false : null,
+    foreignDegree: f === "yes" ? true : f === "no" ? false : null,
+    evaluationDone: e === "yes" ? true : e === "no" ? false : null,
     teachingYears: academic ? teachingYears(academic.teaching) : undefined,
-    coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
-    drafts: parseDrafts(settings?.['academic.documents']),
+    coursesTaught: academic
+      ? [...academic.coursesTaught, ...academic.canTeach]
+      : undefined,
+    drafts: parseDrafts(settings?.["academic.documents"]),
     academic,
   };
 }
 
 const STATUS_TONE: Record<QualificationStatus, string> = {
-  meets: 'border-success/40 bg-success-weak/40',
-  meets_combination: 'border-success/40 bg-success-weak/40',
-  experience_needed: 'border-accent/40 bg-accent/10',
-  equivalency: 'border-warning/40 bg-warning-weak/40',
-  not_met: 'border-danger/40 bg-danger/10',
-  unknown: 'border-border bg-surface',
+  meets: "border-success/40 bg-success-weak/40",
+  meets_combination: "border-success/40 bg-success-weak/40",
+  experience_needed: "border-accent/40 bg-accent/10",
+  equivalency: "border-warning/40 bg-warning-weak/40",
+  not_met: "border-danger/40 bg-danger/10",
+  unknown: "border-border bg-surface",
 };
 
 /**
@@ -61,55 +96,86 @@ const STATUS_TONE: Record<QualificationStatus, string> = {
 /** The subject a posting is for ("Microbiology Instructor" -> "Microbiology"), for letters. */
 const subjectOf = (title: string) => {
   const d = disciplinesInText(title)[0];
-  return d ? d.specialty?.name ?? d.discipline.name : undefined;
+  return d ? (d.specialty?.name ?? d.discipline.name) : undefined;
 };
 
-export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfileDto | null; facts?: AcademicFacts }> = ({ job, profile, facts }) => {
+export const AcademicPanel: React.FC<{
+  job: AcademicJobLike;
+  profile?: UserProfileDto | null;
+  facts?: AcademicFacts;
+}> = ({ job, profile, facts }) => {
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language);
   const [docsOpen, setDocsOpen] = useState(false);
   const [netOpen, setNetOpen] = useState(false);
-  const ready = useMemo(() => documentsReadyFor(facts?.drafts ?? {}, job), [facts?.drafts, job]);
+  const [coachOpen, setCoachOpen] = useState(false);
+  const ready = useMemo(
+    () => documentsReadyFor(facts?.drafts ?? {}, job),
+    [facts?.drafts, job],
+  );
   const fit = useMemo(
     () =>
       academicJobFit(
-        { title: job.title, description: job.descriptionMarkdown, company: job.company },
         {
-          degrees: (profile?.education ?? []).map((e) => ({ degree: e.degree, fieldOfStudy: e.fieldOfStudy, institution: e.institution })),
+          title: job.title,
+          description: job.descriptionMarkdown,
+          company: job.company,
+        },
+        {
+          degrees: (profile?.education ?? []).map((e) => ({
+            degree: e.degree,
+            fieldOfStudy: e.fieldOfStudy,
+            institution: e.institution,
+          })),
           foreignDegree: facts?.foreignDegree ?? null,
           evaluationDone: facts?.evaluationDone ?? null,
           teachingYears: facts?.teachingYears,
           coursesTaught: facts?.coursesTaught,
           documentsReady: ready,
-        }
+        },
       ),
-    [job.title, job.descriptionMarkdown, job.company, profile?.education, facts?.foreignDegree, facts?.evaluationDone, facts?.teachingYears, facts?.coursesTaught, ready]
+    [
+      job.title,
+      job.descriptionMarkdown,
+      job.company,
+      profile?.education,
+      facts?.foreignDegree,
+      facts?.evaluationDone,
+      facts?.teachingYears,
+      facts?.coursesTaught,
+      ready,
+    ],
   );
   const { posting } = fit;
   if (!posting.role.isAcademic) return null;
 
   const reasonText = (r: AcademicReason) => {
     switch (r.code) {
-      case 'specialty':
-        return t(`academic.reason.specialty.${r.fit}`, { specialty: r.specialty });
-      case 'doctorate_bonus':
-        return t('academic.reason.doctorate');
-      case 'teaching_experience':
-        return t('academic.reason.teaching_experience', { years: n(r.years) });
-      case 'taught_course':
-        return t('academic.reason.taught_course', { course: r.course });
+      case "specialty":
+        return t(`academic.reason.specialty.${r.fit}`, {
+          specialty: r.specialty,
+        });
+      case "doctorate_bonus":
+        return t("academic.reason.doctorate");
+      case "teaching_experience":
+        return t("academic.reason.teaching_experience", { years: n(r.years) });
+      case "taught_course":
+        return t("academic.reason.taught_course", { course: r.course });
       default:
-        return t(`academic.reason.${r.code}`, r as unknown as Record<string, string>);
+        return t(
+          `academic.reason.${r.code}`,
+          r as unknown as Record<string, string>,
+        );
     }
   };
   const gapText = (g: AcademicGap) => {
     switch (g.code) {
-      case 'document':
-        return t('academic.gap.document', { doc: t(`academic.doc.${g.kind}`) });
-      case 'license':
-        return t('academic.gap.license', { license: g.license });
-      case 'degree_level':
-        return t('academic.gap.degree_level', { level: g.level });
+      case "document":
+        return t("academic.gap.document", { doc: t(`academic.doc.${g.kind}`) });
+      case "license":
+        return t("academic.gap.license", { license: g.license });
+      case "degree_level":
+        return t("academic.gap.degree_level", { level: g.level });
       default:
         return t(`academic.gap.${g.code}`);
     }
@@ -122,20 +188,27 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
   ];
   const pay = posting.pay;
   const payText = pay
-    ? `$${n(pay.amount)}${pay.max ? `–$${n(pay.max)}` : ''} ${t(`academic.pay.${pay.unit}`)}`
+    ? `$${n(pay.amount)}${pay.max ? `–$${n(pay.max)}` : ""} ${t(`academic.pay.${pay.unit}`)}`
     : null;
 
   return (
-    <section className="rounded-xl border border-accent/30 bg-accent/5 p-5 flex flex-col gap-4" aria-label={t('academic.panel.title')}>
+    <section
+      className="rounded-xl border border-accent/30 bg-accent/5 p-5 flex flex-col gap-4"
+      aria-label={t("academic.panel.title")}
+    >
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <h4 className="text-sm font-semibold text-text inline-flex items-center gap-2">
           <GraduationCap className="w-4 h-4 text-accent" aria-hidden="true" />
-          {t('academic.panel.title')}
+          {t("academic.panel.title")}
         </h4>
         {fit.discipline && (
           <div className="text-end">
-            <div className="text-xs text-muted">{t('academic.panel.subjectFit')}</div>
-            <div className="text-lg font-bold text-text tabular-nums">{n(fit.subjectFit)}%</div>
+            <div className="text-xs text-muted">
+              {t("academic.panel.subjectFit")}
+            </div>
+            <div className="text-lg font-bold text-text tabular-nums">
+              {n(fit.subjectFit)}%
+            </div>
           </div>
         )}
       </div>
@@ -143,7 +216,10 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {chips.map((c) => (
-            <span key={c} className="text-xs px-2.5 py-0.5 rounded-full border border-border bg-surface text-text-2">
+            <span
+              key={c}
+              className="text-xs px-2.5 py-0.5 rounded-full border border-border bg-surface text-text-2"
+            >
               {c}
             </span>
           ))}
@@ -152,10 +228,20 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
 
       {posting.role.isPool && (
         <div className="rounded-lg border border-warning/40 bg-warning-weak/40 p-3 text-xs text-text-2 flex items-start gap-2">
-          <Info className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+          <Info
+            className="w-4 h-4 text-warning shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
           <span>
-            {t('academic.panel.poolNote')}
-            {posting.pool?.expires && <> {t('academic.panel.poolExpires', { date: posting.pool.expires })}</>}
+            {t("academic.panel.poolNote")}
+            {posting.pool?.expires && (
+              <>
+                {" "}
+                {t("academic.panel.poolExpires", {
+                  date: posting.pool.expires,
+                })}
+              </>
+            )}
           </span>
         </div>
       )}
@@ -163,10 +249,12 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         {fit.discipline && (
           <div>
-            <dt className="text-muted">{t('academic.panel.discipline')}</dt>
+            <dt className="text-muted">{t("academic.panel.discipline")}</dt>
             <dd className="text-text font-medium" dir="ltr">
               {fit.discipline.name}
-              {fit.specialty && fit.specialty.name !== fit.discipline.name ? ` · ${fit.specialty.name}` : ''}
+              {fit.specialty && fit.specialty.name !== fit.discipline.name
+                ? ` · ${fit.specialty.name}`
+                : ""}
             </dd>
           </div>
         )}
@@ -176,12 +264,14 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
               <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
               {t(`academic.deadline.${posting.deadline.kind}`)}
             </dt>
-            <dd className="text-text font-medium">{posting.deadline.date ?? '—'}</dd>
+            <dd className="text-text font-medium">
+              {posting.deadline.date ?? "—"}
+            </dd>
           </div>
         )}
         {posting.startTerm && (
           <div>
-            <dt className="text-muted">{t('academic.panel.startTerm')}</dt>
+            <dt className="text-muted">{t("academic.panel.startTerm")}</dt>
             <dd className="text-text font-medium" dir="ltr">
               {posting.startTerm}
             </dd>
@@ -191,7 +281,7 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
           <div>
             <dt className="text-muted inline-flex items-center gap-1">
               <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-              {t('academic.panel.pay')}
+              {t("academic.panel.pay")}
             </dt>
             <dd className="text-text font-medium">{payText}</dd>
           </div>
@@ -199,12 +289,22 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
       </dl>
 
       {fit.qualification && (
-        <div className={`rounded-lg border p-3 flex flex-col gap-1.5 ${STATUS_TONE[fit.qualification.status]}`}>
-          <div className="text-xs font-semibold text-text">{t(`academic.status.${fit.qualification.status}`)}</div>
+        <div
+          className={`rounded-lg border p-3 flex flex-col gap-1.5 ${STATUS_TONE[fit.qualification.status]}`}
+        >
+          <div className="text-xs font-semibold text-text">
+            {t(`academic.status.${fit.qualification.status}`)}
+          </div>
           <ul className="flex flex-col gap-1">
             {fit.reasons.map((r, i) => (
-              <li key={i} className="text-xs text-text-2 flex items-start gap-1.5">
-                <CircleDot className="w-3 h-3 mt-0.5 shrink-0 text-accent" aria-hidden="true" />
+              <li
+                key={i}
+                className="text-xs text-text-2 flex items-start gap-1.5"
+              >
+                <CircleDot
+                  className="w-3 h-3 mt-0.5 shrink-0 text-accent"
+                  aria-hidden="true"
+                />
                 <span>{reasonText(r)}</span>
               </li>
             ))}
@@ -214,8 +314,13 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
 
       {posting.minimumQualifications && (
         <div className="flex flex-col gap-1">
-          <div className="text-xs font-medium text-muted">{t('academic.panel.minQuals')}</div>
-          <blockquote className="text-xs text-text-2 border-s-2 border-border ps-3 leading-relaxed" dir="ltr">
+          <div className="text-xs font-medium text-muted">
+            {t("academic.panel.minQuals")}
+          </div>
+          <blockquote
+            className="text-xs text-text-2 border-s-2 border-border ps-3 leading-relaxed"
+            dir="ltr"
+          >
             {posting.minimumQualifications.evidence}
           </blockquote>
         </div>
@@ -225,55 +330,110 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
         <div className="flex flex-col gap-2">
           {posting.foreignDegree && (
             <div className="text-xs text-text-2 flex items-start gap-2">
-              <Info className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              <span>{posting.foreignDegree.naces ? t('academic.panel.foreignNaces') : t('academic.panel.foreign')}</span>
+              <Info
+                className="w-4 h-4 text-accent shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                {posting.foreignDegree.naces
+                  ? t("academic.panel.foreignNaces")
+                  : t("academic.panel.foreign")}
+              </span>
             </div>
           )}
           {posting.equivalency && (
             <div className="text-xs text-text-2 flex items-start gap-2">
-              <Info className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              <span>{t('academic.panel.equivalency')}</span>
+              <Info
+                className="w-4 h-4 text-accent shrink-0"
+                aria-hidden="true"
+              />
+              <span>{t("academic.panel.equivalency")}</span>
             </div>
           )}
         </div>
       )}
 
-      {fit.discipline && (fit.qualification?.status === 'equivalency' || (posting.equivalency?.offered && fit.qualification?.status !== 'meets' && fit.qualification?.status !== 'meets_combination')) && (() => {
-        const request = facts?.drafts?.[draftKey('equivalency_statement', job)];
-        const plan = equivalencyPlan(facts?.academic ?? { coursework: [], credentials: [] }, fit.discipline, {
-          foreignDegree: facts?.foreignDegree ?? null,
-          evaluationDone: facts?.evaluationDone ?? null,
-          requestReady: Boolean(request && placeholdersOf(request.markdown).length === 0),
-        });
-        return (
-          <div className="rounded-lg border border-warning/40 bg-warning-weak/30 p-3 flex flex-col gap-1.5">
-            <div className="text-xs font-semibold text-text">{t('academic.equiv.title')}</div>
-            <ol className="flex flex-col gap-1">
-              {plan.steps.map((s) => (
-                <li key={s.code} className="text-xs text-text-2 flex items-center gap-1.5">
-                  {s.status === 'done' ? <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <CircleDot className={`w-3.5 h-3.5 ${s.status === 'in_progress' ? 'text-accent' : 'text-muted'}`} aria-hidden="true" />}
-                  <span>{t(`academic.equiv.step.${s.code}`)}</span>
-                  {s.status === 'in_progress' && <span className="text-muted">· {t('academic.equiv.inProgress')}</span>}
-                </li>
-              ))}
-            </ol>
-            <div className="text-[11px] text-muted">{t('academic.equiv.units', { units: n(plan.graduateUnits), subject: fit.discipline.name })}</div>
-          </div>
-        );
-      })()}
+      {fit.discipline &&
+        (fit.qualification?.status === "equivalency" ||
+          (posting.equivalency?.offered &&
+            fit.qualification?.status !== "meets" &&
+            fit.qualification?.status !== "meets_combination")) &&
+        (() => {
+          const request =
+            facts?.drafts?.[draftKey("equivalency_statement", job)];
+          const plan = equivalencyPlan(
+            facts?.academic ?? { coursework: [], credentials: [] },
+            fit.discipline,
+            {
+              foreignDegree: facts?.foreignDegree ?? null,
+              evaluationDone: facts?.evaluationDone ?? null,
+              requestReady: Boolean(
+                request && placeholdersOf(request.markdown).length === 0,
+              ),
+            },
+          );
+          return (
+            <div className="rounded-lg border border-warning/40 bg-warning-weak/30 p-3 flex flex-col gap-1.5">
+              <div className="text-xs font-semibold text-text">
+                {t("academic.equiv.title")}
+              </div>
+              <ol className="flex flex-col gap-1">
+                {plan.steps.map((s) => (
+                  <li
+                    key={s.code}
+                    className="text-xs text-text-2 flex items-center gap-1.5"
+                  >
+                    {s.status === "done" ? (
+                      <CheckCircle2
+                        className="w-3.5 h-3.5 text-success"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <CircleDot
+                        className={`w-3.5 h-3.5 ${s.status === "in_progress" ? "text-accent" : "text-muted"}`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{t(`academic.equiv.step.${s.code}`)}</span>
+                    {s.status === "in_progress" && (
+                      <span className="text-muted">
+                        · {t("academic.equiv.inProgress")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              <div className="text-[11px] text-muted">
+                {t("academic.equiv.units", {
+                  units: n(plan.graduateUnits),
+                  subject: fit.discipline.name,
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
       {posting.documents.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <div className="text-xs font-medium text-muted inline-flex items-center gap-1">
             <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('academic.panel.documents')}
+            {t("academic.panel.documents")}
           </div>
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
             {posting.documents.map((d) => (
-              <li key={d.kind} className="text-xs text-text-2 flex items-center gap-1.5" title={d.evidence}>
-                <span className={`w-1.5 h-1.5 rounded-full ${d.need === 'required' ? 'bg-danger' : d.need === 'optional' ? 'bg-muted' : 'bg-accent'}`} aria-hidden="true" />
+              <li
+                key={d.kind}
+                className="text-xs text-text-2 flex items-center gap-1.5"
+                title={d.evidence}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${d.need === "required" ? "bg-danger" : d.need === "optional" ? "bg-muted" : "bg-accent"}`}
+                  aria-hidden="true"
+                />
                 <span>{t(`academic.doc.${d.kind}`)}</span>
-                <span className="text-muted">· {t(`academic.need.${d.need}`)}</span>
+                <span className="text-muted">
+                  · {t(`academic.need.${d.need}`)}
+                </span>
               </li>
             ))}
           </ul>
@@ -283,8 +443,11 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
       {fit.gaps.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <div className="text-xs font-medium text-muted inline-flex items-center gap-1">
-            <AlertTriangle className="w-3.5 h-3.5 text-warning" aria-hidden="true" />
-            {t('academic.panel.todo')}
+            <AlertTriangle
+              className="w-3.5 h-3.5 text-warning"
+              aria-hidden="true"
+            />
+            {t("academic.panel.todo")}
           </div>
           <ul className="flex flex-col gap-1">
             {fit.gaps.map((g, i) => (
@@ -298,25 +461,42 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
         fit.qualification && (
           <div className="text-xs text-success inline-flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('academic.panel.nothingMissing')}
+            {t("academic.panel.nothingMissing")}
           </div>
         )
       )}
 
       <div className="flex justify-end gap-2 flex-wrap">
+        <Button variant="ghost" size="sm" onClick={() => setCoachOpen(true)}>
+          <MessageSquare className="w-4 h-4" aria-hidden="true" />
+          <span>{t("academic.coach.open")}</span>
+        </Button>
         <Button variant="ghost" size="sm" onClick={() => setNetOpen(true)}>
           <Users className="w-4 h-4" aria-hidden="true" />
-          <span>{t('academic.net.open')}</span>
+          <span>{t("academic.net.open")}</span>
         </Button>
         <Button variant="secondary" size="sm" onClick={() => setDocsOpen(true)}>
           <FileText className="w-4 h-4" aria-hidden="true" />
-          <span>{t('academic.docs.prepare')}</span>
+          <span>{t("academic.docs.prepare")}</span>
         </Button>
       </div>
 
-      <p className="text-[11px] text-muted leading-relaxed">{t('academic.panel.disclaimer')}</p>
-      {docsOpen && <AcademicDocumentsDialog job={job} onClose={() => setDocsOpen(false)} />}
-      {netOpen && <DepartmentContactsDialog institution={job.company} subject={subjectOf(job.title)} onClose={() => setNetOpen(false)} />}
+      <p className="text-[11px] text-muted leading-relaxed">
+        {t("academic.panel.disclaimer")}
+      </p>
+      {docsOpen && (
+        <AcademicDocumentsDialog job={job} onClose={() => setDocsOpen(false)} />
+      )}
+      {coachOpen && (
+        <InterviewCoachDialog job={job} onClose={() => setCoachOpen(false)} />
+      )}
+      {netOpen && (
+        <DepartmentContactsDialog
+          institution={job.company}
+          subject={subjectOf(job.title)}
+          onClose={() => setNetOpen(false)}
+        />
+      )}
     </section>
   );
 };

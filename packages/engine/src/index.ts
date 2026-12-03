@@ -436,6 +436,51 @@ server.register('academic.documents.generate', {
   },
 });
 
+/**
+ * Suggestions from the local model on a practice interview answer (ADR 0002, Phase 9): optional,
+ * on top of the instant rule-based feedback; JSON grammar, short items, nothing about the
+ * applicant's record is claimed. Unavailable when no model is installed.
+ */
+const INTERVIEW_FEEDBACK_SCHEMA = {
+  type: 'object',
+  properties: {
+    strengths: { type: 'array', items: { type: 'string', maxLength: 180 }, maxItems: 3 },
+    improvements: { type: 'array', items: { type: 'string', maxLength: 180 }, maxItems: 3 },
+    followUpQuestion: { type: 'string', maxLength: 200 },
+  },
+  required: ['strengths', 'improvements', 'followUpQuestion'],
+} as const;
+
+server.register('academic.interview.aiAvailable', {
+  inputSchema: z.object({}).optional(),
+  handler: async () => ({
+    available: defaultLlamaRuntime.isInstructModelAvailable(),
+    cpuOnly: defaultLlamaRuntime.isInstructModelAvailable() ? await defaultLlamaRuntime.usesCpuOnly().catch(() => true) : false,
+  }),
+});
+
+server.register('academic.interview.aiFeedback', {
+  inputSchema: z.object({ question: z.string().min(5).max(400), answer: z.string().min(20).max(6000) }),
+  handler: async ({ question, answer }) => {
+    if (!defaultLlamaRuntime.isInstructModelAvailable()) return { available: false };
+    const res = await defaultLlamaRuntime.generateStructured<{ strengths: string[]; improvements: string[]; followUpQuestion: string }>({
+      systemPrompt:
+        'You coach a candidate for a US college faculty interview. Judge only the answer given: clarity, a concrete classroom example, focus on students, and a result. Be specific and brief. Do not invent facts about the candidate.',
+      userPrompt: `Interview question: ${question}\n\nCandidate answer: ${answer}`,
+      jsonSchema: INTERVIEW_FEEDBACK_SCHEMA,
+      maxTokens: 360,
+      temperature: 0.2,
+    });
+    const clean = (xs: unknown) => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === 'string' && x.trim().length > 3).map((x) => x.trim()).slice(0, 3) : []);
+    return {
+      available: true,
+      strengths: clean(res.data.strengths),
+      improvements: clean(res.data.improvements),
+      followUpQuestion: typeof res.data.followUpQuestion === 'string' ? res.data.followUpQuestion.trim() : '',
+    };
+  },
+});
+
 /** The people a public department page lists (ADR 0002, Phase 8): only a page the user gives, robots.txt respected. */
 server.register('academic.networking.readPage', {
   inputSchema: z.object({ url: z.string().url().max(2000) }),
