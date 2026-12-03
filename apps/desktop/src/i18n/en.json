@@ -1697,6 +1697,14 @@
       "distance": "{{miles}} mi · ~{{minutes}} min",
       "distanceLong": "{{miles}} miles from home in a straight line, about {{minutes}} minutes by car",
       "distanceHint": "Straight-line distance from your home ZIP code and an estimated drive"
+    },
+    "tag": {
+      "community_college": "Community college",
+      "college": "College",
+      "university": "University",
+      "research_university": "Research university",
+      "institute": "Institute",
+      "hint": "The kind of institution, from the US college list (IPEDS) or the employer's name"
     }
   }
 }

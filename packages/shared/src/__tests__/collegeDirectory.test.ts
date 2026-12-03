@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CollegeDirectory, distanceFromHome, loadCollegeDirectory, normCollegeName, usStateOf } from '../academic/collegeDirectory.js';
+import { CollegeDirectory, distanceFromHome, institutionTag, loadCollegeDirectory, normCollegeName, usStateOf } from '../academic/collegeDirectory.js';
 
 // Made-up institutions in the bundled format.
 const TSV = [
@@ -67,5 +67,44 @@ describe('the bundled directory', () => {
     expect(dir.find('California State University, Long Beach')?.city).toBe('Long Beach');
     expect(dir.find('Pasadena City College')?.kind).toBe('community_college');
     expect(dir.fromHost('jobs.ucla.edu')?.name).toBe('University of California-Los Angeles');
+  });
+});
+
+describe('the full list: short names, districts, territories and tags', () => {
+  it('finds institutions by the short names job boards use', async () => {
+    const dir = await loadCollegeDirectory();
+    expect(dir.forJob({ company: 'CSU Chico', location: 'Chico, CA' })?.name).toBe('California State University-Chico');
+    expect(dir.forJob({ company: 'CSU Humboldt', location: 'Humboldt, CA' })?.name).toBe('California State Polytechnic University-Humboldt');
+    expect(dir.forJob({ company: 'CSU San Diego', location: 'San Diego, CA' })?.name).toBe('San Diego State University');
+    expect(dir.forJob({ company: 'UC Davis', location: 'Davis, CA' })?.name).toBe('University of California-Davis');
+    expect(dir.forJob({ company: 'San José State University', location: 'San José' })?.state).toBe('CA');
+    expect(dir.forJob({ company: 'Miami University', location: 'Oxford' })?.state).toBe('OH');
+  });
+
+  it('places a community college district at its college in the posting city, or its office', async () => {
+    const dir = await loadCollegeDirectory();
+    expect(dir.districtColleges('Los Angeles Community College District').length).toBeGreaterThanOrEqual(8);
+    const la = dir.forJob({ company: 'Los Angeles Community College District', location: 'Wilmington, CA' });
+    expect(la?.name).toBe('Los Angeles Harbor College');
+    expect(dir.forJob({ company: 'Contra Costa Community College District', location: 'California' })?.state).toBe('CA');
+    expect(dir.placeOf('El Cajon, California')).not.toBeNull();
+    expect(dir.placeOf('Remote')).toBeNull();
+  });
+
+  it('includes the US territories', async () => {
+    const dir = await loadCollegeDirectory();
+    expect(dir.colleges.filter((c) => c.state === 'PR').length).toBeGreaterThan(70);
+    expect(dir.colleges.some((c) => c.state === 'GU')).toBe(true);
+    expect(dir.colleges.length).toBeGreaterThanOrEqual(4059);
+  });
+
+  it('tags every employer: from the list when known, else from its name', async () => {
+    const dir = await loadCollegeDirectory();
+    expect(institutionTag('Pasadena City College', dir.find('Pasadena City College'))).toBe('community_college');
+    expect(institutionTag('UC Davis', dir.forJob({ company: 'UC Davis', location: 'Davis, CA' }))).toBe('research_university');
+    expect(institutionTag('Example Valley Community College District')).toBe('community_college');
+    expect(institutionTag('Example State University')).toBe('university');
+    expect(institutionTag('Example Institute of Technology')).toBe('institute');
+    expect(institutionTag('Example Liberal Arts College')).toBe('college');
   });
 });

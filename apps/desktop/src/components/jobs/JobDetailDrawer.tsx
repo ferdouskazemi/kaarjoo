@@ -21,7 +21,9 @@ import { MarkdownText } from '../ui/MarkdownText.js';
 import { JobConditions } from './JobConditions.js';
 import { AcademicPanel, type AcademicFacts } from './AcademicPanel.js';
 import type { UserProfileDto } from '../../bindings.js';
-import type { JobCondition } from '@kaarjoo/shared';
+import { institutionTag, readAcademicPosting, type JobCondition } from '@kaarjoo/shared';
+import { useCollegeDirectory } from '../../utils/academic.js';
+import { InstitutionTag } from '../academic/InstitutionTag.js';
 import type { CompanyLogo } from '../../stores/logoStore.js';
 import { formatNumber } from '../../utils/formatters.js';
 
@@ -43,7 +45,13 @@ interface JobDetailDrawerProps {
 
 export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo, conditions = [], profile, academicFacts }) => {
   const { t, i18n } = useTranslation();
+  const { data: directory } = useCollegeDirectory();
   if (!job) return null;
+
+  // The kind of institution of an academic posting, always shown in the header (owner, 2026-12-03).
+  const institution = readAcademicPosting(job.title, job.descriptionMarkdown ?? '', job.company).role.isAcademic
+    ? institutionTag(job.company, directory?.forJob({ company: job.company, location: job.location, urls: [job.applyUrl, job.canonicalUrl] }))
+    : null;
 
   // Only real match data is shown; a job that has not been scored yet says so instead of a made-up number.
   const score = typeof job.matchScore === 'number' ? job.matchScore : null;
@@ -77,6 +85,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
               <span className="text-xs px-2 py-0.5 rounded font-mono uppercase text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
                 {t('jobs.atsFilterLabel')} {job.atsType}
               </span>
+              {institution && <InstitutionTag tag={institution} />}
             </div>
             <h2 className="text-xl font-bold text-slate-100 leading-snug">{job.title}</h2>
             <div className="flex items-center gap-3 text-xs text-slate-400 mt-2 flex-wrap">

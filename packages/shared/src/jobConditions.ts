@@ -7,6 +7,7 @@
  */
 
 import { degreeLevel } from './experience.js';
+import { cleanJobText } from './htmlText.js';
 
 export type JobConditionKind = 'visa' | 'authorization' | 'experience' | 'degree' | 'clearance' | 'language';
 export type JobConditionStatus = 'met' | 'unmet' | 'unknown';
@@ -72,7 +73,8 @@ const countryName = (raw: string) => {
 
 /** The conditions an ad states, without judging the candidate yet. */
 export function readJobConditions(description: string): JobCondition[] {
-  const text = description || '';
+  // An ad that still holds HTML is read (and quoted as evidence) without its tags.
+  const text = cleanJobText(description);
   const out: JobCondition[] = [];
   const no = NO_SPONSOR.exec(text);
   const yes = no ? null : YES_SPONSOR.exec(text);

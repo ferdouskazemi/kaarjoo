@@ -21,7 +21,8 @@ import {
   X,
   GraduationCap,
 } from 'lucide-react';
-import { checkJobConditions, classifyApplyMethod, distanceFromHome, isBatchApplicable, readAcademicPosting, type ApplyMethod, type AtsType, type CollegeDirectory, type HomePlace, type JobCondition } from '@kaarjoo/shared';
+import { checkJobConditions, classifyApplyMethod, distanceFromHome, institutionTag, isBatchApplicable, readAcademicPosting, type ApplyMethod, type AtsType, type CollegeDirectory, type HomePlace, type InstitutionTag, type JobCondition } from '@kaarjoo/shared';
+import { InstitutionTag as InstitutionTagBadge } from '../components/academic/InstitutionTag.js';
 import { useCollegeDirectory, useHomePlace } from '../utils/academic.js';
 import type { DisplayJob } from '../components/jobs/JobCard.js';
 import { JobDetailDrawer } from '../components/jobs/JobDetailDrawer.js';
@@ -72,6 +73,8 @@ interface AcademicListInfo {
   evening: boolean;
   weekend: boolean;
   hasPay: boolean;
+  /** The kind of institution, always shown (owner, 2026-12-03). */
+  tag: InstitutionTag;
   /** Straight-line miles and drive minutes from home, when home and the college are known (Phase 5B). */
   distance?: { miles: number; minutes: number };
 }
@@ -84,9 +87,12 @@ type AcademicFilter = 'any' | 'academic' | 'pool' | 'adjunct' | 'online' | 'in_p
 function academicListInfo(j: JobPostingDto, directory?: CollegeDirectory, home?: (HomePlace & { speedMph: number }) | null): AcademicListInfo | undefined {
   const posting = readAcademicPosting(j.title, j.descriptionMarkdown || '', j.company);
   if (!posting.role.isAcademic) return undefined;
-  const college = directory && home ? directory.forJob({ company: j.company, location: j.location, urls: [j.applyUrl, j.canonicalUrl] }) : undefined;
+  const college = directory ? directory.forJob({ company: j.company, location: j.location, urls: [j.applyUrl, j.canonicalUrl] }) : undefined;
+  // Without the college itself, the posting's city places it.
+  const place = college ?? (directory ? directory.placeOf(j.location) : null);
   return {
-    distance: college && home ? distanceFromHome(home, college, home.speedMph) : undefined,
+    tag: institutionTag(j.company, college),
+    distance: place && home ? distanceFromHome(home, place, home.speedMph) : undefined,
     pool: posting.role.isPool,
     partTime: posting.role.partTime,
     online: posting.modality === 'online' || posting.modality === 'hybrid' || posting.role.appointments.includes('online'),
@@ -799,6 +805,7 @@ export const JobsView: React.FC = () => {
                           </div>
                           {isLead ? (
                             <div className="mt-1 flex items-center gap-x-3 gap-y-0.5 flex-wrap text-xs text-muted min-w-0">
+                              {job.academic && <InstitutionTagBadge tag={job.academic.tag} />}
                               <span className="inline-flex items-center gap-1 min-w-0 max-w-[16rem] font-medium text-text-2">
                                 <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{job.company}</span>

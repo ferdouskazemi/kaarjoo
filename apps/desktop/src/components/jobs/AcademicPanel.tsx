@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Calculator, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, MessageSquare, Users, Wallet } from 'lucide-react';
-import { academicJobFit, disciplinesInText, distanceFromHome, equivalencyPlan, normalizePay, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { academicJobFit, disciplinesInText, distanceFromHome, equivalencyPlan, institutionTag, normalizePay, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -21,6 +21,7 @@ import { DepartmentContactsDialog } from '../academic/DepartmentContactsDialog.j
 import { InterviewCoachDialog } from '../academic/InterviewCoachDialog.js';
 import { IncomePlannerDialog } from '../academic/IncomePlannerDialog.js';
 import { useCollegeDirectory, useHomePlace } from '../../utils/academic.js';
+import { InstitutionTag } from '../academic/InstitutionTag.js';
 
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
@@ -84,7 +85,8 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
     () => directory?.forJob({ company: job.company, location: job.location, urls: [job.applyUrl, job.canonicalUrl] }),
     [directory, job.company, job.location, job.applyUrl, job.canonicalUrl]
   );
-  const away = college && home ? distanceFromHome(home, college, home.speedMph) : null;
+  const place = college ?? directory?.placeOf(job.location) ?? null;
+  const away = place && home ? distanceFromHome(home, place, home.speedMph) : null;
   const ready = useMemo(() => documentsReadyFor(facts?.drafts ?? {}, job), [facts?.drafts, job]);
   const fit = useMemo(
     () =>
@@ -212,21 +214,18 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
             </dd>
           </div>
         )}
-        {college && (
-          <div>
-            <dt className="text-muted">{t('academic.panel.institution')}</dt>
-            <dd className="text-text font-medium">
-              {t(`academic.coach.inst.${college.kind}`)}
-              <span className="text-muted font-normal" dir="ltr">
-                {' '}
-                · {college.city}, {college.state}
+        <div>
+          <dt className="text-muted">{t('academic.panel.institution')}</dt>
+          <dd className="text-text font-medium flex flex-col items-start gap-1">
+            <InstitutionTag tag={institutionTag(job.company, college)} />
+            {college && (
+              <span className="text-muted font-normal text-xs" dir="ltr">
+                {college.name} · {college.city}, {college.state}
               </span>
-              {away && (
-                <div className="text-[11px] font-normal text-muted">{t('academic.home.distanceLong', { miles: n(Math.round(away.miles)), minutes: n(away.minutes) })}</div>
-              )}
-            </dd>
-          </div>
-        )}
+            )}
+            {away && <div className="text-[11px] font-normal text-muted">{t('academic.home.distanceLong', { miles: n(Math.round(away.miles)), minutes: n(away.minutes) })}</div>}
+          </dd>
+        </div>
         {payText && (
           <div>
             <dt className="text-muted inline-flex items-center gap-1">

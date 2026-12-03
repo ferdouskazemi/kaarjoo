@@ -6,6 +6,7 @@
  */
 
 import { classifyAcademicRole, type AcademicRole } from './facultyRole.js';
+import { cleanJobText } from '../htmlText.js';
 
 export type AcademicDocumentKind =
   | 'cv'
@@ -209,7 +210,7 @@ function readPay(text: string): AcademicPay | undefined {
 
 /** Everything the ad says, for the academic panel and the document checklist. */
 export function readAcademicPosting(title: string, description: string, employer = ''): AcademicPosting {
-  const text = plain(description || '');
+  const text = plain(cleanJobText(description));
   const role = classifyAcademicRole(title, text, employer);
   const out: AcademicPosting = { role, documents: [], schedule: [] };
 

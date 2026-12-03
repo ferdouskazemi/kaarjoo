@@ -57,7 +57,8 @@ function parseCsv(text) {
   return rows.filter((r) => r.length > 1);
 }
 
-const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+// The 50 states, DC and the US territories (Puerto Rico, Guam, the Virgin Islands and the Pacific islands).
+const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI AS MP FM MH PW'.split(' '));
 
 export const normName = (s) =>
   s
@@ -105,9 +106,12 @@ let hipoMatched = 0;
 for (const r of data) {
   const get = (k) => (r[col[k]] ?? '').trim();
   const state = get('STABBR');
-  if (!STATES.has(state) || get('DEGGRANT') !== '1' || get('CYACTIVE') !== '1') continue;
+  if (!STATES.has(state) || get('CYACTIVE') !== '1') continue;
   const level = Number(get('ICLEVEL'));
-  if (level !== 1 && level !== 2) continue;
+  // District offices ("Grossmont-Cuyamaca Community College District") post the jobs of their
+  // colleges: kept as places even when they grant no degrees themselves.
+  const districtOffice = /\bdistrict\b/i.test(get('INSTNM')) && /\b(?:community college|college|junior college)\b/i.test(get('INSTNM'));
+  if (!districtOffice && (get('DEGGRANT') !== '1' || (level !== 1 && level !== 2))) continue;
   const lat = Number(get('LATITUDE'));
   const lon = Number(get('LONGITUD'));
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) continue;
@@ -129,8 +133,12 @@ for (const r of data) {
     lat.toFixed(4),
     lon.toFixed(4),
     get('CONTROL'),
-    typeOf(level, Number(get('C21BASIC'))),
+    districtOffice ? 'c' : typeOf(level, Number(get('C21BASIC'))),
     [...domains].join(','),
+    // The district or system the college belongs to ("Los Angeles Community College District"),
+    // when it is a district; d = the row is the district office itself.
+    /\bdistrict\b/i.test(get('F1SYSNAM')) ? clean(get('F1SYSNAM')) : '',
+    districtOffice ? 'd' : '',
   ]);
 }
 out.sort((a, b) => a[4].localeCompare(b[4]) || a[1].localeCompare(b[1]));
@@ -155,7 +163,8 @@ fs.writeFileSync(
     ' * Education; public domain) and Hipo university-domains-list (MIT License; see',
     ' * packages/shared/THIRD_PARTY_NOTICES.md). Columns: unitid, name, alias, city, state, zip,',
     ' * latitude, longitude, control (1 public, 2 private nonprofit, 3 private for-profit), kind',
-    ' * (c community college, t teaching college or university, r research university), domains.',
+    ' * (c community college, t teaching college or university, r research university), domains,',
+    ' * district (the district a college belongs to, when its system is a district), flags (d = district office).',
     ' */',
     `export const COLLEGE_DATA_SOURCE = ${JSON.stringify(source)} as const;`,
     `export const COLLEGE_TSV = ${JSON.stringify(tsv)};`,

@@ -1697,6 +1697,14 @@
       "distance": "{{miles}} مایل · حدود {{minutes}} دقیقه",
       "distanceLong": "{{miles}} مایل از خانه در خط مستقیم، حدود {{minutes}} دقیقه با ماشین",
       "distanceHint": "فاصلهٔ خط مستقیم از کد پستی خانهٔ شما و زمان تخمینی رانندگی"
+    },
+    "tag": {
+      "community_college": "کالج اجتماعی",
+      "college": "کالج",
+      "university": "دانشگاه",
+      "research_university": "دانشگاه پژوهشی",
+      "institute": "مؤسسه",
+      "hint": "نوع مؤسسه، از فهرست کالج‌های آمریکا (IPEDS) یا از نام کارفرما"
     }
   }
 }

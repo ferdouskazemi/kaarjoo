@@ -51,6 +51,7 @@ import {
 } from '@kaarjoo/adapters';
 import {
   z,
+  cleanJobText,
   UserProfileSchema,
   JobPostingSchema,
   JobStubSchema,
@@ -615,10 +616,14 @@ server.register('matching.scoreJob', {
  * A job saved with remote type "unknown" (a source that did not say) is ranked as on-site, so one
  * such job never fails the ranking of a whole search (found 2026-12-03 with new academic sources).
  */
-const withKnownRemoteType = (job: unknown) =>
-  job && typeof job === 'object' && !['remote', 'hybrid', 'on-site'].includes(String((job as { remoteType?: unknown }).remoteType))
-    ? { ...(job as Record<string, unknown>), remoteType: 'on-site' }
-    : job;
+const withKnownRemoteType = (job: unknown) => {
+  if (!job || typeof job !== 'object') return job;
+  const j = job as Record<string, unknown>;
+  const out: Record<string, unknown> = !['remote', 'hybrid', 'on-site'].includes(String(j.remoteType)) ? { ...j, remoteType: 'on-site' } : { ...j };
+  // A description saved with HTML in it is ranked without its tags (owner, 2026-12-03).
+  if (typeof out.descriptionMarkdown === 'string') out.descriptionMarkdown = cleanJobText(out.descriptionMarkdown);
+  return out;
+};
 
 server.register('matching.rankAllJobs', {
   inputSchema: z.object({

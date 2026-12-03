@@ -11,3 +11,4 @@ export * from './experience.js';
 export * from './jobConditions.js';
 export * from './relatedTitles.js';
 export * from './academic/index.js';
+export * from './htmlText.js';

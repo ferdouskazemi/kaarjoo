@@ -2,12 +2,13 @@ import type { InstitutionType } from './interviewCoach.js';
 import { commuteMinutes, distanceKm } from './income.js';
 
 /**
- * The US college directory (ADR 0002, Phase 5B): 3,969 degree-granting colleges and
- * universities from IPEDS (public domain) with web domains from the Hipo list (MIT), bundled
- * and loaded on first use. It finds the institution behind a posting (by name, alias or the
- * posting's web address), its kind (community college, teaching college or university,
- * research university), its coordinates for distance from home, and colleges by name for
- * browsing their own job pages.
+ * The US college directory (ADR 0002, Phase 5B): every active degree-granting college and
+ * university in the 50 states, DC and the US territories (4,059 from IPEDS, public domain), with
+ * community college district offices and web domains from the Hipo list (MIT), bundled and loaded
+ * on first use. It finds the institution behind a posting (by name, short name such as "CSU Chico"
+ * or "UC Davis", alias, district or the posting's web address), its kind (community college,
+ * teaching college or university, research university), its coordinates for distance from home,
+ * and colleges by name for browsing their own job pages.
  */
 
 export interface College {
@@ -22,6 +23,10 @@ export interface College {
   control: 'public' | 'private_nonprofit' | 'for_profit';
   kind: InstitutionType;
   domains: string[];
+  /** The community college district the college belongs to, when IPEDS names one. */
+  district?: string;
+  /** The row is a district office ("Los Rios Community College District Office"). */
+  districtOffice?: boolean;
 }
 
 const KIND: Record<string, InstitutionType> = { c: 'community_college', t: 'teaching_college', r: 'research_university' };
@@ -30,13 +35,33 @@ const CONTROL: Record<string, College['control']> = { '1': 'public', '2': 'priva
 /** "University of California, Los Angeles" and "University of California-Los Angeles" read the same. */
 export function normCollegeName(s: string): string {
   return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/[.,:;'’()/\\–—-]+/g, ' ')
     .replace(/^\s*the\s+/, '')
-    .replace(/\s+(?:main campus|campus)$/, '')
+    .replace(/\bccd\b/g, 'community college district')
+    .replace(/\bcc\b(?=\s*$)/, 'community college')
+    .replace(/\s+(?:main campus|campus|district office|office)$/, (m) => (/district/.test(m) ? ' district' : ''))
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Other ways the same institution is written: "CSU Chico" = "California State University-Chico". */
+export function nameVariants(name: string): string[] {
+  const base = name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const out = new Set([name, base]);
+  const csu = /^(?:CSU|Cal State|CSU,)\s+(.+)$/i.exec(base);
+  if (csu) {
+    const x = csu[1].trim();
+    for (const v of [`California State University ${x}`, `${x} State University`, `California State Polytechnic University ${x}`, `Cal Poly ${x}`, `Cal State ${x}`]) out.add(v);
+  }
+  const uc = /^UC\s+(.+)$/i.exec(base);
+  if (uc) out.add(`University of California ${uc[1].trim()}`);
+  const suny = /^SUNY\s+(.+)$/i.exec(base);
+  if (suny) for (const v of [`SUNY at ${suny[1]}`, `State University of New York at ${suny[1]}`, `SUNY ${suny[1]}`]) out.add(v);
+  return [...out];
 }
 
 const STATE_NAMES: Record<string, string> = {
@@ -45,21 +70,29 @@ const STATE_NAMES: Record<string, string> = {
   maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV',
   'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK',
   oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT',
-  virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY',
+  virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY', 'puerto rico': 'PR', guam: 'GU', 'virgin islands': 'VI',
+  'u.s. virgin islands': 'VI', 'american samoa': 'AS', 'northern mariana islands': 'MP',
 };
-const STATE_CODES = new Set(Object.values(STATE_NAMES));
+const STATE_CODES = new Set([...Object.values(STATE_NAMES), 'FM', 'MH', 'PW']);
 
 /** The US state a location names ("Pasadena, CA", "Austin, Texas, United States" -> code). */
 export function usStateOf(location?: string | null): string | null {
   if (!location) return null;
   for (const part of location.split(/[,|]/).map((p) => p.trim())) {
-    const upper = part.toUpperCase();
+    const upper = part.replace(/\s+\d{5}(?:-\d{4})?$/, '').toUpperCase();
     if (STATE_CODES.has(upper)) return upper;
-    const code = STATE_NAMES[part.toLowerCase()];
+    const code = STATE_NAMES[part.replace(/\s*\(us\)\s*$/i, '').toLowerCase()];
     if (code) return code;
   }
   const m = /\b([A-Z]{2})\s+\d{5}\b/.exec(location);
   return m && STATE_CODES.has(m[1]) ? m[1] : null;
+}
+
+/** The city of a location ("El Cajon, California" -> "el cajon"), lower case. */
+function cityOf(location?: string | null): string | null {
+  const first = location?.split(',')[0]?.trim();
+  if (!first || STATE_CODES.has(first.toUpperCase()) || STATE_NAMES[first.toLowerCase()] || /\b(?:remote|online|united states|usa)\b/i.test(first)) return null;
+  return first.toLowerCase();
 }
 
 export interface HomePlace {
@@ -70,11 +103,30 @@ export interface HomePlace {
   exact: boolean;
 }
 
+/** The visible kind of an employer: what the job list's tag says. */
+export type InstitutionTag = 'community_college' | 'college' | 'university' | 'research_university' | 'institute';
+
+/**
+ * The tag for an employer: from the directory when it knows the institution, else from its name
+ * ("... Community College District" is a community college, "... Institute of Technology" an institute).
+ */
+export function institutionTag(company: string, college?: College | null): InstitutionTag {
+  if (college?.kind === 'community_college') return 'community_college';
+  const name = college?.name ?? company;
+  if (/\b(?:community college|junior college|technical college|college district|city college|cc district)\b/i.test(name) || /\bccd\b/i.test(company)) return 'community_college';
+  if (college?.kind === 'research_university') return 'research_university';
+  if (/\binstitute\b/i.test(name)) return 'institute';
+  if (/\buniversity\b|^(?:UC|CSU|SUNY|CUNY)\b/i.test(name)) return 'university';
+  return 'college';
+}
+
 export class CollegeDirectory {
   readonly colleges: College[];
   private readonly byName = new Map<string, College[]>();
   private readonly byDomain = new Map<string, College>();
   private readonly byZip = new Map<string, College[]>();
+  private readonly byDistrict = new Map<string, College[]>();
+  private readonly byCity = new Map<string, College[]>();
 
   constructor(colleges: College[]) {
     this.colleges = colleges;
@@ -84,6 +136,9 @@ export class CollegeDirectory {
       for (const n of names) add(this.byName, n, c);
       for (const d of c.domains) if (!this.byDomain.has(d)) this.byDomain.set(d, c);
       add(this.byZip, c.zip, c);
+      add(this.byCity, `${c.city.toLowerCase()}|${c.state}`, c);
+      if (c.district) add(this.byDistrict, normCollegeName(c.district), c);
+      if (c.districtOffice) add(this.byDistrict, normCollegeName(c.name), c);
     }
   }
 
@@ -105,19 +160,28 @@ export class CollegeDirectory {
         control: CONTROL[f[8]] ?? 'public',
         kind: KIND[f[9]] ?? 'teaching_college',
         domains: f[10] ? f[10].split(',').filter(Boolean) : [],
+        district: f[11] || undefined,
+        districtOffice: f[12] === 'd' || undefined,
       });
     }
     return new CollegeDirectory(colleges);
   }
 
-  /** The one institution a name (or alias) means, using the state when several share the name. */
+  private lookup(name: string): College[] | undefined {
+    for (const v of nameVariants(name)) {
+      const hit = this.byName.get(normCollegeName(v));
+      if (hit) return hit;
+    }
+    return undefined;
+  }
+
+  /** The one institution a name (or short name, alias) means, using the state when several share it. */
   find(name: string, state?: string | null): College | undefined {
-    const key = normCollegeName(name);
-    let list = this.byName.get(key);
+    let list = this.lookup(name);
     // "Biology Department, Example College" or "Example College - Faculty Pool": the institution part.
     if (!list) {
       for (const part of name.split(/\s+[-–—|]\s+|,\s+/)) {
-        const hit = this.byName.get(normCollegeName(part));
+        const hit = this.lookup(part);
         if (hit) {
           list = hit;
           break;
@@ -134,6 +198,15 @@ export class CollegeDirectory {
     return undefined;
   }
 
+  /** The colleges of a community college district ("Los Angeles Community College District"). */
+  districtColleges(name: string): College[] {
+    for (const v of nameVariants(name)) {
+      const hit = this.byDistrict.get(normCollegeName(v));
+      if (hit) return hit;
+    }
+    return [];
+  }
+
   /** The institution whose web domain a host belongs to ("jobs.pasadena.edu" -> Pasadena City College). */
   fromHost(host: string): College | undefined {
     const labels = host.toLowerCase().replace(/^www\d?\./, '').split('.');
@@ -144,10 +217,21 @@ export class CollegeDirectory {
     return undefined;
   }
 
-  /** The institution behind a posting: its employer name, then its web addresses. */
+  /**
+   * The institution behind a posting: its employer name or short name, a district's college in
+   * the posting's city (or the district office), then its web addresses.
+   */
   forJob(job: { company: string; location?: string | null; urls?: Array<string | null | undefined> }): College | undefined {
-    const byName = this.find(job.company, usStateOf(job.location));
+    const state = usStateOf(job.location);
+    const city = cityOf(job.location);
+    // A district's posting is at its college in the posting's city when there is one.
+    const members = this.districtColleges(job.company);
+    const inCity = city ? members.find((c) => c.city.toLowerCase() === city && !c.districtOffice) : undefined;
+    if (inCity) return inCity;
+    // "Miami University" in Oxford is "Miami University-Oxford".
+    const byName = this.find(job.company, state) ?? (city ? this.find(`${job.company} ${city}`, state) : undefined);
     if (byName) return byName;
+    if (members.length) return members.find((c) => c.districtOffice) || members[0];
     for (const url of job.urls ?? []) {
       if (!url) continue;
       try {
@@ -158,6 +242,16 @@ export class CollegeDirectory {
       }
     }
     return undefined;
+  }
+
+  /** Where a location is, from the colleges in its city ("El Cajon, CA"), when the institution is unknown. */
+  placeOf(location?: string | null): { lat: number; lon: number } | null {
+    const city = cityOf(location);
+    const state = usStateOf(location);
+    if (!city || !state) return null;
+    const list = this.byCity.get(`${city}|${state}`);
+    if (!list?.length) return null;
+    return { lat: list.reduce((s, c) => s + c.lat, 0) / list.length, lon: list.reduce((s, c) => s + c.lon, 0) / list.length };
   }
 
   /** Where home is from a US ZIP code: colleges in that ZIP, or the colleges of its 3-digit area. */
@@ -189,7 +283,7 @@ export class CollegeDirectory {
 
 let loading: Promise<CollegeDirectory> | null = null;
 
-/** The bundled directory, read once (about 430 KB) on first use. */
+/** The bundled directory, read once (about 460 KB) on first use. */
 export function loadCollegeDirectory(): Promise<CollegeDirectory> {
   loading ??= import('./collegeData.js').then((m) => CollegeDirectory.fromTsv(m.COLLEGE_TSV));
   return loading;

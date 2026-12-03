@@ -1,4 +1,5 @@
 import React from 'react';
+import { cleanJobText } from '@kaarjoo/shared';
 
 /**
  * A small, safe Markdown renderer for job descriptions (owner, 2026-12-02: the description showed
@@ -159,9 +160,10 @@ const HEADING_CLASS: Record<number, string> = {
 };
 
 export const MarkdownText: React.FC<{ markdown: string; className?: string }> = ({ markdown, className }) => {
-  const blocks = parseMarkdownBlocks(markdown);
+  // Descriptions saved with HTML in them (owner, 2026-12-03) are shown without the tags.
+  const blocks = parseMarkdownBlocks(cleanJobText(markdown));
   return (
-    <div className={`text-sm leading-relaxed text-text-2 flex flex-col gap-3 ${className ?? ''}`} dir="auto">
+    <div className={`text-[15px] leading-7 text-text flex flex-col gap-3.5 max-w-[68ch] ${className ?? ''}`} dir="auto">
       {blocks.map((b, idx) => {
         const key = `b${idx}`;
         if (b.kind === 'rule') return <hr key={key} className="border-border" />;
