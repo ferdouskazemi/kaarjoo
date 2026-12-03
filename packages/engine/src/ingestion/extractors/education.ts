@@ -60,7 +60,8 @@ export function splitDegreeAndField(part: string): { degree?: string; fieldOfStu
     degree = `${degree} ${bracket[0]}`;
     rest = rest.slice(bracket[0].length).trim();
   }
-  rest = rest.replace(/^(?:in|of|در|،|,|:|-|–|—)\s+/i, '').replace(/^[,،:–—-]\s*/, '').trim();
+  // "Ph.D., Analytical Chemistry": the degree's own last dot and the comma are not the field.
+  rest = rest.replace(/^[.,،:;–—\s-]+/, '').replace(/^(?:in|of|در|،|,|:|-|–|—)\s+/i, '').replace(/^[,،:–—-]\s*/, '').trim();
   const fieldOfStudy = rest || (before && !INSTITUTION.test(before) ? before : '');
   return { degree, fieldOfStudy: fieldOfStudy || undefined };
 }

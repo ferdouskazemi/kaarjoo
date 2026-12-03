@@ -81,12 +81,20 @@ const subjectOf = (d: CandidateDegree) => {
   return english.length ? `${text} ${english.join(' ')}` : text;
 };
 
+const SUBJECT_EDUCATION = /\b(?:nursing|health|physical|medical|music|art|science|mathematics|math|engineering|business|language|religious|dental|patient)\s+education\b/i;
+
 /** The longest subject of `subjects` named in the degree's field (or degree title). */
 function subjectHit(d: CandidateDegree, subjects: string[] | undefined): string | undefined {
   if (!subjects?.length) return undefined;
   const text = subjectOf(d);
   let best: string | undefined;
-  for (const s of subjects) if (hasTerm(text, s) && (!best || s.length > best.length)) best = s;
+  for (const s of subjects) {
+    if (!hasTerm(text, s)) continue;
+    // "Nursing Education" or "Health Education" is a degree in that subject's teaching, not in
+    // Education as a discipline (2026-12-03: an MSN in Nursing Education was offered Education).
+    if (s === 'education' && SUBJECT_EDUCATION.test(text) && !/\b(?:in|of)\s+education\b|^\s*education\b/i.test(text)) continue;
+    if (!best || s.length > best.length) best = s;
+  }
   return best;
 }
 

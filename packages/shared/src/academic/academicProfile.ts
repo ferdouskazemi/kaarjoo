@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { monthIndex as sharedMonthIndex } from '../experience.js';
 
 /**
  * The academic side of a profile (ADR 0002, Phase 2): what an academic CV has beyond jobs and
@@ -101,11 +102,8 @@ export function parseAcademicProfile(json: string | null | undefined): AcademicP
   }
 }
 
-const monthIndex = (s?: string): number | null => {
-  if (!s) return null;
-  const m = /^(\d{4})(?:-(\d{1,2}))?/.exec(s.trim());
-  return m ? Number(m[1]) * 12 + (m[2] ? Number(m[2]) - 1 : 0) : null;
-};
+// The same month reading as years of experience (Persian years included).
+const monthIndex = (s?: string): number | null => sharedMonthIndex(s);
 
 /**
  * Years of college teaching, overlapping appointments counted once (several colleges in one

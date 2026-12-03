@@ -262,6 +262,7 @@ export function segmentSections(document: ParsedDocument): Record<SectionType, s
     languages: [],
     certifications: [],
     projects: [],
+    other: [],
     unknown: [],
   };
   let currentSection: SectionType = 'contact';

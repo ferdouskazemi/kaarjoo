@@ -95,7 +95,8 @@ const EMAIL_RULES: Array<[EmailReading['stage'], RegExp]> = [
   ['offer', /\b(pleased to offer|offer(?:ing)? you (?:the|a) (?:position|appointment)|letter of (?:offer|appointment)|appointment offer)\b/i],
   ['teaching_demo', /\b(teaching demonstration|teaching demo|sample lesson|teach a (?:short|brief) (?:lesson|class))\b/i],
   ['interview', /\b(invite you (?:to|for) (?:an? )?interview|schedule (?:an? )?interview|interview (?:with|before) the (?:search |hiring )?committee|selected for (?:an? )?interview|first[- ]round interview)\b/i],
-  ['in_pool', /\b((?:added|placed|kept|remain) (?:to|in|on) (?:our|the) (?:part[- ]time |adjunct |faculty |applicant )?pool|pool of (?:qualified )?(?:candidates|applicants)|active in (?:our|the) pool)\b/i],
+  // "placed in our part-time faculty pool": several words may come before "pool".
+  ['in_pool', /\b((?:added|placed|kept|remain(?:s)?|entered) (?:to|in|on|into) (?:our|the) (?:(?:part[- ]time|adjunct|faculty|applicant|instructor|candidate|hiring|teaching|[a-z]+)\s+){0,3}pool|pool of (?:qualified )?(?:candidates|applicants)|active in (?:our|the) pool)\b/i],
   ['materials_requested', /\b(missing (?:document|material|transcript)s?|please (?:submit|upload|provide) (?:your |the )?(?:official )?(?:transcripts?|evaluation|references|materials)|application is incomplete)\b/i],
   ['under_review', /\b(application (?:has been|was) received|under review|being reviewed|reviewing applications|thank you for (?:your interest|applying))\b/i],
 ];

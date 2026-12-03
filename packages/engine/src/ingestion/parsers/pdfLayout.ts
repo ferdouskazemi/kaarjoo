@@ -21,7 +21,13 @@ export interface LayoutPiece {
   height: number;
 }
 
-const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+// Persian and Arabic-Indic digits (U+06F0-06F9, U+0660-0669) are numbers, written left to right
+// like any number: they are not right-to-left letters (2026-12-03: "۱۳۹۶" came out "۶۹۳۱").
+const RTL_LETTER = /[\u0590-\u065F\u066A-\u06EF\u06FA-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+/** Digits (Latin, Arabic-Indic, Persian) and the separators that join one number, no spaces. */
+const NUMBER_GLYPHS = /^[\d٠-٩۰-۹.,:/٫٬-]+$/;
+const NUMBER_PIECE = /^[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s.,:/\u066B\u066C-]*$/;
+const MIRRORED: Record<string, string> = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '«': '»', '»': '«', '<': '>', '>': '<' };
 // Digits are weak: they take the direction of the text around them.
 const LTR_LETTER = /[A-Za-z\u00C0-\u024F]/;
 const PRESENTATION_FORMS = /[\uFB00-\uFB06\uFB50-\uFDFF\uFE70-\uFEFF]/g;
@@ -42,6 +48,9 @@ export function normalizeShapedText(text: string): string {
       .replace(PRESENTATION_FORMS, (c) => c.normalize('NFKC'))
       // Shaped Persian "he" decomposes to U+06BE; in Persian text it is the ordinary "ه".
       .replace(/\u06BE/g, '\u0647')
+      // "نمون ٔه": the hamza above (U+0654) is a mark on the letter before it, not a word.
+      .replace(/(\S) ?\u0654(\u0647|\u0629|\u06C0)/g, '$1$2\u0654')
+      .replace(/ \u0654(?=\s|$)/g, '\u0654')
   );
 }
 
@@ -76,7 +85,17 @@ function joinLine(pieces: LayoutPiece[], pageDir: 'rtl' | 'ltr'): string {
   let ordered: typeof items;
   if (rtlLine) {
     // Right to left; runs of Latin/digit pieces keep their own left-to-right order.
-    const byX = [...items].sort((a, b) => b.p.x - a.p.x);
+    // Digits stored one glyph at a time are glued back into numbers first: touching digits (and
+    // a "-", "/", "." or ":" between them, as in "001-213-555-0176" or "1402/04") are one number,
+    // read left to right; numbers apart ("1397 - 1400") follow the right-to-left order.
+    const byX: typeof items = [];
+    for (const it of [...items].sort((a, b) => b.p.x - a.p.x)) {
+      const prev = byX[byX.length - 1];
+      const gap = prev ? prev.p.x - (it.p.x + it.p.width) : Infinity;
+      if (prev && NUMBER_GLYPHS.test(prev.p.text) && NUMBER_GLYPHS.test(it.p.text) && gap < Math.max(1.5, Math.min(prev.p.height, it.p.height) * 0.25)) {
+        byX[byX.length - 1] = { dir: 'neutral', p: { ...it.p, text: it.p.text + prev.p.text, width: prev.p.x + prev.p.width - it.p.x } };
+      } else byX.push(it);
+    }
     ordered = [];
     let run: typeof items = [];
     const flush = () => {
@@ -93,12 +112,32 @@ function joinLine(pieces: LayoutPiece[], pageDir: 'rtl' | 'ltr'): string {
       if (it.dir === 'ltr' || (it.dir === 'neutral' && run.length > 0 && /^[\s.,:@+/#%()-]+$/.test(it.p.text))) run.push(it);
       else {
         flush();
-        ordered.push(it);
+        // A bracket drawn in right-to-left text is the mirror image of the one written.
+        const t = it.p.text.trim();
+        ordered.push(MIRRORED[t] ? { ...it, p: { ...it.p, text: it.p.text.replace(t, MIRRORED[t]) } } : it);
       }
     }
     flush();
   } else {
-    ordered = [...items].sort((a, b) => a.p.x - b.p.x);
+    // Left to right; a run of right-to-left pieces inside it ("Stata، EViews، تدریس آنلاین")
+    // is drawn right to left, so its pieces are put back in reading order.
+    const byX = [...items].sort((a, b) => a.p.x - b.p.x);
+    ordered = [];
+    let run: typeof items = [];
+    const flush = () => {
+      let end = run.length;
+      while (end > 0 && run[end - 1].dir !== 'rtl') end--;
+      ordered.push(...run.slice(0, end).reverse(), ...run.slice(end));
+      run = [];
+    };
+    for (const it of byX) {
+      if (it.dir === 'rtl' || (run.length > 0 && it.dir === 'neutral' && !NUMBER_PIECE.test(it.p.text.trim()) && /^[\s،]*$/.test(it.p.text))) run.push(it);
+      else {
+        flush();
+        ordered.push(it);
+      }
+    }
+    flush();
   }
 
   let line = '';

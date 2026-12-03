@@ -126,8 +126,9 @@ function isoMonth(s: string): string | undefined {
   return m >= 0 ? `${year}-${String(m + 1).padStart(2, '0')}` : year;
 }
 
-const INSTITUTION = /\b(college|university|community college|institute|school of|academy|polytechnic|دانشگاه|موسسه|دانشکده)\b/i;
-const TEACHING_ROLE = /\b(adjunct|instructor|lecturer|professor|teaching assistant|graduate teaching|teaching fellow|\bTA\b|tutor|faculty|lab instructor|course coordinator|مدرس|استاد|دستیار آموزشی)\b/i;
+// Persian words have no \b boundary in JavaScript regular expressions: they are matched on their own.
+const INSTITUTION = /\b(?:college|university|community college|institute|school of|academy|polytechnic)\b|دانشگاه|مؤسسه|موسسه|دانشکده|آموزشکده/i;
+const TEACHING_ROLE = /\b(?:adjunct|instructor|lecturer|professor|teaching assistant|graduate teaching|teaching fellow|TA|tutor|faculty|lab instructor|course coordinator)\b|مدرس|استاد|دستیار\s*آموزشی|عضو\s*هیئت\s*علمی|حق[‌\s]*التدریس/i;
 /** A course code ("BIO 210", "MICRO-101L") or a course-looking name. */
 const COURSE_CODE = /\b[A-Z]{2,5}\s?-?\d{2,4}[A-Z]?\b/;
 
@@ -198,6 +199,8 @@ function teachingFromExperience(profile?: Pick<UserProfile, 'experiences'> | nul
 
 const PERSON = /^(?:(?:[Dd]r|[Pp]rof|Professor|Mr|Ms|Mrs)\.?\s+)?[A-Z][a-zA-Z'’-]+(?:\s+[A-Z]\.?)?(?:\s+[A-Z][a-zA-Z'’-]+){1,2}(?:,\s*(?:[Pp]h\.?\s?[Dd]|M\.?D|Ed\.?D|DNP)\.?)?$/;
 
+const REFERENCE_TITLE = /\b(professor|chair|director|dean|manager|supervisor|coordinator|lecturer|scientist|principal investigator|instructor|head|president|nurse manager|superintendent|principal)\b/i;
+
 function references(lines: string[]): AcademicProfile['references'] {
   if (lines.some((l) => /available (?:up)?on request/i.test(l))) return [];
   const out: AcademicProfile['references'] = [];
@@ -210,12 +213,27 @@ function references(lines: string[]): AcademicProfile['references'] {
       out.push({ id: `ref_${out.length + 1}`, name: line });
       continue;
     }
+    // One line per reference: "Dr. Maria Ortega, Professor of Biology, Example State University, maria@x.edu, (323) 555-0110".
+    const parts = line
+      .replace(email ?? '\u0000', '')
+      .replace(phone ?? '\u0000', '')
+      .split(/\s*[,;|]\s*/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if ((parts.length >= 3 || email) && PERSON.test(parts[0]) && !INSTITUTION.test(parts[0]) && !REFERENCE_TITLE.test(parts[0])) {
+      const degree = /^(?:ph\.?\s?d|m\.?d|ed\.?d|dnp|msn|rn|mba|ms|ma)\.?$/i;
+      const rest = parts.slice(1).filter((p) => !degree.test(p));
+      const title = rest.find((p) => REFERENCE_TITLE.test(p) && !INSTITUTION.test(p)) ?? rest.find((p) => REFERENCE_TITLE.test(p));
+      const institution = rest.find((p) => p !== title && INSTITUTION.test(p)) ?? rest.find((p) => p !== title && /\b(?:inc|llc|center|hospital|medical|company|corporation|lab|laboratory)\b/i.test(p));
+      out.push({ id: `ref_${out.length + 1}`, name: parts[0], title, institution, email, phone: phone?.trim() });
+      continue;
+    }
     if (!cur) continue;
     if (email && !cur.email) cur.email = email;
     if (phone && !cur.phone) cur.phone = phone.trim();
     const rest = line.replace(email ?? '', '').replace(phone ?? '', '').replace(/^[,;|\s]+|[,;|\s]+$/g, '').trim();
     if (!rest) continue;
-    if (!cur.title && /\b(professor|chair|director|dean|manager|supervisor|coordinator|lecturer|scientist|principal investigator)\b/i.test(rest)) {
+    if (!cur.title && REFERENCE_TITLE.test(rest)) {
       const [title, ...inst] = rest.split(/\s*,\s*/);
       cur.title = title;
       if (!cur.institution && inst.length) cur.institution = inst.join(', ');

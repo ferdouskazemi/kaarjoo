@@ -5,17 +5,57 @@ import { joinWrappedLines } from './wrappedLines.js';
 
 const JALALI_RANGE_REGEX =
   /(13[7-9]\d|14[0-1]\d)\s*(?:تا|-|–|—|به\s*مدت|to)\s*(13[7-9]\d|14[0-1]\d|تاکنون|اکنون|حال|present|current)/i;
+// "مهر ۱۳۹۷ – تیر ۱۴۰۲": Persian month names before Persian years.
+const FA_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+const FA_MONTH = `(${FA_MONTHS.join('|')}|امرداد)`;
+const JALALI_MONTH_RANGE_REGEX = new RegExp(
+  `${FA_MONTH}\\s*(13[7-9]\\d|14[0-1]\\d)\\s*(?:تا|-|–|—|to)\\s*(?:${FA_MONTH}\\s*)?(13[7-9]\\d|14[0-1]\\d|تاکنون|اکنون|حال|present|current)`,
+  'i'
+);
+const faMonthNumber = (m?: string) => {
+  if (!m) return undefined;
+  const i = m === 'امرداد' ? 4 : FA_MONTHS.indexOf(m);
+  return i >= 0 ? String(i + 1).padStart(2, '0') : undefined;
+};
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// "Aug 2021 – Present", "Sept. 2017 - May 2019": the months are kept, and none is left behind as a place.
+const MONTH_YEAR_RANGE_REGEX =
+  /\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+((?:19|20)\d{2})\s*(?:to|-|–|—|until|through)\s*(?:(?:(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+)?((?:19|20)\d{2})|(present|current|now))\b/i;
+const monthNumber = (m?: string) => (m ? String(MONTHS.indexOf(m.slice(0, 3).toLowerCase()) + 1).padStart(2, '0') : undefined);
 const GREGORIAN_RANGE_REGEX =
   /(19[7-9]\d|20[0-3]\d)(?:[-/.](?:0?[1-9]|1[0-2]))?\s*(?:to|-|until|through|–|—)\s*(19[7-9]\d|20[0-3]\d|present|current|now)(?:[-/.](?:0?[1-9]|1[0-2]))?/i;
 
 const ROLE_HINT_REGEX =
-  /(?:^|[^a-zA-Z0-9_\u0600-\u06FF])(developer|engineer|designer|architect|manager|lead|director|analyst|consultant|specialist|intern|coordinator|administrator|programmer|scientist|frontend|front-end|backend|back-end|full[- ]?stack|devops|sre|qa|tester|accountant|auditor|bookkeeper|controller|treasurer|cpa|cashier|nurse|nursing|midwife|physician|doctor|pharmacist|clinician|officer|assistant|associate|representative|executive|supervisor|inspector|trainer|teacher|lecturer|professor|educator|counselor|researcher|fellow|advisor|adviser|technician|operator|کارشناس|مدیر|حسابدار|مالی|پرستار|پزشک|داکتر|مهندس|توسعه‌دهنده|برنامه‌نویس|طراح|تحلیلگر|پژوهشگر|محقق|مشاور|مسئول|دستیار|هماهنگ‌کننده|آموزگار|معلم|استاد|افسر)(?:$|[^a-zA-Z0-9_\u0600-\u06FF])/i;
+  /(?:^|[^a-zA-Z0-9_\u0600-\u06FF])(developer|engineer|designer|architect|manager|lead|director|analyst|consultant|specialist|intern|coordinator|administrator|programmer|scientist|frontend|front-end|backend|back-end|full[- ]?stack|devops|sre|qa|tester|accountant|auditor|bookkeeper|controller|treasurer|cpa|cashier|nurse|nursing|midwife|physician|doctor|pharmacist|clinician|officer|assistant|associate|representative|executive|supervisor|inspector|trainer|teacher|lecturer|professor|educator|instructor|tutor|dean|chair|chairperson|postdoc|postdoctoral|scholar|librarian|counselor|researcher|fellow|advisor|adviser|technician|operator|welder|electrician|mechanic|machinist|carpenter|plumber|chef|cook|driver|therapist|paralegal|attorney|lawyer|editor|writer|clerk|agent|worker|aide|کارشناس|مدیر|حسابدار|مالی|پرستار|پزشک|داکتر|مهندس|توسعه‌دهنده|برنامه‌نویس|طراح|تحلیلگر|پژوهشگر|محقق|مشاور|مسئول|دستیار|هماهنگ‌کننده|آموزگار|معلم|استاد|مدرس|مربی|افسر)(?:$|[^a-zA-Z0-9_\u0600-\u06FF])/i;
 
 // "Acme, Software Outsourcing Company • 2024": a header whose only date is one year.
 const SINGLE_YEAR_HEADER = /^(.{2,80}?)\s*[•|·,–—-]\s*((?:19|20)\d{2})$/;
 
 /** A line short enough to be a title or an employer, not a sentence or a "Tasks:" label. */
 const nameLike = (text: string) => text.split(/\s+/).length <= 10 && !/[.!?:]$/.test(text.trim());
+
+const CONNECTORS = new Set(['of', 'and', 'for', 'in', 'the', 'at', 'to', 'on', 'with', 'a', 'an', '&', '-', '/', 'و', 'در']);
+
+/**
+ * A short line in Title Case ("Pipe Welder", "Part-Time Welding Instructor (evenings)"): a job
+ * title or an employer, not a sentence ("Structural and pipe welding in refinery shutdowns").
+ */
+export function titleLike(text: string): boolean {
+  const t = text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || /[.!?:;]$/.test(t)) return false;
+  const words = t.split(' ').filter((w) => /\p{L}/u.test(w));
+  if (words.length === 0 || words.length > 8) return false;
+  // Persian and other scripts without capitals: short is enough.
+  if (!/[A-Za-z]/.test(t)) return words.length <= 6;
+  const significant = words.filter((w) => !CONNECTORS.has(w.toLowerCase()));
+  return significant.length > 0 && significant.every((w) => /^[A-Z0-9]/.test(w.replace(/^["'“(]+/, '')));
+}
+
+/** A line of prose (a duty or an achievement written without a bullet mark). */
+const proseLine = (text: string) => !titleLike(text) && text.split(/\s+/).length >= 4;
+
+/** "Bakersfield, CA" or "Kabul, Afghanistan": a place only, not "Employer, City". */
+const placeOnly = (parts: string[]) => parts.length === 2 && (/^[A-Z]{2}$/.test(parts[1]) || /^(?:united states|usa|canada|afghanistan|iran|india|pakistan|uk|united kingdom|germany|france|turkey|uae|australia)$/i.test(parts[1])) && parts[0].split(/\s+/).length <= 3;
 
 // "Software Outsourcing Company", "Design Agency": what the employer is, not where it is.
 const ORG_DESCRIPTION_REGEX =
@@ -64,7 +104,21 @@ function parseDateSpan(line: string, normalizedLine: string) {
   let startDate: string | undefined;
   let endDate: string | undefined;
   let isCurrent = false;
+  const monthMatch = normalizedLine.match(MONTH_YEAR_RANGE_REGEX);
+  const faMonthMatch = normalizedLine.match(JALALI_MONTH_RANGE_REGEX);
+  if (faMonthMatch) {
+    startDate = `${faMonthMatch[2]}-${faMonthNumber(faMonthMatch[1])}`;
+    if (/^\d/.test(faMonthMatch[4])) endDate = faMonthMatch[3] ? `${faMonthMatch[4]}-${faMonthNumber(faMonthMatch[3])}` : faMonthMatch[4];
+    else isCurrent = true;
+    return { isDateLine: true, startDate, endDate, isCurrent };
+  }
 
+  if (monthMatch) {
+    startDate = `${monthMatch[2]}-${monthNumber(monthMatch[1])}`;
+    if (monthMatch[5]) isCurrent = true;
+    else endDate = monthMatch[3] ? `${monthMatch[4]}-${monthNumber(monthMatch[3])}` : monthMatch[4];
+    return { isDateLine: true, startDate, endDate, isCurrent };
+  }
   if (jalaliMatch) {
     startDate = jalaliMatch[1];
     const endPart = jalaliMatch[2].toLowerCase();
@@ -108,7 +162,9 @@ function stripDates(line: string): string {
   const normalized = normalizeDigits(line);
   const stripped = normalized
     .replace(/\([^)]*(?:19|20|13|14)\d{2}[^)]*\)/g, '')
+    .replace(JALALI_MONTH_RANGE_REGEX, '')
     .replace(JALALI_RANGE_REGEX, '')
+    .replace(MONTH_YEAR_RANGE_REGEX, '')
     .replace(GREGORIAN_RANGE_REGEX, '')
     .replace(/[\s•|·,–—-]+(?:19|20)\d{2}\s*$/, '')
     .replace(/^[-–—|•·,\s]+|[-–—|•·,\s]+$/g, '')
@@ -191,10 +247,14 @@ function titleLineAboveCompanyDateLine(
     .map((p) => p.trim())
     .filter(Boolean);
   const hasSeparator = parts.length >= 2;
-  if (!ROLE_HINT_REGEX.test(above) && !hasSeparator) return null;
+  const commaParts = parts.length === 1 ? parts[0].split(',').map((p) => p.trim()).filter(Boolean) : [];
+  // A short Title Case line above "Employer, City | dates" is the title even without a role word
+  // ("Pipe Welder"); above a place alone ("Bakersfield, CA | 2019") it is the employer.
+  const titleAboveEmployer = titleLike(above) && commaParts.length >= 2 && !placeOnly(commaParts);
+  if (!ROLE_HINT_REGEX.test(above) && !hasSeparator && !titleAboveEmployer) return null;
 
   if (parts.length === 1 && parts[0].includes(',')) {
-    const [company, ...loc] = parts[0].split(',').map((p) => p.trim()).filter(Boolean);
+    const [company, ...loc] = commaParts;
     return { title: above, company, location: placeFrom(loc) };
   }
   return { title: above, company: parts[0], location: placeFrom(parts.slice(1)) };
@@ -205,6 +265,8 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
 
   // A bullet point or a list of tools that wraps onto the next line is one line again.
   const lines = joinWrappedLines(sectionText.split(/\r?\n/));
+  // A section without any bullet marks (PDFs often drop them): its prose lines are the jobs' duties.
+  const noBulletMarks = !lines.some((l) => /^[-*•·–—]/.test(l.trim()));
   const experiences: ExperienceItem[] = [];
 
   let currentItem: Partial<ExperienceItem> | null = null;
@@ -339,10 +401,13 @@ export function extractExperiences(sectionText: string): ExperienceItem[] {
     } else if (currentItem && !currentItem.title && !isBullet && sinceHeader <= 2 && roleFromActedAs(line)) {
       // "Acme , Software Outsourcing Company • 2024" / "Acted as a Freelancer to ...".
       currentItem.title = roleFromActedAs(line);
-    } else if (currentItem && !currentItem.title && !isBullet && !isDateLikeCandidate(line) && nameLike(line)) {
+    } else if (currentItem && !currentItem.title && !isBullet && !isDateLikeCandidate(line) && nameLike(line) && !(proseLine(line) && !ROLE_HINT_REGEX.test(line) && sinceHeader > 0)) {
       if (ROLE_HINT_REGEX.test(line) || currentItem.company !== line) {
         currentItem.title = line;
       }
+    } else if (noBulletMarks && currentItem && currentItem.title && currentItem.company && proseLine(line) && !ROLE_HINT_REGEX.test(line.split(/\s+/).slice(0, 3).join(' '))) {
+      // A duty written without a bullet mark (PDFs often drop them) belongs to the job above.
+      currentBullets.push(line);
     } else if (currentItem && !currentItem.company && !isBullet && !isDateLikeCandidate(line) && nameLike(line)) {
       currentItem.company = line;
     } else if (!isBullet) {

@@ -22,11 +22,26 @@ export interface YearsOfExperience {
 
 const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
-/** A month index (year * 12 + month - 1) for "2021-03", "03/2021", "March 2021" or "2021". */
+/**
+ * A Persian (Solar Hijri) year and month as a Gregorian month index: Farvardin starts around
+ * 21 March, so month 1 is about April and Dey (10) about January of the next Gregorian year.
+ */
+export function jalaliMonthIndex(year: number, month?: number): number {
+  const m = month && month >= 1 && month <= 12 ? month : 1;
+  const gYear = year + (m >= 10 ? 622 : 621);
+  const gMonth = ((m + 2) % 12) + 1;
+  return gYear * 12 + gMonth - 1;
+}
+
+/** Years 1300-1499 in a résumé are Persian years (1396 is 2017), never Gregorian ones. */
+const isJalaliYear = (y: number) => y >= 1300 && y <= 1499;
+
+/** A month index (year * 12 + month - 1) for "2021-03", "03/2021", "March 2021", "2021", or a Persian year ("1396", "1397-07"). */
 export function monthIndex(value?: string | null): number | null {
   const v = (value ?? '').trim();
   if (!v) return null;
   const iso = /^(\d{4})-(\d{1,2})\b/.exec(v);
+  if (iso && isJalaliYear(Number(iso[1]))) return jalaliMonthIndex(Number(iso[1]), Number(iso[2]));
   if (iso) return Number(iso[1]) * 12 + Number(iso[2]) - 1;
   const slash = /^(\d{1,2})\/(\d{4})$/.exec(v);
   if (slash) return Number(slash[2]) * 12 + Number(slash[1]) - 1;
@@ -36,6 +51,7 @@ export function monthIndex(value?: string | null): number | null {
     if (m >= 0) return Number(named[2]) * 12 + m;
   }
   const year = /^(\d{4})$/.exec(v);
+  if (year && isJalaliYear(Number(year[1]))) return jalaliMonthIndex(Number(year[1]));
   if (year) return Number(year[1]) * 12;
   return null;
 }
