@@ -1344,6 +1344,32 @@
         "service": "Service",
         "references": "References"
       }
+    },
+    "docs": {
+      "title": "Academic documents",
+      "prepare": "Prepare documents",
+      "open": "Documents",
+      "ready": "Ready",
+      "uploadYourself": "Upload these yourself",
+      "promptsLeft": "{{count}} prompts to write in your own words",
+      "noPrompts": "No prompts left",
+      "regenerate": "Write again",
+      "save": "Save",
+      "saved": "Saved on this computer.",
+      "exportPdf": "Save as PDF",
+      "exported": "PDF saved: {{path}}",
+      "hint": "Written from your profile only. Replace every [prompt] in your own words before sending; Kaarjoo never adds claims you did not make.",
+      "kind": {
+        "academic_cv": "Academic CV",
+        "cover_letter": "Cover letter",
+        "letter_of_interest": "Letter of interest",
+        "teaching_philosophy": "Teaching philosophy",
+        "research_statement": "Research statement",
+        "diversity_statement": "Diversity statement",
+        "equivalency_statement": "Equivalency request",
+        "references_list": "List of references",
+        "teaching_portfolio": "Teaching portfolio"
+      }
     }
   }
 }

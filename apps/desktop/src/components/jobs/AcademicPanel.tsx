@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, Wallet } from 'lucide-react';
 import { academicJobFit, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
@@ -6,11 +6,14 @@ import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
 export interface AcademicJobLike {
+  id?: string;
   title: string;
   company: string;
   descriptionMarkdown?: string | null;
 }
 import { formatNumber } from '../../utils/formatters.js';
+import { AcademicDocumentsDialog, documentsReadyFor, parseDrafts, type Drafts } from '../academic/AcademicDocumentsDialog.js';
+import { Button } from '../ui/Button.js';
 
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
@@ -18,6 +21,8 @@ export interface AcademicFacts {
   /** From the academic profile (Phase 2). */
   teachingYears?: number;
   coursesTaught?: string[];
+  /** Saved academic documents (Phase 3), to know which ones are ready. */
+  drafts?: Drafts;
 }
 
 /** pref.academic.* settings as the facts the academic check uses. */
@@ -30,6 +35,7 @@ export function academicFactsFromSettings(settings?: Record<string, string> | nu
     evaluationDone: e === 'yes' ? true : e === 'no' ? false : null,
     teachingYears: academic ? teachingYears(academic.teaching) : undefined,
     coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
+    drafts: parseDrafts(settings?.['academic.documents']),
   };
 }
 
@@ -51,6 +57,8 @@ const STATUS_TONE: Record<QualificationStatus, string> = {
 export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfileDto | null; facts?: AcademicFacts }> = ({ job, profile, facts }) => {
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language);
+  const [docsOpen, setDocsOpen] = useState(false);
+  const ready = useMemo(() => documentsReadyFor(facts?.drafts ?? {}, job), [facts?.drafts, job]);
   const fit = useMemo(
     () =>
       academicJobFit(
@@ -61,9 +69,10 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
           evaluationDone: facts?.evaluationDone ?? null,
           teachingYears: facts?.teachingYears,
           coursesTaught: facts?.coursesTaught,
+          documentsReady: ready,
         }
       ),
-    [job.title, job.descriptionMarkdown, job.company, profile?.education, facts?.foreignDegree, facts?.evaluationDone, facts?.teachingYears, facts?.coursesTaught]
+    [job.title, job.descriptionMarkdown, job.company, profile?.education, facts?.foreignDegree, facts?.evaluationDone, facts?.teachingYears, facts?.coursesTaught, ready]
   );
   const { posting } = fit;
   if (!posting.role.isAcademic) return null;
@@ -259,7 +268,15 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
         )
       )}
 
+      <div className="flex justify-end">
+        <Button variant="secondary" size="sm" onClick={() => setDocsOpen(true)}>
+          <FileText className="w-4 h-4" aria-hidden="true" />
+          <span>{t('academic.docs.prepare')}</span>
+        </Button>
+      </div>
+
       <p className="text-[11px] text-muted leading-relaxed">{t('academic.panel.disclaimer')}</p>
+      {docsOpen && <AcademicDocumentsDialog job={job} onClose={() => setDocsOpen(false)} />}
     </section>
   );
 };

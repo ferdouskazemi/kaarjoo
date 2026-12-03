@@ -165,7 +165,7 @@ const REQUIRED_NEAR = /\b(required|must (?:submit|include|attach|upload|provide)
 const OPTIONAL_NEAR = /\b(optional|preferred|encouraged|may (?:be )?(?:submit|include|attach)|if available)\b/i;
 
 function readDocuments(text: string): AcademicDocument[] {
-  const out: AcademicDocument[] = [];
+  const out: Array<AcademicDocument & { at: number }> = [];
   for (const [kind, rx] of DOCS) {
     const m = rx.exec(text);
     if (!m) continue;
@@ -173,9 +173,10 @@ function readDocuments(text: string): AcademicDocument[] {
     // Only document mentions in an application context ("submit", "attach", a list of materials).
     if (!/\b(submit|include|attach|upload|application|materials|required|provide|along with|following|optional|preferred|encouraged)\b/i.test(evidence) && !/^\s*[-•*]/.test(evidence)) continue;
     const need: AcademicDocument['need'] = OPTIONAL_NEAR.test(evidence) ? 'optional' : REQUIRED_NEAR.test(evidence) || /\brequired\b/i.test(evidence) ? 'required' : 'listed';
-    out.push({ kind, need, evidence });
+    out.push({ kind, need, evidence, at: m.index });
   }
-  return out;
+  // In the order the ad lists them.
+  return out.sort((a, b) => a.at - b.at).map(({ at: _at, ...doc }) => doc);
 }
 
 const PAY_UNITS: Array<[PayUnit, RegExp]> = [

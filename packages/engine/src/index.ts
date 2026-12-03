@@ -18,6 +18,7 @@ import {
 import { processAndExtractProfile, refineProfileWithAi, applyAiReading, aiWouldHelp } from './ingestion/pipeline.js';
 import { extractAcademicProfile } from './academic/extractProfile.js';
 import { academicProfileFrom } from './matching/academic.js';
+import { ACADEMIC_DOC_KINDS, academicMarkdownToHtml, generateAcademicDocument, type AcademicDocKind } from './academic/documents.js';
 import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
@@ -403,6 +404,36 @@ server.register('academic.extractProfile', {
     const document = await parseDocument(safePath);
     return extractAcademicProfile(document.rawText, profile ?? null);
   },
+});
+
+// Phase 3: academic documents from the profile's facts, with [prompts] where only the user can write.
+server.register('academic.documents.generate', {
+  inputSchema: z.object({
+    kind: z.string().refine((k) => (ACADEMIC_DOC_KINDS as string[]).includes(k), 'unknown document kind'),
+    profile: z.any(),
+    academic: z.any().optional(),
+    job: z.object({ title: z.string(), company: z.string(), description: z.string().nullable().optional() }).nullable().optional(),
+    institution: z.string().optional(),
+    subject: z.string().optional(),
+    foreignDegree: z.boolean().nullable().optional(),
+  }),
+  handler: ({ kind, profile, academic, job, institution, subject, foreignDegree }) => {
+    const doc = generateAcademicDocument({
+      kind: kind as AcademicDocKind,
+      profile: profile ?? {},
+      academic: academicProfileFrom(academic) ?? academicProfileFrom('{}')!,
+      job: job ?? null,
+      institution,
+      subject,
+      foreignDegree: foreignDegree ?? null,
+    });
+    return { ...doc, html: academicMarkdownToHtml(doc.markdown, doc.title) };
+  },
+});
+
+server.register('academic.documents.render', {
+  inputSchema: z.object({ markdown: z.string().max(200_000), title: z.string().max(200) }),
+  handler: ({ markdown, title }) => ({ html: academicMarkdownToHtml(markdown, title) }),
 });
 
 server.register('companies.logos', {

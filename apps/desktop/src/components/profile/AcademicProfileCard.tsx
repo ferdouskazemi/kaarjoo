@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Check, Loader2, Plus, ScanText, X } from 'lucide-react';
+import { BookOpen, Check, FileText, Loader2, Plus, ScanText, X } from 'lucide-react';
 import { emptyAcademicProfile, parseAcademicProfile, teachingYears, type AcademicProfile } from '@kaarjoo/shared';
 import { commands } from '../../bindings.js';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { formatNumber } from '../../utils/formatters.js';
+import { AcademicDocumentsDialog } from '../academic/AcademicDocumentsDialog.js';
 
 type TextListKey = 'coursesTaught' | 'canTeach' | 'researchInterests' | 'memberships' | 'service';
 type ItemListKey = 'publications' | 'presentations' | 'grants' | 'awards';
@@ -30,6 +31,7 @@ export const AcademicProfileCard: React.FC = () => {
   const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [docsOpen, setDocsOpen] = useState(false);
 
   useEffect(() => {
     commands.settingsGetAll().then((res) => {
@@ -130,8 +132,13 @@ export const AcademicProfileCard: React.FC = () => {
             {reading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <ScanText className="w-4 h-4" aria-hidden="true" />}
             <span>{profile ? t('academic.profile.readAgain') : t('academic.profile.read')}</span>
           </Button>
+          <Button variant="secondary" size="sm" onClick={() => setDocsOpen(true)}>
+            <FileText className="w-4 h-4" aria-hidden="true" />
+            <span>{t('academic.docs.open')}</span>
+          </Button>
           {profile && years > 0 && <span className="text-xs text-text-2">{t('academic.profile.teachingYears', { years: n(years) })}</span>}
         </div>
+        {docsOpen && <AcademicDocumentsDialog onClose={() => setDocsOpen(false)} />}
         {error && (
           <p role="alert" className="text-xs text-danger">
             {t('academic.profile.readFailed')}

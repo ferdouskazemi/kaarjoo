@@ -403,3 +403,21 @@ export function disciplinesInText(text: string): Array<{ discipline: Discipline;
   // The longest (most specific) match first: "medical microbiology" before "biology".
   return found.sort((a, b) => b.term.length - a.term.length);
 }
+
+const listOf = (items: string[], max: number) => {
+  const shown = [...new Set(items)].slice(0, max);
+  return shown.length <= 1 ? shown.join('') : `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}`;
+};
+
+/**
+ * The discipline's minimum qualifications in one sentence, from the rules above (a summary of
+ * the California community colleges' Disciplines List; the college's posting decides).
+ */
+export function minimumQualificationSummary(d: Discipline): string {
+  if (d.minDegree === 'bachelors_plus_experience') {
+    return "A bachelor's degree and two years of professional experience in the field, or an associate degree and six years of professional experience, or the equivalent";
+  }
+  const masters = `A master's in ${listOf(d.degreeSubjects, 5)}`;
+  const combo = d.alsoBachelors?.length && d.alsoMasters?.length ? `, or a bachelor's in ${listOf(d.alsoBachelors, 3)} and a master's in ${listOf(d.alsoMasters, 4)}` : '';
+  return `${masters}${combo}, or the equivalent${d.license ? ` (${d.license})` : ''}`;
+}

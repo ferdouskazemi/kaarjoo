@@ -1344,6 +1344,32 @@
         "service": "خدمات",
         "references": "معرف‌ها"
       }
+    },
+    "docs": {
+      "title": "مدارک آکادمیک",
+      "prepare": "آماده کردن مدارک",
+      "open": "مدارک",
+      "ready": "آماده",
+      "uploadYourself": "این‌ها را خودتان بارگذاری کنید",
+      "promptsLeft": "{{count}} جای خالی برای نوشتن با کلمات خودتان",
+      "noPrompts": "جای خالی‌ای نمانده",
+      "regenerate": "نوشتن دوباره",
+      "save": "ذخیره",
+      "saved": "روی همین کامپیوتر ذخیره شد.",
+      "exportPdf": "ذخیره به‌صورت PDF",
+      "exported": "PDF ذخیره شد: {{path}}",
+      "hint": "فقط از روی پروفایل شما نوشته شده. پیش از ارسال، هر [جای خالی] را با کلمات خودتان پر کنید؛ کارجو هرگز ادعایی که شما نکرده‌اید اضافه نمی‌کند.",
+      "kind": {
+        "academic_cv": "رزومه آکادمیک (CV)",
+        "cover_letter": "نامه پوششی",
+        "letter_of_interest": "نامه ابراز علاقه",
+        "teaching_philosophy": "فلسفه تدریس",
+        "research_statement": "بیانیه پژوهشی",
+        "diversity_statement": "بیانیه تنوع",
+        "equivalency_statement": "درخواست Equivalency",
+        "references_list": "فهرست معرف‌ها",
+        "teaching_portfolio": "پرونده تدریس"
+      }
     }
   }
 }
