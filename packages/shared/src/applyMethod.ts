@@ -32,7 +32,8 @@ const DEDICATED_FILLER_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable'
  * Aggregators whose listing links to the employer's form (followed by packages/ats applyLink).
  * Not yet sampled live by the fillability audit; reclassify if it shows otherwise.
  */
-const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'hackernews', 'eures']);
+// Inside Higher Ed's job page links to the institution's own application (ADR 0002).
+const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'hackernews', 'eures', 'insidehighered']);
 
 /**
  * Sources where automation is not allowed, needs the user's own account, or never reached an
@@ -51,6 +52,10 @@ const MANUAL_SOURCES = new Set([
   'weworkremotely',
   // Its terms ask that every apply button goes to the Jobicy job URL.
   'jobicy',
+  // Academic boards with their own application accounts (ADR 0002).
+  'academicjobsonline',
+  'mathjobs',
+  'econjobmarket',
 ]);
 const MANUAL_HOSTS = [/(^|\.)ycombinator\.com$/, /(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
 

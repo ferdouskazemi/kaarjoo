@@ -5,6 +5,8 @@ import { extractSkills } from '../extractors/skills.js';
 import { extractEducation } from '../extractors/education.js';
 import { extractHeaderLocation } from '../extractors/contact.js';
 import { institutionName, normalizeMonthYear, properCaseName, summaryFromHeader, tidyProfile } from '../tidy.js';
+// Imported up front: loading the pipeline (and its AI runtime) inside a test ran past the 5 s limit in a full run.
+import { applyAiReading } from '../pipeline.js';
 
 // Regressions from the owner's résumé (2026-12-02), on made-up text with the same layout.
 
@@ -116,7 +118,6 @@ describe('education and header', () => {
 
 describe('what the AI step reports as improved', () => {
   it('reports nothing when only the order of fields or a missing value written as null differs', async () => {
-    const { applyAiReading } = await import('../pipeline.js');
     const job = { id: 'j1', title: 'Web Developer', company: 'Contoso', startDate: '2021-03', isCurrent: true, achievements: ['Built the site'], skillsUsed: ['React'] };
     const profile: any = { contact: { fullName: 'Layla Haidari', location: 'Kabul, Afghanistan' }, experiences: [job], education: [], skills: [], certifications: [], targetTitles: ['Web Developer'] };
     const ai: any = {

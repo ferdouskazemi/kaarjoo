@@ -1165,5 +1165,155 @@
     "openFailedTitle": "مرورگر باز نشد",
     "openFailedDesc": "لینک را کپی کنید و در مرورگر خود باز کنید.",
     "copyLink": "کپی لینک"
+  },
+  "academic": {
+    "track": {
+      "title": "مسیر شغلی",
+      "desc": "انتخاب کنید کارجو دنبال چه شغل‌هایی بگردد. در مسیر دانشگاهی، شغل‌های تدریس در کالج‌ها و دانشگاه‌ها (Adjunct، Lecturer، Instructor و Faculty Pool) را هم جستجو می‌کند و هر کدام را با حداقل شرایط همان رشته می‌سنجد.",
+      "industry": "صنعت و شرکت‌ها",
+      "academic": "دانشگاهی",
+      "both": "هر دو",
+      "suggest": "پروفایل شما مدرک تحصیلات تکمیلی دارد. شغل‌های تدریس در کالج و دانشگاه ممکن است برایتان مناسب باشد: «دانشگاهی» یا «هر دو» را انتخاب کنید تا آن‌ها هم جستجو شوند."
+    },
+    "subjects": {
+      "title": "رشته‌هایی که کارجو بر اساس مدارک شما جستجو می‌کند",
+      "none": "از مدارک شما هیچ رشته تدریسی پیدا نشد. ببینید مدرک و رشته تحصیلی‌تان در پروفایل ثبت شده باشد.",
+      "note": "بر اساس حداقل شرایط کالج‌های عمومی کالیفرنیا (ویرایش بیستم). تصمیم نهایی با آگهی خود هر کالج است."
+    },
+    "priority": {
+      "very_high": "بسیار مناسب",
+      "high": "مناسب",
+      "check": "شرایط را بررسی کنید"
+    },
+    "foreign": {
+      "question": "آیا یکی از مدارک شما از خارج آمریکا است؟",
+      "unset": "مشخص نشده",
+      "evaluation": "گزارش ارزیابی مدرک دارید؟ (از یکی از اعضای NACES مثل WES یا ECE)",
+      "hint": "بسیاری از کالج‌ها برای مدارک خارجی، ارزیابی درس‌به‌درس از یکی از اعضای NACES می‌خواهند. کارجو شغل‌هایی را که این را می‌خواهند مشخص می‌کند."
+    },
+    "panel": {
+      "title": "موقعیت دانشگاهی",
+      "subjectFit": "تناسب رشته",
+      "poolNote": "این یک Faculty Pool است: فهرستی برای کلاس‌های آینده، نه یک جای خالی امروز. عضویت در Pool به معنای استخدام نیست.",
+      "poolExpires": "این Pool تا {{date}} فعال است.",
+      "discipline": "رشته",
+      "startTerm": "شروع",
+      "pay": "حقوق",
+      "minQuals": "حداقل شرایط (متن خود آگهی)",
+      "foreign": "آگهی می‌خواهد مدارک گرفته‌شده در خارج آمریکا ارزیابی شوند.",
+      "foreignNaces": "آگهی ارزیابی مدارک خارج از آمریکا را از یکی از اعضای NACES می‌خواهد.",
+      "equivalency": "متقاضیانی که دقیقاً همان مدرک را ندارند می‌توانند درخواست Equivalency بدهند.",
+      "documents": "مدارکی که باید فرستاد",
+      "todo": "پیش از اپلای",
+      "nothingMissing": "کارجو چیزی کم نمی‌بیند.",
+      "disclaimer": "تناسب رشته فقط رشته شغل را با مدارک شما مقایسه می‌کند. این احتمال استخدام نیست؛ تصمیم با کالج است."
+    },
+    "reason": {
+      "degree_in_discipline": "مدرک {{degree}} شما در {{subject}} حداقل شرایط {{discipline}} را دارد.",
+      "degree_combination": "کارشناسی شما همراه با ارشد {{subject}} حداقل شرایط {{discipline}} را دارد.",
+      "experience_needed": "{{subject}} با {{discipline}} جور است؛ کالج‌ها چند سال سابقه کار در همان حوزه هم می‌خواهند.",
+      "equivalency_possible": "{{subject}} ممکن است از راه Equivalency کالج برای {{discipline}} پذیرفته شود.",
+      "degree_not_matching": "مدارک شما در رشته {{discipline}} نیست.",
+      "doctorate": "دکتری بالاتر از ارشدی است که این رشته می‌خواهد.",
+      "specialty": {
+        "exact": "{{specialty}} رشته خود شماست.",
+        "core": "{{specialty}} درس اصلی این رشته است.",
+        "same_discipline": "{{specialty}} در رشته شماست؛ بعضی کالج‌ها درس‌های گذرانده در همین زمینه را می‌خواهند.",
+        "related": "{{specialty}} با رشته شما مرتبط است.",
+        "other": "{{specialty}} خارج از رشته شماست."
+      }
+    },
+    "gap": {
+      "document": "آماده کنید: {{doc}}",
+      "foreign_evaluation": "ارزیابی مدرک خارجی شما (از یکی از اعضای NACES)",
+      "equivalency_request": "درخواست Equivalency که نشان دهد مدارک شما معادل حداقل شرایط است",
+      "license": "مجوز: {{license}}",
+      "work_experience": "چند سال سابقه کار در همان حوزه (برای رشته‌های فنی‌وحرفه‌ای)",
+      "degree_level": "آگهی دست‌کم مدرک {{level}} می‌خواهد"
+    },
+    "doc": {
+      "cv": "رزومه آکادمیک (CV)",
+      "cover_letter": "نامه پوششی",
+      "teaching_philosophy": "فلسفه تدریس",
+      "research_statement": "بیانیه پژوهشی",
+      "diversity_statement": "بیانیه تنوع",
+      "transcripts": "ریزنمرات",
+      "references": "فهرست معرف‌ها",
+      "recommendation_letters": "توصیه‌نامه‌ها",
+      "equivalency_form": "فرم Equivalency",
+      "foreign_evaluation": "ارزیابی مدرک خارجی",
+      "teaching_evaluations": "ارزشیابی‌های تدریس",
+      "syllabus": "نمونه سرفصل درس",
+      "teaching_demo": "تدریس نمونه",
+      "writing_sample": "نمونه نوشته",
+      "license": "مجوز یا گواهی"
+    },
+    "need": {
+      "required": "الزامی",
+      "optional": "اختیاری",
+      "listed": "ذکر شده"
+    },
+    "appointment": {
+      "adjunct": "Adjunct",
+      "part_time": "پاره‌وقت",
+      "lecturer": "Lecturer",
+      "instructor": "Instructor",
+      "faculty_pool": "Faculty Pool",
+      "visiting": "مهمان",
+      "full_time": "تمام‌وقت",
+      "tenure_track": "رسمی‌آزمایشی (Tenure-track)",
+      "clinical": "بالینی",
+      "online": "آنلاین",
+      "postdoc": "پسادکتری",
+      "research": "پژوهشی",
+      "lab": "آزمایشگاه",
+      "substitute": "جایگزین"
+    },
+    "modality": {
+      "online": "آنلاین",
+      "hybrid": "حضوری و آنلاین",
+      "on_site": "حضوری"
+    },
+    "schedule": {
+      "day": "کلاس‌های روزانه",
+      "evening": "کلاس‌های عصر",
+      "weekend": "کلاس‌های آخر هفته"
+    },
+    "deadline": {
+      "closing": "مهلت ارسال",
+      "first_review": "شروع بررسی",
+      "open_until_filled": "باز تا پر شدن",
+      "continuous": "همیشه باز"
+    },
+    "status": {
+      "meets": "حداقل شرایط را دارید",
+      "meets_combination": "حداقل شرایط را دارید (ترکیب مدارک)",
+      "experience_needed": "مدرک شما جور است؛ سابقه کار هم لازم است",
+      "equivalency": "ممکن است از راه Equivalency",
+      "not_met": "مدارک شما با این رشته جور نیست",
+      "unknown": "مدارک‌تان را اضافه کنید تا شرایط‌تان را ببینید"
+    },
+    "pay": {
+      "lhe": "برای هر Lecture Hour Equivalent",
+      "unit": "برای هر واحد",
+      "credit_hour": "برای هر ساعت واحد درسی",
+      "course": "برای هر درس",
+      "hour": "ساعتی",
+      "semester": "برای هر ترم",
+      "month": "ماهانه",
+      "year": "سالانه"
+    },
+    "filter": {
+      "label": "دانشگاهی",
+      "all": "همه شغل‌ها",
+      "academic": "فقط دانشگاهی",
+      "pool": "Faculty Pool ها",
+      "adjunct": "Adjunct / پاره‌وقت",
+      "online": "تدریس آنلاین"
+    },
+    "badge": {
+      "academic": "دانشگاهی",
+      "pool": "Pool"
+    }
   }
 }

@@ -576,6 +576,35 @@ pub(crate) async fn enrich_search_query(
         }
     }
 
+    // Academic job search (ADR 0002): the career track and the degrees it is planned from.
+    if query.career_track.is_none() {
+        if let Some(track) = settings.get("pref.careerTrack") {
+            let t = track.trim().trim_matches('"').to_ascii_lowercase();
+            if t == "academic" || t == "both" || t == "industry" {
+                query.career_track = Some(t);
+            }
+        }
+    }
+    if query.degrees.as_ref().map_or(true, |d| d.is_empty()) {
+        if let Some(ref prof) = profile_opt {
+            let degrees: Vec<String> = prof
+                .education
+                .iter()
+                .map(|e| {
+                    format!(
+                        "{} | {}",
+                        e.degree.trim(),
+                        e.field_of_study.as_deref().unwrap_or("").trim()
+                    )
+                })
+                .filter(|d| d.trim() != "|")
+                .collect();
+            if !degrees.is_empty() {
+                query.degrees = Some(degrees);
+            }
+        }
+    }
+
     if query.remote_only.is_none() {
         let pref_remote = settings
             .get("pref.remote")
@@ -687,7 +716,7 @@ pub async fn jobs_search(
                 .engine
                 .request(
                     "matching.rankAllJobs",
-                    json!({ "profile": profile, "jobs": jobs }),
+                    json!({ "profile": profile, "jobs": jobs, "careerTrack": enriched_query.career_track }),
                 )
                 .await
             {
@@ -920,9 +949,16 @@ pub async fn matching_rank_all(state: State<'_, AppState>) -> Result<Vec<MatchRe
         .await
         .map_err(|e| format!("DB error: {}", e))?;
 
+    let career_track = db::get_all_settings(&state.pool)
+        .await
+        .unwrap_or_default()
+        .get("pref.careerTrack")
+        .map(|t| t.trim().trim_matches('"').to_ascii_lowercase())
+        .filter(|t| t == "academic" || t == "both" || t == "industry");
     let params = json!({
         "profile": profile,
-        "jobs": jobs
+        "jobs": jobs,
+        "careerTrack": career_track
     });
 
     let res = state.engine.request("matching.rankAllJobs", params).await?;
@@ -1261,6 +1297,8 @@ pub async fn pipeline_start_discovery(
             company: None,
             ats_type: None,
             limit: Some(300),
+            career_track: None,
+            degrees: None,
         },
     )
     .await?;
@@ -3178,6 +3216,8 @@ d
                 company: None,
                 ats_type: None,
                 limit: Some(50),
+                career_track: None,
+                degrees: None,
             },
         )
         .await;

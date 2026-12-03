@@ -264,6 +264,12 @@ pub struct JobsSearchQueryDto {
     #[serde(rename = "atsType")]
     pub ats_type: Option<String>,
     pub limit: Option<u32>,
+    /// "industry", "academic" or "both" (the pref.careerTrack setting when not given).
+    #[serde(default, rename = "careerTrack")]
+    pub career_track: Option<String>,
+    /// The profile's degrees as "degree | field of study", for the academic search plan.
+    #[serde(default)]
+    pub degrees: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

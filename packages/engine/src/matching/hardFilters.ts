@@ -61,7 +61,9 @@ export function estimateJobSeniorityYears(title: string, description: string): {
 export function evaluateHardFilters(
   profile: UserProfile,
   job: JobPosting,
-  preferences?: UserPreferences
+  preferences?: UserPreferences,
+  /** An academic job on the academic track is judged by its discipline, not the role family. */
+  opts: { skipFamilyCheck?: boolean } = {}
 ): HardFilterResult {
   const prefs = preferences || profile.preferences;
   const reasons: string[] = [];
@@ -79,7 +81,7 @@ export function evaluateHardFilters(
   // distinctive word with a target title; a title from another known family never passes.
   const unclassifiedButRelated =
     familyCheck.jobFamily === 'other' && sharesTargetTitleWord(targetTitles, job.title);
-  if (!familyCheck.compatible && !unclassifiedButRelated) {
+  if (!familyCheck.compatible && !unclassifiedButRelated && !opts.skipFamilyCheck) {
     redFlags.push(
       `Role family mismatch: "${job.title}" (${familyCheck.jobFamily}) does not match target role family (${familyCheck.profileFamilies.join(', ')})`
     );

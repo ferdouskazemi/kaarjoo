@@ -42,6 +42,10 @@ export const AtsTypeSchema = z.enum([
   'jobicy',
   'hackernews',
   'eures',
+  'insidehighered',
+  'academicjobsonline',
+  'mathjobs',
+  'econjobmarket',
   'generic',
 ]);
 export type AtsType = z.infer<typeof AtsTypeSchema>;
@@ -93,6 +97,10 @@ export const SearchQuerySchema = z.object({
   atsType: AtsTypeSchema.optional(),
   limit: z.number().optional().default(50),
   since: z.string().optional(),
+  /** Industry jobs, academic (faculty) jobs or both (ADR 0002). */
+  careerTrack: z.enum(['industry', 'academic', 'both']).optional(),
+  /** The profile's degrees as "degree | field of study", for the academic search plan. */
+  degrees: z.array(z.string()).optional(),
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 

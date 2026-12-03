@@ -4,6 +4,7 @@ import { defaultLlamaRuntime, type LocalLlamaRuntime } from '../ai/llamaRuntime.
 import { evaluateHardFilters, type HardFilterResult } from './hardFilters.js';
 import { defaultSemanticEmbedder } from './embeddings.js';
 import { evaluateSkillCoverage, type SkillCoverageResult } from './skillCoverage.js';
+import { academicFitFor, academicOverallScore, academicReason } from './academic.js';
 
 export const RerankResultSchema = z.object({
   score: z.number().min(0).max(100),
@@ -111,9 +112,17 @@ export interface RankContext {
   /** Skill rarity across the jobs ranked together (skillRarity). */
   skillRarity?: Map<string, number>;
   now?: number;
+  /** The academic career track is on (pref.careerTrack "academic" or "both"). */
+  academicTrack?: boolean;
 }
 
 const DAY_MS = 86_400_000;
+
+/** The academic qualification reason first, when the job is academic. */
+function withAcademicReason(reasons: string[], academic: ReturnType<typeof academicFitFor>): string[] {
+  const r = academic ? academicReason(academic) : null;
+  return r ? [r, ...reasons.filter((x) => x !== r)].slice(0, Math.max(3, reasons.length)) : reasons;
+}
 
 /**
  * A small nudge for how fresh a posting is (career-agent's freshness curve, gentler): +3 within
@@ -139,7 +148,8 @@ export function rankJob(
   weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
   ctx: RankContext = {}
 ): MatchResult {
-  const hardFilter = evaluateHardFilters(profile, job, preferences);
+  const academic = academicFitFor(profile, job, ctx.academicTrack);
+  const hardFilter = evaluateHardFilters(profile, job, preferences, { skipFamilyCheck: academic !== null });
   const semantic = defaultSemanticEmbedder.computeSemanticMatch(profile, job);
   const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: ctx.skillRarity });
   const rerank = evaluateRerank(profile, job, hardFilter, semantic, skillCoverage);
@@ -153,12 +163,15 @@ export function rankJob(
       semantic.overallSemanticScore,
       Math.round(semantic.titleSimilarity * 0.65 + semantic.contentSimilarity * 0.35)
     );
-    overallScore = Math.round(
-      hardFilter.score * weights.hardFilter +
-      weightedSemantic * weights.semantic +
-      skillCoverage.score * weights.skillCoverage +
-      rerank.score * weights.rerank
-    ) + freshnessAdjustment(job.postedAt, ctx.now);
+    overallScore =
+      (academic
+        ? academicOverallScore(academic, weightedSemantic, hardFilter.score, rerank.score)
+        : Math.round(
+            hardFilter.score * weights.hardFilter +
+              weightedSemantic * weights.semantic +
+              skillCoverage.score * weights.skillCoverage +
+              rerank.score * weights.rerank
+          )) + freshnessAdjustment(job.postedAt, ctx.now);
   }
 
   overallScore = Math.max(0, Math.min(100, overallScore));
@@ -173,7 +186,7 @@ export function rankJob(
       skillCoverageScore: skillCoverage.score,
       llmRerankScore: rerank.score,
     },
-    topReasons: rerank.topReasons,
+    topReasons: withAcademicReason(rerank.topReasons, academic),
     matchedSkills: skillCoverage.matchedSkills,
     missingSkills: skillCoverage.missingSkills,
     redFlags: hardFilter.redFlags,
@@ -192,7 +205,8 @@ export async function rankJobAsync(
   runtime: LocalLlamaRuntime = defaultLlamaRuntime,
   options: { allowLlm?: boolean } & RankContext = {}
 ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
-  const hardFilter = evaluateHardFilters(profile, job, preferences);
+  const academic = academicFitFor(profile, job, options.academicTrack);
+  const hardFilter = evaluateHardFilters(profile, job, preferences, { skipFamilyCheck: academic !== null });
   const semantic = await defaultSemanticEmbedder.computeSemanticMatchAsync(profile, job, runtime);
   const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: options.skillRarity });
 
@@ -219,12 +233,15 @@ export async function rankJobAsync(
       semantic.overallSemanticScore,
       Math.round(semantic.titleSimilarity * 0.65 + semantic.contentSimilarity * 0.35)
     );
-    overallScore = Math.round(
-      hardFilter.score * weights.hardFilter +
-        weightedSemantic * weights.semantic +
-        skillCoverage.score * weights.skillCoverage +
-        rerank.score * weights.rerank
-    ) + freshnessAdjustment(job.postedAt, options.now);
+    overallScore =
+      (academic
+        ? academicOverallScore(academic, weightedSemantic, hardFilter.score, rerank.score)
+        : Math.round(
+            hardFilter.score * weights.hardFilter +
+              weightedSemantic * weights.semantic +
+              skillCoverage.score * weights.skillCoverage +
+              rerank.score * weights.rerank
+          )) + freshnessAdjustment(job.postedAt, options.now);
   }
 
   overallScore = Math.max(0, Math.min(100, overallScore));
@@ -239,7 +256,7 @@ export async function rankJobAsync(
       skillCoverageScore: skillCoverage.score,
       llmRerankScore: rerank.score,
     },
-    topReasons: rerank.topReasons,
+    topReasons: withAcademicReason(rerank.topReasons, academic),
     matchedSkills: skillCoverage.matchedSkills,
     missingSkills: skillCoverage.missingSkills,
     redFlags: rerank.redFlags,

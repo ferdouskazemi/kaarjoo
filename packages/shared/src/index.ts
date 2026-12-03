@@ -10,3 +10,4 @@ export * from './applyMethod.js';
 export * from './experience.js';
 export * from './jobConditions.js';
 export * from './relatedTitles.js';
+export * from './academic/index.js';

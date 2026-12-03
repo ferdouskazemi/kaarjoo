@@ -468,7 +468,15 @@ companyLogoUrl?: string | null;
  * When Kaarjoo first saw the job (UTC "YYYY-MM-DD HH:MM:SS"); None outside the database.
  */
 firstSeen?: string | null }
-export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
+export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null; 
+/**
+ * "industry", "academic" or "both" (the pref.careerTrack setting when not given).
+ */
+careerTrack?: string | null; 
+/**
+ * The profile's degrees as "degree | field of study", for the academic search plan.
+ */
+degrees?: string[] | null }
 export type JobsSearchResponseDto = { jobs: JobPostingDto[]; sources: SourceSearchStatusDto[] }
 export type LogsSnapshotDto = { 
 /**

@@ -19,6 +19,8 @@ import type { DisplayJob } from './JobCard.js';
 import { CompanyAvatar } from './CompanyAvatar.js';
 import { MarkdownText } from '../ui/MarkdownText.js';
 import { JobConditions } from './JobConditions.js';
+import { AcademicPanel, type AcademicFacts } from './AcademicPanel.js';
+import type { UserProfileDto } from '../../bindings.js';
 import type { JobCondition } from '@kaarjoo/shared';
 import type { CompanyLogo } from '../../stores/logoStore.js';
 import { formatNumber } from '../../utils/formatters.js';
@@ -34,9 +36,12 @@ interface JobDetailDrawerProps {
   logo?: CompanyLogo | null;
   /** The ad's conditions judged against the profile (visa, years, degree ...). */
   conditions?: JobCondition[];
+  /** For the academic panel (ADR 0002): the profile's degrees and the pref.academic answers. */
+  profile?: UserProfileDto | null;
+  academicFacts?: AcademicFacts;
 }
 
-export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo, conditions = [] }) => {
+export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo, conditions = [], profile, academicFacts }) => {
   const { t, i18n } = useTranslation();
   if (!job) return null;
 
@@ -100,6 +105,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
           <JobConditions conditions={conditions} />
+          <AcademicPanel job={job} profile={profile} facts={academicFacts} />
           {/* Match Score Card with Breakdown */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between">

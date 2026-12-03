@@ -9,6 +9,7 @@ import { SegmentedControl } from '../ui/SegmentedControl.js';
 import { Plus, X, Check } from 'lucide-react';
 import { formatNumber } from '../../utils/formatters.js';
 import { ApplicationAnswersCard, contactDraftFrom, type ContactDraft } from './ApplicationAnswersCard.js';
+import { CareerTrackCard } from './CareerTrackCard.js';
 
 export interface PreferencesPanelProps {
   profile: UserProfileDto;
@@ -218,6 +219,8 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      <CareerTrackCard profile={profile} />
 
       <ApplicationAnswersCard
         profile={profile}

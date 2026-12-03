@@ -1165,5 +1165,155 @@
     "openFailedTitle": "Could not open your browser",
     "openFailedDesc": "Copy the link and paste it into your browser.",
     "copyLink": "Copy link"
+  },
+  "academic": {
+    "track": {
+      "title": "Career track",
+      "desc": "Choose which jobs Kaarjoo looks for. On the academic track it also searches college and university teaching jobs (adjunct, lecturer, instructor, faculty pools) and judges them by each subject's minimum qualifications.",
+      "industry": "Industry",
+      "academic": "Academic",
+      "both": "Both",
+      "suggest": "Your profile has a graduate degree. College and university teaching jobs may fit you: choose Academic or Both to search them too."
+    },
+    "subjects": {
+      "title": "Subjects Kaarjoo will search, from your degrees",
+      "none": "No teaching subject was found from your degrees. Check that your degrees and fields of study are in your profile.",
+      "note": "Based on the California community colleges' minimum qualifications (20th edition). Each college's own posting decides."
+    },
+    "priority": {
+      "very_high": "Best fit",
+      "high": "Good fit",
+      "check": "Check the requirements"
+    },
+    "foreign": {
+      "question": "Were any of your degrees earned outside the US?",
+      "unset": "Not set",
+      "evaluation": "Do you have a credential evaluation report (from a NACES member such as WES or ECE)?",
+      "hint": "Many colleges ask for a course-by-course evaluation of foreign degrees from a NACES member. Kaarjoo will mark the jobs that ask for one."
+    },
+    "panel": {
+      "title": "Academic position",
+      "subjectFit": "Subject fit",
+      "poolNote": "This is a faculty pool: a list for future classes, not an opening today. Being in the pool does not mean being hired.",
+      "poolExpires": "The pool stays active until {{date}}.",
+      "discipline": "Subject",
+      "startTerm": "Starts",
+      "pay": "Pay",
+      "minQuals": "Minimum qualifications (the ad's words)",
+      "foreign": "The ad asks applicants with degrees from outside the US to have them evaluated.",
+      "foreignNaces": "The ad asks for an evaluation of degrees from outside the US by a NACES member agency.",
+      "equivalency": "Applicants without the exact degree may ask for equivalency.",
+      "documents": "Documents to send",
+      "todo": "Before you apply",
+      "nothingMissing": "Nothing missing that Kaarjoo can see.",
+      "disclaimer": "Subject fit compares the subject with your degrees. It is not the chance of being hired; the college decides."
+    },
+    "reason": {
+      "degree_in_discipline": "Your {{degree}} in {{subject}} meets the {{discipline}} minimum qualifications.",
+      "degree_combination": "Your bachelor's and your master's in {{subject}} meet the {{discipline}} minimum qualifications.",
+      "experience_needed": "{{subject}} fits {{discipline}}; colleges also ask for years of work in the field.",
+      "equivalency_possible": "{{subject}} may qualify for {{discipline}} through the college's equivalency process.",
+      "degree_not_matching": "Your degrees are not in {{discipline}}.",
+      "doctorate": "A doctorate is above the master's this subject asks for.",
+      "specialty": {
+        "exact": "{{specialty}} is your own field.",
+        "core": "{{specialty}} is the core course of the subject.",
+        "same_discipline": "{{specialty}} is in your discipline; some colleges ask for coursework in it.",
+        "related": "{{specialty}} is related to your field.",
+        "other": "{{specialty}} is outside your field."
+      }
+    },
+    "gap": {
+      "document": "Prepare: {{doc}}",
+      "foreign_evaluation": "A credential evaluation of your foreign degree (NACES member)",
+      "equivalency_request": "An equivalency request showing how your degrees meet the qualifications",
+      "license": "License: {{license}}",
+      "work_experience": "Years of work in the field (career-technical subjects)",
+      "degree_level": "The ad asks for at least a {{level}} degree"
+    },
+    "doc": {
+      "cv": "Curriculum vitae",
+      "cover_letter": "Cover letter",
+      "teaching_philosophy": "Teaching philosophy",
+      "research_statement": "Research statement",
+      "diversity_statement": "Diversity statement",
+      "transcripts": "Transcripts",
+      "references": "List of references",
+      "recommendation_letters": "Letters of recommendation",
+      "equivalency_form": "Equivalency form",
+      "foreign_evaluation": "Foreign degree evaluation",
+      "teaching_evaluations": "Teaching evaluations",
+      "syllabus": "Sample syllabus",
+      "teaching_demo": "Teaching demonstration",
+      "writing_sample": "Writing sample",
+      "license": "License or certification"
+    },
+    "need": {
+      "required": "required",
+      "optional": "optional",
+      "listed": "listed"
+    },
+    "appointment": {
+      "adjunct": "Adjunct",
+      "part_time": "Part-time",
+      "lecturer": "Lecturer",
+      "instructor": "Instructor",
+      "faculty_pool": "Faculty pool",
+      "visiting": "Visiting",
+      "full_time": "Full-time",
+      "tenure_track": "Tenure-track",
+      "clinical": "Clinical",
+      "online": "Online",
+      "postdoc": "Postdoc",
+      "research": "Research",
+      "lab": "Lab",
+      "substitute": "Substitute"
+    },
+    "modality": {
+      "online": "Online",
+      "hybrid": "In-person and online",
+      "on_site": "In person"
+    },
+    "schedule": {
+      "day": "Day classes",
+      "evening": "Evening classes",
+      "weekend": "Weekend classes"
+    },
+    "deadline": {
+      "closing": "Closing date",
+      "first_review": "First review",
+      "open_until_filled": "Open until filled",
+      "continuous": "Open continuously"
+    },
+    "status": {
+      "meets": "You meet the minimum qualifications",
+      "meets_combination": "You meet the minimum qualifications (degree combination)",
+      "experience_needed": "Your degree fits; work experience is also needed",
+      "equivalency": "Possible through equivalency",
+      "not_met": "Your degrees do not match this subject",
+      "unknown": "Add your degrees to see how you qualify"
+    },
+    "pay": {
+      "lhe": "per lecture hour equivalent",
+      "unit": "per unit",
+      "credit_hour": "per credit hour",
+      "course": "per course",
+      "hour": "per hour",
+      "semester": "per semester",
+      "month": "per month",
+      "year": "per year"
+    },
+    "filter": {
+      "label": "Academic",
+      "all": "All jobs",
+      "academic": "Academic only",
+      "pool": "Faculty pools",
+      "adjunct": "Adjunct / part-time",
+      "online": "Online teaching"
+    },
+    "badge": {
+      "academic": "Academic",
+      "pool": "Pool"
+    }
   }
 }

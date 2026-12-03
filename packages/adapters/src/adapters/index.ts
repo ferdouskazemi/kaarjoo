@@ -29,6 +29,9 @@ import { JobsAfAdapter } from './jobsaf.js';
 import { JobicyAdapter } from './jobicy.js';
 import { HackerNewsAdapter } from './hackernews.js';
 import { EuresAdapter } from './eures.js';
+import { InsideHigherEdAdapter } from './madgex.js';
+import { AcademicJobsOnlineAdapter, MathJobsAdapter } from './academicJobsOnline.js';
+import { EconJobMarketAdapter } from './econJobMarket.js';
 
 export * from './greenhouse.js';
 export * from './lever.js';
@@ -60,6 +63,10 @@ export * from './jobsaf.js';
 export * from './jobicy.js';
 export * from './hackernews.js';
 export * from './eures.js';
+export * from './madgex.js';
+export * from './academicJobsOnline.js';
+export * from './econJobMarket.js';
+export * from './academicCommon.js';
 export * from './leverHost.js';
 
 export class AdapterRegistry {
@@ -88,6 +95,11 @@ export class AdapterRegistry {
     this.register(new JobicyAdapter());
     this.register(new HackerNewsAdapter());
     this.register(new EuresAdapter());
+    // Academic job boards (ADR 0002), asked only on the academic career track.
+    this.register(new InsideHigherEdAdapter());
+    this.register(new AcademicJobsOnlineAdapter());
+    this.register(new MathJobsAdapter());
+    this.register(new EconJobMarketAdapter());
     this.register(new WorkingNomadsAdapter());
     this.register(new HimalayasAdapter());
     this.register(new ReliefWebAdapter());

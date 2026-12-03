@@ -499,10 +499,13 @@ server.register('matching.rankAllJobs', {
     profile: UserProfileSchema,
     jobs: z.array(JobPostingSchema),
     preferences: UserPreferencesSchema.optional(),
+    /** "academic" or "both" turns on academic scoring for faculty postings (ADR 0002). */
+    careerTrack: z.enum(['industry', 'academic', 'both']).optional(),
   }),
-  handler: async ({ profile, jobs, preferences }) => {
+  handler: async ({ profile, jobs, preferences, careerTrack }) => {
     const ranked = await defaultMatchingService.rankAllJobsAsync(profile as any, jobs as any, preferences as any, {
       onProgress: (done, total) => server.sendNotification('matching.rankProgress', { done, total }),
+      academicTrack: careerTrack === 'academic' || careerTrack === 'both',
     });
     return ranked.map((item) => toMatchResultDto(item.match));
   },

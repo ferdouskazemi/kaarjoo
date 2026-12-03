@@ -82,7 +82,14 @@ export class MatchingService {
     profile: UserProfile,
     jobs: JobPosting[],
     preferences?: UserPreferences,
-    options: { budgetMs?: number; llmTop?: number; runtime?: LocalLlamaRuntime; onProgress?: (done: number, total: number) => void } = {}
+    options: {
+      budgetMs?: number;
+      llmTop?: number;
+      runtime?: LocalLlamaRuntime;
+      onProgress?: (done: number, total: number) => void;
+      /** Faculty postings judged by discipline and degree (pref.careerTrack academic or both). */
+      academicTrack?: boolean;
+    } = {}
   ): Promise<ScoredJobItem[]> {
     const runtime = options.runtime ?? defaultLlamaRuntime;
     const budgetMs = options.budgetMs ?? RANK_BUDGET_MS;
@@ -94,7 +101,7 @@ export class MatchingService {
     const deadline = Date.now() + budgetMs;
 
     // A skill most of these jobs ask for (Git, SQL) counts less than a distinctive one.
-    const ctx: RankContext = { skillRarity: skillRarity(jobs) };
+    const ctx: RankContext = { skillRarity: skillRarity(jobs), academicTrack: options.academicTrack };
     const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences, ctx) }));
     scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
     const report = (done: number) => {

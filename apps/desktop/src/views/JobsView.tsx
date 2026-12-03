@@ -19,10 +19,12 @@ import {
   Sparkles,
   UploadCloud,
   X,
+  GraduationCap,
 } from 'lucide-react';
-import { checkJobConditions, classifyApplyMethod, isBatchApplicable, type ApplyMethod, type AtsType, type JobCondition } from '@kaarjoo/shared';
+import { checkJobConditions, classifyApplyMethod, isBatchApplicable, readAcademicPosting, type ApplyMethod, type AtsType, type JobCondition } from '@kaarjoo/shared';
 import type { DisplayJob } from '../components/jobs/JobCard.js';
 import { JobDetailDrawer } from '../components/jobs/JobDetailDrawer.js';
+import { academicFactsFromSettings } from '../components/jobs/AcademicPanel.js';
 import { CompanyBoardsModal } from '../components/jobs/CompanyBoardsModal.js';
 import { CompanyAvatar } from '../components/jobs/CompanyAvatar.js';
 import { ApplyMethodBadge } from '../components/jobs/ApplyMethodBadge.js';
@@ -57,6 +59,27 @@ interface ListJob extends DisplayJob {
   companyLogoUrl?: string;
   /** The ad's conditions judged against the profile. */
   conditions: JobCondition[];
+  /** A college or university teaching role (ADR 0002): pool, part-time and online at a glance. */
+  academic?: AcademicListInfo;
+}
+
+interface AcademicListInfo {
+  pool: boolean;
+  partTime: boolean;
+  online: boolean;
+}
+
+type AcademicFilter = 'any' | 'academic' | 'pool' | 'adjunct' | 'online';
+
+/** What the list shows of an academic posting, read by the shared academic rules. */
+function academicListInfo(j: JobPostingDto): AcademicListInfo | undefined {
+  const posting = readAcademicPosting(j.title, j.descriptionMarkdown || '', j.company);
+  if (!posting.role.isAcademic) return undefined;
+  return {
+    pool: posting.role.isPool,
+    partTime: posting.role.partTime,
+    online: posting.modality === 'online' || posting.modality === 'hybrid' || posting.role.appointments.includes('online'),
+  };
 }
 
 interface SearchSummary {
@@ -108,6 +131,7 @@ export const JobsView: React.FC = () => {
   const [sortOrder, setSortOrder] = useState<'match' | 'newest'>('newest');
   // Manual-only jobs stay visible (marked and not selectable) so the tab counts always match the list.
   const [fillableOnly, setFillableOnly] = useState(false);
+  const [academicFilter, setAcademicFilter] = useState<AcademicFilter>('any');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [detailJob, setDetailJob] = useState<ListJob | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -121,6 +145,7 @@ export const JobsView: React.FC = () => {
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   const candidate = useMemo(() => candidateFactsFrom(profile as never, settingsMap?.['pref.answers']), [profile, settingsMap]);
+  const academicFacts = useMemo(() => academicFactsFromSettings(settingsMap), [settingsMap]);
   const toListJob = (j: JobPostingDto, cutoff: number | null): ListJob => ({
       id: j.id,
       title: j.title,
@@ -142,6 +167,7 @@ export const JobsView: React.FC = () => {
       isNew: isNewJob(j.firstSeen, cutoff),
       companyLogoUrl: j.companyLogoUrl ?? undefined,
       conditions: checkJobConditions(j.descriptionMarkdown || '', candidate),
+      academic: academicListInfo(j),
   });
   const jobs: ListJob[] = useMemo(() => {
     const cutoff = newJobsCutoff(savedJobs.map((j) => j.firstSeen));
@@ -158,10 +184,18 @@ export const JobsView: React.FC = () => {
       if (methodFilter !== 'any' && j.method !== methodFilter) return false;
       if (fillableOnly && !isBatchApplicable(j.method)) return false;
       if (!isPostedWithin(j.postedAt, postedFilter)) return false;
+      if (academicFilter !== 'any') {
+        const a = j.academic;
+        if (!a) return false;
+        if (academicFilter === 'pool' && !a.pool) return false;
+        if (academicFilter === 'adjunct' && !a.partTime) return false;
+        if (academicFilter === 'online' && !a.online) return false;
+      }
       if (q && !`${j.title} ${j.company} ${j.location ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [jobs, remoteOnly, newOnly, methodFilter, fillableOnly, postedFilter, query]);
+  }, [jobs, remoteOnly, newOnly, methodFilter, fillableOnly, postedFilter, academicFilter, query]);
+  const hasAcademicJobs = useMemo(() => jobs.some((j) => j.academic), [jobs]);
 
   const isGood = (j: ListJob) => (j.matchScore ?? 0) >= GOOD_MATCH_SCORE;
   // One row per company + role: the same job posted in several cities is applied to once.
@@ -175,7 +209,7 @@ export const JobsView: React.FC = () => {
   const goodCount = groups.filter((g) => isGood(g.lead)).length;
   const selectedCount = filtered.filter((j) => selected.has(j.id)).length;
   const filtersActive =
-    remoteOnly || newOnly || methodFilter !== 'any' || fillableOnly || postedFilter !== 'any' || query.trim() !== '';
+    remoteOnly || newOnly || methodFilter !== 'any' || fillableOnly || postedFilter !== 'any' || academicFilter !== 'any' || query.trim() !== '';
 
   // Counts on the quick filters and the header, over the whole list (not the current filters).
   const stats = useMemo(() => {
@@ -204,7 +238,7 @@ export const JobsView: React.FC = () => {
   // Start again from the top of the list whenever what it shows changes.
   useEffect(() => {
     setRenderLimit(PAGE_SIZE);
-  }, [tab, query, remoteOnly, newOnly, methodFilter, fillableOnly, postedFilter, sortOrder]);
+  }, [tab, query, remoteOnly, newOnly, methodFilter, fillableOnly, postedFilter, academicFilter, sortOrder]);
 
   // Load more rows before the end of the list scrolls into view.
   useEffect(() => {
@@ -448,6 +482,15 @@ export const JobsView: React.FC = () => {
                 <option value="30">{t('jobs.postedWithin30')}</option>
                 <option value="90">{t('jobs.postedWithin90')}</option>
               </select>
+              {(hasAcademicJobs || academicFilter !== 'any') && (
+                <select value={academicFilter} onChange={(e) => setAcademicFilter(e.target.value as AcademicFilter)} aria-label={t('academic.filter.label')} className={selectClass}>
+                  <option value="any">{t('academic.filter.all')}</option>
+                  <option value="academic">{t('academic.filter.academic')}</option>
+                  <option value="pool">{t('academic.filter.pool')}</option>
+                  <option value="adjunct">{t('academic.filter.adjunct')}</option>
+                  <option value="online">{t('academic.filter.online')}</option>
+                </select>
+              )}
               <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'match' | 'newest')} aria-label={t('jobs.sortLabel')} className={selectClass}>
                 <option value="match">{t('jobs.sortBestMatch')}</option>
                 <option value="newest">{t('jobs.sortNewest')}</option>
@@ -686,6 +729,12 @@ export const JobsView: React.FC = () => {
                                 {t('jobs.newBadge')}
                               </Badge>
                             )}
+                            {isLead && job.academic && (
+                              <Badge tone="ok" className="shrink-0 gap-1">
+                                <GraduationCap className="w-3 h-3" aria-hidden="true" />
+                                {job.academic.pool ? t('academic.badge.pool') : t('academic.badge.academic')}
+                              </Badge>
+                            )}
                             {isLead &&
                               job.conditions
                                 .filter((c) => c.status === 'unmet')
@@ -829,6 +878,8 @@ export const JobsView: React.FC = () => {
         job={detailJob}
         logo={detailJob ? logos[logoKey(detailJob.company)] : undefined}
         conditions={detailJob?.conditions}
+        profile={dbProfile}
+        academicFacts={academicFacts}
         onClose={() => setDetailJob(null)}
         onApply={(job) => void startBatch([job.id])}
         applyMode={detailJob && !isBatchApplicable(detailJob.method) ? 'manual' : 'auto'}

@@ -1,4 +1,7 @@
 import {
+  academicKeywords,
+  academicSearchTitles,
+  academicTargets,
   classifyRoleFamily,
   relatedTitles,
   sharesTargetTitleWord,
@@ -199,6 +202,23 @@ async function runWithConcurrency<T>(
   return results;
 }
 
+
+/** Academic job boards (ADR 0002), asked only on the academic career track. */
+export const ACADEMIC_SOURCE_IDS = new Set(['insidehighered', 'academicjobsonline', 'mathjobs', 'econjobmarket']);
+const ACADEMIC_SOURCE_CAP = 40;
+
+/** The academic boards' query: subjects and titles planned from the degrees ("degree | field"). */
+export function academicSearchQuery(query: SearchQuery): SearchQuery {
+  const degrees = (query.degrees ?? []).map((d) => {
+    const [degree, fieldOfStudy] = d.split('|').map((x) => x.trim());
+    return { degree, fieldOfStudy };
+  });
+  const targets = academicTargets(degrees);
+  const titles = academicSearchTitles(targets, 12);
+  const keywords = academicKeywords(targets, 4);
+  return { ...query, titles: titles.length > 0 ? titles : query.titles, keywords: keywords.length > 0 ? keywords : query.keywords };
+}
+
 export class JobSourcesManager {
   private customBoards: CompanyBoard[] = [];
   private readonly boardYield: BoardYieldStore;
@@ -342,6 +362,12 @@ export class JobSourcesManager {
     // Other ways employers write the same job (same role family only), and English titles for a
     // Persian/Dari one.
     if (query.titles && query.titles.length > 0) query.titles = [...query.titles, ...relatedTitles(query.titles, 4)];
+    // Academic jobs (ADR 0002): on the academic track the academic boards are asked for the
+    // subjects planned from the profile's degrees ("Microbiology Instructor", "Biology Lecturer");
+    // "academic" alone leaves the company boards and remote aggregators out.
+    const track = query.careerTrack ?? 'industry';
+    const academicQuery = track === 'academic' || track === 'both' ? academicSearchQuery(query) : null;
+    const academicOnly = track === 'academic';
     const totalCap = Math.min(query.limit ?? DEFAULT_TOTAL_CAP, DEFAULT_TOTAL_CAP);
     const results: HydratedJobStub[] = [];
     const sources: SourceSearchStatus[] = [];
@@ -397,6 +423,7 @@ export class JobSourcesManager {
     const boardObservations: BoardObservation[] = [];
 
     const addAdapterTask = (sourceLabel: string, adapterId: string, q: SearchQuery, board?: CompanyBoard) => {
+      if (academicOnly && !ACADEMIC_SOURCE_IDS.has(adapterId)) return;
       const adapter = defaultAdapterRegistry.get(adapterId);
       if (!adapter) return;
       sourceTasks.push({
@@ -447,6 +474,10 @@ export class JobSourcesManager {
         },
       });
     };
+
+    if (academicQuery) {
+      for (const id of ACADEMIC_SOURCE_IDS) addAdapterTask(id, id, { ...academicQuery, limit: ACADEMIC_SOURCE_CAP });
+    }
 
     if (wantsAfghanistan) {
       addAdapterTask('acbar', 'acbar', { ...query, limit: 25 });
