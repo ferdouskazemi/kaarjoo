@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, MessageSquare, Users, Wallet } from 'lucide-react';
-import { academicJobFit, disciplinesInText, equivalencyPlan, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { AlertTriangle, Calculator, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, MessageSquare, Users, Wallet } from 'lucide-react';
+import { academicJobFit, disciplinesInText, equivalencyPlan, normalizePay, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -16,6 +16,7 @@ import { AcademicDocumentsDialog, documentsReadyFor, draftKey, parseDrafts, plac
 import { Button } from '../ui/Button.js';
 import { DepartmentContactsDialog } from '../academic/DepartmentContactsDialog.js';
 import { InterviewCoachDialog } from '../academic/InterviewCoachDialog.js';
+import { IncomePlannerDialog } from '../academic/IncomePlannerDialog.js';
 
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
@@ -71,6 +72,7 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
   const [docsOpen, setDocsOpen] = useState(false);
   const [netOpen, setNetOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
+  const [incomeOpen, setIncomeOpen] = useState(false);
   const ready = useMemo(() => documentsReadyFor(facts?.drafts ?? {}, job), [facts?.drafts, job]);
   const fit = useMemo(
     () =>
@@ -126,6 +128,15 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
   const payText = pay
     ? `$${n(pay.amount)}${pay.max ? `–$${n(pay.max)}` : ''} ${t(`academic.pay.${pay.unit}`)}`
     : null;
+  // Phase 10: the ad's pay per course (or per month for a salary), with the assumption shown.
+  const normalized = normalizePay(pay);
+  const range = (r: { min: number; max: number }) => `$${n(r.min)}${r.max !== r.min ? `–$${n(r.max)}` : ''}`;
+  const payEstimate =
+    pay && normalized?.perCourse && pay.unit !== 'course'
+      ? t('academic.income.perCourseEstimate', { amount: range(normalized.perCourse) })
+      : pay && normalized?.perMonth && pay.unit === 'year'
+        ? t('academic.income.perMonthEstimate', { amount: range(normalized.perMonth) })
+        : null;
 
   return (
     <section className="rounded-xl border border-accent/30 bg-accent/5 p-5 flex flex-col gap-4" aria-label={t('academic.panel.title')}>
@@ -195,7 +206,16 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
               <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
               {t('academic.panel.pay')}
             </dt>
-            <dd className="text-text font-medium">{payText}</dd>
+            <dd className="text-text font-medium">
+              {payText}
+              {payEstimate && <div className="text-[11px] font-normal text-muted">{payEstimate}</div>}
+              {job.id && (
+                <button type="button" onClick={() => setIncomeOpen(true)} className="text-[11px] font-normal text-accent hover:underline cursor-pointer inline-flex items-center gap-1">
+                  <Calculator className="w-3 h-3" aria-hidden="true" />
+                  {t('academic.income.open')}
+                </button>
+              )}
+            </dd>
           </div>
         )}
       </dl>
@@ -322,6 +342,7 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
 
       <p className="text-[11px] text-muted leading-relaxed">{t('academic.panel.disclaimer')}</p>
       {docsOpen && <AcademicDocumentsDialog job={job} onClose={() => setDocsOpen(false)} />}
+      {incomeOpen && <IncomePlannerDialog focusJobId={job.id} onClose={() => setIncomeOpen(false)} />}
       {coachOpen && <InterviewCoachDialog job={job} onClose={() => setCoachOpen(false)} />}
       {netOpen && <DepartmentContactsDialog institution={job.company} subject={subjectOf(job.title)} onClose={() => setNetOpen(false)} />}
     </section>

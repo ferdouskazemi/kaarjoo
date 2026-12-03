@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, GraduationCap, Mail, MessageSquare, Users } from 'lucide-react';
+import { Bell, Calculator, GraduationCap, Mail, MessageSquare, Users } from 'lucide-react';
 import {
   ACADEMIC_STAGES,
   academicReminders,
@@ -23,6 +23,7 @@ import { Button } from '../ui/Button.js';
 import { formatNumber } from '../../utils/formatters.js';
 import { DepartmentContactsDialog } from './DepartmentContactsDialog.js';
 import { InterviewCoachDialog, type CoachJob } from './InterviewCoachDialog.js';
+import { IncomePlannerDialog } from './IncomePlannerDialog.js';
 
 const selectClass = 'min-h-[32px] px-2 rounded-[var(--radius-md)] bg-surface border border-border text-xs text-text';
 
@@ -50,6 +51,7 @@ export const AcademicTrackerPanel: React.FC<{ applications: ApplicationRecordDto
   const [target, setTarget] = useState<string>('');
   const [netOpen, setNetOpen] = useState(false);
   const [coachJob, setCoachJob] = useState<CoachJob | null>(null);
+  const [incomeOpen, setIncomeOpen] = useState(false);
   const networking = useMemo(() => parseNetworking(settings?.['academic.networking']), [settings]);
   const followUps = useMemo(() => followUpsDue(networking), [networking]);
 
@@ -95,13 +97,20 @@ export const AcademicTrackerPanel: React.FC<{ applications: ApplicationRecordDto
           <GraduationCap className="w-4 h-4 text-accent" aria-hidden="true" />
           {t('academic.tracker.title')}
         </h2>
-        <Button variant="ghost" size="sm" onClick={() => setNetOpen(true)}>
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setIncomeOpen(true)}>
+            <Calculator className="w-4 h-4" aria-hidden="true" />
+            <span>{t('academic.income.title')}</span>
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setNetOpen(true)}>
           <Users className="w-4 h-4" aria-hidden="true" />
           <span>{t('academic.net.title')}</span>
           {followUps.length > 0 && <span className="text-[10px] rounded-full bg-warning/20 text-warning px-1.5">{n(followUps.length)}</span>}
-        </Button>
+          </Button>
+        </div>
       </div>
       {netOpen && <DepartmentContactsDialog onClose={() => setNetOpen(false)} />}
+      {incomeOpen && <IncomePlannerDialog onClose={() => setIncomeOpen(false)} />}
       {coachJob && <InterviewCoachDialog job={coachJob} onClose={() => setCoachJob(null)} />}
 
       {reminders.length > 0 && (

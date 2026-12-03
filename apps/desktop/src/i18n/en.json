@@ -1311,7 +1311,11 @@
       "academic": "Academic only",
       "pool": "Faculty pools",
       "adjunct": "Adjunct / part-time",
-      "online": "Online teaching"
+      "online": "Online teaching",
+      "inPerson": "In-person classes",
+      "evening": "Evening classes",
+      "weekend": "Weekend classes",
+      "pay": "Pay stated"
     },
     "badge": {
       "academic": "Academic",
@@ -1640,6 +1644,39 @@
       "online": "Online",
       "writePlan": "Write the plan",
       "demoEmpty": "Enter a topic and write the plan."
+    },
+    "income": {
+      "title": "Income planner",
+      "open": "Plan income",
+      "perCourseEstimate": "about {{amount}} per course (estimate)",
+      "perMonthEstimate": "about {{amount}} per month",
+      "unitsPerCourse": "Units per course",
+      "weeksPerTerm": "Weeks per term",
+      "termMonths": "Months per term",
+      "termsPerYear": "Terms per year",
+      "fullLoadUnits": "Full-time load (units)",
+      "share": "Part-time limit (% of full load)",
+      "filter": "Find a saved job",
+      "empty": "No saved academic jobs yet. Search with the Academic track, then plan your income here.",
+      "col": {
+        "position": "Position",
+        "adPay": "Pay in the ad",
+        "perCourse": "Per course ($)",
+        "courses": "Courses this term"
+      },
+      "noPay": "not stated",
+      "estimated": "per course is an estimate",
+      "enterPay": "enter",
+      "summary": "This term",
+      "courses": "Courses",
+      "perTerm": "Per term",
+      "perMonthDuringTerm": "Per month while teaching",
+      "perYear": "Per year",
+      "perMonthAveraged": "Per month over the year",
+      "load": "{{units}} of {{max}} units allowed · {{amount}}",
+      "overLoad": "Over the part-time limit at this college. Colleges in one district share the limit.",
+      "californiaRule": "California: part-time faculty may teach up to {{share}}% of a full-time load in one district (Education Code 87482.5). Check your district's contract.",
+      "disclaimer": "Estimates before taxes, from the pay in each ad and the assumptions above. Pay schedules, lab hours and load rules differ by college; check each college's salary schedule."
     }
   }
 }

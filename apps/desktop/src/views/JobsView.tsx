@@ -67,9 +67,13 @@ interface AcademicListInfo {
   pool: boolean;
   partTime: boolean;
   online: boolean;
+  inPerson: boolean;
+  evening: boolean;
+  weekend: boolean;
+  hasPay: boolean;
 }
 
-type AcademicFilter = 'any' | 'academic' | 'pool' | 'adjunct' | 'online';
+type AcademicFilter = 'any' | 'academic' | 'pool' | 'adjunct' | 'online' | 'in_person' | 'evening' | 'weekend' | 'pay';
 
 /** What the list shows of an academic posting, read by the shared academic rules. */
 function academicListInfo(j: JobPostingDto): AcademicListInfo | undefined {
@@ -79,6 +83,11 @@ function academicListInfo(j: JobPostingDto): AcademicListInfo | undefined {
     pool: posting.role.isPool,
     partTime: posting.role.partTime,
     online: posting.modality === 'online' || posting.modality === 'hybrid' || posting.role.appointments.includes('online'),
+    // Phase 10: in person (or not stated as online), evening and weekend classes, pay stated.
+    inPerson: posting.modality !== 'online',
+    evening: posting.schedule.includes('evening'),
+    weekend: posting.schedule.includes('weekend'),
+    hasPay: !!posting.pay,
   };
 }
 
@@ -190,6 +199,10 @@ export const JobsView: React.FC = () => {
         if (academicFilter === 'pool' && !a.pool) return false;
         if (academicFilter === 'adjunct' && !a.partTime) return false;
         if (academicFilter === 'online' && !a.online) return false;
+        if (academicFilter === 'in_person' && !a.inPerson) return false;
+        if (academicFilter === 'evening' && !a.evening) return false;
+        if (academicFilter === 'weekend' && !a.weekend) return false;
+        if (academicFilter === 'pay' && !a.hasPay) return false;
       }
       if (q && !`${j.title} ${j.company} ${j.location ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
@@ -489,6 +502,10 @@ export const JobsView: React.FC = () => {
                   <option value="pool">{t('academic.filter.pool')}</option>
                   <option value="adjunct">{t('academic.filter.adjunct')}</option>
                   <option value="online">{t('academic.filter.online')}</option>
+                  <option value="in_person">{t('academic.filter.inPerson')}</option>
+                  <option value="evening">{t('academic.filter.evening')}</option>
+                  <option value="weekend">{t('academic.filter.weekend')}</option>
+                  <option value="pay">{t('academic.filter.pay')}</option>
                 </select>
               )}
               <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'match' | 'newest')} aria-label={t('jobs.sortLabel')} className={selectClass}>
