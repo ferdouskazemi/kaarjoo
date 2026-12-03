@@ -61,6 +61,9 @@ export class MatchingService {
       allowLlm: options.allowLlm,
       skillRarity: options.skillRarity,
       now: options.now,
+      // The refining pass replaces the first scores: without this the installed app ranked
+      // faculty jobs by industry titles again (2026-12-03).
+      academicTrack: options.academicTrack,
     });
 
     const key = `${job.id}_${profile.id}`;

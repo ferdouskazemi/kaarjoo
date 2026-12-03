@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { JobPosting, UserProfile } from '@kaarjoo/shared';
 import { rankJob } from '../rerank.js';
+import { MatchingService } from '../handler.js';
+import type { LocalLlamaRuntime } from '../../ai/llamaRuntime.js';
 import { academicSearchQuery, ACADEMIC_SOURCE_IDS } from '../../sources/handler.js';
 
 // A made-up applicant: a doctorate in microbiology whose job titles are industry titles.
@@ -52,6 +54,21 @@ describe('academic jobs on the academic track', () => {
   it('keeps a faculty job in a subject the degrees do not cover low', () => {
     const on = rankJob(profile, history, undefined, undefined, { academicTrack: true });
     expect(on.overallScore).toBeLessThan(45);
+  });
+});
+
+describe('academic jobs through the whole ranking (both passes)', () => {
+  it('keeps academic scoring when the embedding pass refines the scores', async () => {
+    // Regression for 2026-12-03: the refining pass dropped the academic track, so the installed
+    // app ranked faculty jobs by the industry titles again (33-35 with an unrelated reason).
+    const runtime = {
+      isEmbeddingModelAvailable: () => true,
+      isInstructModelAvailable: () => false,
+      embedText: async () => ({ vector: Float32Array.from([1, 0, 0]), modelId: 'fake' }),
+    } as unknown as LocalLlamaRuntime;
+    const ranked = await new MatchingService().rankAllJobsAsync(profile, [faculty], undefined, { runtime, academicTrack: true });
+    expect(ranked[0].match.overallScore).toBeGreaterThanOrEqual(70);
+    expect(ranked[0].match.topReasons[0]).toMatch(/meets the Biological Sciences minimum qualifications/);
   });
 });
 
