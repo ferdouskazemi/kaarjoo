@@ -157,6 +157,8 @@ Georgia (US)
     const jobs = await all(new InsideHigherEdAdapter().search(biologyQuery, ctx(MADGEX)));
     expect(jobs.map((j) => j.title)).toEqual(['Adjunct Instructor - Biology']);
     expect(jobs[0]).toMatchObject({ id: 'ihe_111', atsType: 'insidehighered', url: 'https://careers.insidehighered.com/job/111/adjunct-instructor-biology/' });
+    // Every job carries a remote type: one without it failed the ranking of a whole search.
+    expect(jobs[0].remoteType).toBe('on-site');
   });
 });
 
@@ -172,7 +174,7 @@ describe('AcademicJobsOnline (RSS 1.0)', () => {
   it('keeps a postdoc whose title names only the subject, and leaves other subjects out', async () => {
     const jobs = await all(new AcademicJobsOnlineAdapter().search(biologyQuery, ctx(AJO)));
     expect(jobs.map((j) => j.title)).toEqual(['Molecular Microbiology']);
-    expect(jobs[0]).toMatchObject({ company: 'Example University (Department of Biology)', location: 'Lexington, Kentucky' });
+    expect(jobs[0]).toMatchObject({ company: 'Example University (Department of Biology)', location: 'Lexington, Kentucky', remoteType: 'on-site' });
   });
 });
 

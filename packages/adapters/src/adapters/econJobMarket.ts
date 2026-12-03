@@ -80,6 +80,7 @@ export class EconJobMarketAdapter implements SourceAdapter {
         company: ad.department ? `${ad.name} (${ad.department})` : ad.name,
         location: place || undefined,
         postedAt: ad.startdate ? new Date(ad.startdate).toISOString() : undefined,
+        remoteType: 'on-site',
         atsType: 'econjobmarket',
         extra: {
           rawDescription: `${types ? `<p>Position types: ${types}</p>` : ''}${ad.adtext ?? ''}`,

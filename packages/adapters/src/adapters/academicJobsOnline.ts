@@ -136,6 +136,7 @@ class AjoFamilyAdapter implements SourceAdapter {
         company: item.department ? `${item.university} (${item.department})` : item.university,
         location: [place, item.country && item.country !== 'US' ? item.country : ''].filter(Boolean).join(', ') || undefined,
         postedAt: item.postedAt,
+        remoteType: /\b(online|remote)\b/i.test(item.title) ? 'remote' : 'on-site',
         atsType: this.id as AtsType,
         extra: {
           rawDescription: item.description,

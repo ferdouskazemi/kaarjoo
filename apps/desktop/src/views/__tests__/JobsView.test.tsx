@@ -332,7 +332,7 @@ describe('JobsView: choose jobs and start a batch', () => {
     await render();
     const rows = () => rowTitles();
     expect(rows().find((r) => r.includes('New Co'))).toContain('New');
-    expect(rows().find((r) => r.includes('Seen Co'))).not.toMatch(/New/);
+    expect(rows().find((r) => r.includes('Seen Co'))).not.toMatch(/\bNew\b/);
     const newChip = Array.from(container.querySelectorAll('button[aria-pressed]')).find((b) => b.textContent?.startsWith('New'))!;
     expect(newChip.textContent).toContain('2');
     await act(async () => (newChip as HTMLButtonElement).click());

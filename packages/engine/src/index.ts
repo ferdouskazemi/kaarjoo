@@ -494,10 +494,19 @@ server.register('matching.scoreJob', {
   },
 });
 
+/**
+ * A job saved with remote type "unknown" (a source that did not say) is ranked as on-site, so one
+ * such job never fails the ranking of a whole search (found 2026-12-03 with new academic sources).
+ */
+const withKnownRemoteType = (job: unknown) =>
+  job && typeof job === 'object' && !['remote', 'hybrid', 'on-site'].includes(String((job as { remoteType?: unknown }).remoteType))
+    ? { ...(job as Record<string, unknown>), remoteType: 'on-site' }
+    : job;
+
 server.register('matching.rankAllJobs', {
   inputSchema: z.object({
     profile: UserProfileSchema,
-    jobs: z.array(JobPostingSchema),
+    jobs: z.array(z.preprocess(withKnownRemoteType, JobPostingSchema)),
     preferences: UserPreferencesSchema.optional(),
     /** "academic" or "both" turns on academic scoring for faculty postings (ADR 0002). */
     careerTrack: z.enum(['industry', 'academic', 'both']).optional(),

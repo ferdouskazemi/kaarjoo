@@ -73,6 +73,8 @@ export class InsideHigherEdAdapter implements SourceAdapter {
             company: item.employer,
             location: item.location,
             postedAt: item.pubDate ? new Date(item.pubDate).toISOString() : undefined,
+            // Every job needs a remote type: one without it failed the ranking of a whole search.
+            remoteType: /\bonline|remote|distance education\b/i.test(`${item.title} ${item.location ?? ''}`) ? 'remote' : 'on-site',
             atsType: 'insidehighered',
             extra: { rawDescription: [item.salary, item.snippet].filter(Boolean).join('\n\n'), salary: item.salary },
           };
