@@ -56,6 +56,10 @@ const MANUAL_SOURCES = new Set([
   'academicjobsonline',
   'mathjobs',
   'econjobmarket',
+  // University portals with their own applicant accounts (ADR 0002, Phase 5).
+  'ucrecruit',
+  'csucareers',
+  'academicworkday',
 ]);
 const MANUAL_HOSTS = [/(^|\.)ycombinator\.com$/, /(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
 

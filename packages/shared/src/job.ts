@@ -46,6 +46,8 @@ export const AtsTypeSchema = z.enum([
   'academicjobsonline',
   'mathjobs',
   'econjobmarket',
+  'ucrecruit',
+  'csucareers',
   'generic',
 ]);
 export type AtsType = z.infer<typeof AtsTypeSchema>;

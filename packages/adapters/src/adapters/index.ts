@@ -32,6 +32,7 @@ import { EuresAdapter } from './eures.js';
 import { InsideHigherEdAdapter } from './madgex.js';
 import { AcademicJobsOnlineAdapter, MathJobsAdapter } from './academicJobsOnline.js';
 import { EconJobMarketAdapter } from './econJobMarket.js';
+import { AcademicWorkdayAdapter, CsuCareersAdapter, UcRecruitAdapter } from './academicPortals.js';
 
 export * from './greenhouse.js';
 export * from './lever.js';
@@ -67,6 +68,7 @@ export * from './madgex.js';
 export * from './academicJobsOnline.js';
 export * from './econJobMarket.js';
 export * from './academicCommon.js';
+export * from './academicPortals.js';
 export * from './leverHost.js';
 
 export class AdapterRegistry {
@@ -100,6 +102,9 @@ export class AdapterRegistry {
     this.register(new AcademicJobsOnlineAdapter());
     this.register(new MathJobsAdapter());
     this.register(new EconJobMarketAdapter());
+    this.register(new UcRecruitAdapter());
+    this.register(new CsuCareersAdapter());
+    this.register(new AcademicWorkdayAdapter());
     this.register(new WorkingNomadsAdapter());
     this.register(new HimalayasAdapter());
     this.register(new ReliefWebAdapter());

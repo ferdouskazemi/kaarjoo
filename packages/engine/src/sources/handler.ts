@@ -14,6 +14,7 @@ import {
 } from '@kaarjoo/shared';
 import { atsJobRef, cleanJobUrl } from './importUrl.js';
 import { euCountryCodes,
+  academicWorkdaySitesFor,
   defaultAdapterRegistry,
   defaultPoliteClient,
   detectAtsFromUrl,
@@ -204,7 +205,9 @@ async function runWithConcurrency<T>(
 
 
 /** Academic job boards (ADR 0002), asked only on the academic career track. */
-export const ACADEMIC_SOURCE_IDS = new Set(['insidehighered', 'academicjobsonline', 'mathjobs', 'econjobmarket']);
+export const ACADEMIC_BOARD_IDS = ['insidehighered', 'academicjobsonline', 'mathjobs', 'econjobmarket', 'ucrecruit', 'csucareers'];
+/** Every academic source (boards, plus one task per university Workday site). */
+export const ACADEMIC_SOURCE_IDS = new Set([...ACADEMIC_BOARD_IDS, 'academicworkday']);
 const ACADEMIC_SOURCE_CAP = 40;
 
 /** The academic boards' query: subjects and titles planned from the degrees ("degree | field"). */
@@ -476,7 +479,11 @@ export class JobSourcesManager {
     };
 
     if (academicQuery) {
-      for (const id of ACADEMIC_SOURCE_IDS) addAdapterTask(id, id, { ...academicQuery, limit: ACADEMIC_SOURCE_CAP });
+      for (const id of ACADEMIC_BOARD_IDS) addAdapterTask(id, id, { ...academicQuery, limit: ACADEMIC_SOURCE_CAP });
+      // University Workday sites whose robots.txt allows them, in the states the search names.
+      for (const site of academicWorkdaySitesFor(academicQuery)) {
+        addAdapterTask(`academicworkday:${site.tenant}/${site.site}`, 'academicworkday', { ...academicQuery, company: `${site.tenant}/${site.site}`, limit: 15 });
+      }
     }
 
     if (wantsAfghanistan) {

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card.js';
 import { SegmentedControl } from '../ui/SegmentedControl.js';
 import { AcademicProfileCard } from './AcademicProfileCard.js';
 import { CredentialsCard } from './CredentialsCard.js';
+import { BrowsePortalsCard } from './BrowsePortalsCard.js';
 
 export type CareerTrack = 'industry' | 'academic' | 'both';
 
@@ -166,6 +167,7 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
     </Card>
     {track !== 'industry' && <AcademicProfileCard />}
     {track !== 'industry' && <CredentialsCard profile={profile} />}
+    {track !== 'industry' && <BrowsePortalsCard />}
     </>
   );
 };

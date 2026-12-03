@@ -1422,6 +1422,10 @@
         "request": "Equivalency request written (Prepare documents)",
         "attach": "Attach the request and evaluation to the application"
       }
+    },
+    "portals": {
+      "title": "College job sites to check yourself",
+      "desc": "Most California community college districts post their adjunct pools on systems that do not allow automated reading (PeopleAdmin, SchoolJobs, Cornerstone). Kaarjoo respects that, so open these yourself; UC campuses, the CSU board and several university Workday sites are already searched for you."
     }
   }
 }
