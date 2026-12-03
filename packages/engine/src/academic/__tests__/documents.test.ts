@@ -100,4 +100,22 @@ describe('academic documents', () => {
     expect(html).toMatch(/<mark>\[Write something here\.\]<\/mark>/);
     expect(placeholdersIn('Text [Write a line here.] and [x]')).toEqual(['[Write a line here.]']);
   });
+  it('addresses a letter of interest to the person the user chose (Phase 8)', () => {
+    const md = generateAcademicDocument({
+      kind: 'letter_of_interest',
+      profile,
+      academic,
+      institution: 'Example Valley College',
+      subject: 'Microbiology',
+      recipient: { name: 'Dr. Jane Q. Rivera', title: 'Professor and Department Chair', role: 'chair', department: 'Department of Biology' },
+      today,
+    }).markdown;
+    expect(md).toContain('Dr. Jane Q. Rivera\nProfessor and Department Chair\nDepartment of Biology\nExample Valley College');
+    expect(md).toContain('Dear Dr. Rivera,');
+    expect(md).toContain('teaching Microbiology courses in the Department of Biology at Example Valley College');
+    expect(md).not.toContain('Dear Department Chair');
+    // Without a person it stays general.
+    const general = generateAcademicDocument({ kind: 'letter_of_interest', profile, academic, institution: 'Example Valley College', subject: 'Microbiology', today }).markdown;
+    expect(general).toContain('Dear Department Chair,');
+  });
 });

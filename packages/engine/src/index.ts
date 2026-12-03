@@ -20,6 +20,7 @@ import { extractAcademicProfile } from './academic/extractProfile.js';
 import { academicProfileFrom } from './matching/academic.js';
 import { ACADEMIC_DOC_KINDS, academicMarkdownToHtml, generateAcademicDocument, type AcademicDocKind } from './academic/documents.js';
 import { academicFormAnswers, readyDraftsFor, type AcademicFillContext } from './academic/formAnswers.js';
+import { readDepartmentPage } from './academic/contacts.js';
 import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
@@ -46,6 +47,7 @@ import {
   checkDirectoryUpdate,
   defaultPoliteClient,
   checkPostingStatus,
+  RobotsDisallowedError,
 } from '@kaarjoo/adapters';
 import {
   z,
@@ -416,9 +418,10 @@ server.register('academic.documents.generate', {
     job: z.object({ title: z.string(), company: z.string(), description: z.string().nullable().optional() }).nullable().optional(),
     institution: z.string().optional(),
     subject: z.string().optional(),
+    recipient: z.object({ name: z.string().min(1), title: z.string().optional(), role: z.string().optional(), department: z.string().optional() }).nullable().optional(),
     foreignDegree: z.boolean().nullable().optional(),
   }),
-  handler: ({ kind, profile, academic, job, institution, subject, foreignDegree }) => {
+  handler: ({ kind, profile, academic, job, institution, subject, recipient, foreignDegree }) => {
     const doc = generateAcademicDocument({
       kind: kind as AcademicDocKind,
       profile: profile ?? {},
@@ -426,9 +429,28 @@ server.register('academic.documents.generate', {
       job: job ?? null,
       institution,
       subject,
+      recipient: recipient ?? null,
       foreignDegree: foreignDegree ?? null,
     });
     return { ...doc, html: academicMarkdownToHtml(doc.markdown, doc.title) };
+  },
+});
+
+/** The people a public department page lists (ADR 0002, Phase 8): only a page the user gives, robots.txt respected. */
+server.register('academic.networking.readPage', {
+  inputSchema: z.object({ url: z.string().url().max(2000) }),
+  handler: async ({ url }) => {
+    const parsed = new URL(url);
+    if (!/^https?:$/.test(parsed.protocol)) throw new RpcError(RpcErrorCode.InvalidParams, 'Only web pages (http or https) can be read.');
+    try {
+      const res = await defaultPoliteClient.fetch(parsed.toString(), { useCache: true, maxRetries: 1, headers: { Accept: 'text/html,application/xhtml+xml' } });
+      if (res.status >= 400) throw new Error(`The page answered with status ${res.status}.`);
+      const html = (await res.text()).slice(0, 3_000_000);
+      return readDepartmentPage(html, parsed.toString());
+    } catch (err: any) {
+      if (err instanceof RobotsDisallowedError) throw new RpcError(RpcErrorCode.InvalidParams, 'robots_disallowed');
+      throw new RpcError(RpcErrorCode.InvalidParams, err?.message ?? String(err));
+    }
   },
 });
 

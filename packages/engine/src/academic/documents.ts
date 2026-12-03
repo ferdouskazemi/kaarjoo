@@ -4,9 +4,11 @@ import {
   graduateUnitsIn,
   disciplinesInText,
   minimumQualificationSummary,
+  salutationFor,
   teachingYears,
   type AcademicDocumentKind,
   type AcademicProfile,
+  type ContactRole,
   type UserProfile,
 } from '@kaarjoo/shared';
 
@@ -62,6 +64,8 @@ export interface AcademicDocInput {
   /** For a letter of interest without a posting: the institution and subject. */
   institution?: string;
   subject?: string;
+  /** A letter of interest to one person (ADR 0002, Phase 8): the chair, dean or coordinator. */
+  recipient?: { name: string; title?: string; role?: string; department?: string } | null;
   foreignDegree?: boolean | null;
   /** Today, for the letter's date (tests pass a fixed one). */
   today?: Date;
@@ -189,10 +193,13 @@ function coverLetter(i: AcademicDocInput, interestOnly: boolean): string {
   const fit = job ? academicJobFit(job, { degrees: p.education ?? [] }) : null;
   const years = teachingYears(a.teaching, i.today ?? new Date());
   const relevant = a.coursesTaught.filter((c) => !discipline || discipline.discipline.specialties.some((s) => s.terms.some((t) => c.toLowerCase().includes(t))) || c.toLowerCase().includes(discipline.term));
-  const out: string[] = [name, [p.contact?.email, p.contact?.phone].filter(Boolean).join(' · '), today, '', interestOnly ? 'Department Chair' : 'Search Committee', institution, ''];
-  out.push(interestOnly ? 'Dear Department Chair,' : 'Dear Members of the Search Committee,', '');
+  const to = interestOnly ? i.recipient : null;
+  const department = to?.department?.trim();
+  const addressee: string[] = to ? [to.name, to.title, department].filter((x): x is string => !!x) : [interestOnly ? 'Department Chair' : 'Search Committee'];
+  const out: string[] = [name, [p.contact?.email, p.contact?.phone].filter(Boolean).join(' · '), today, '', ...addressee, institution, ''];
+  out.push(to ? salutationFor({ name: to.name, title: to.title, role: (to.role as ContactRole) ?? 'other' }) : interestOnly ? 'Dear Department Chair,' : 'Dear Members of the Search Committee,', '');
   const opening = interestOnly
-    ? `I am writing to express my interest in teaching ${subject} courses at ${institution} as a part-time or adjunct instructor.`
+    ? `I am writing to express my interest in teaching ${subject} courses${department ? ` in the ${department.replace(/^the\s+/i, '')}` : ''} at ${institution} as a part-time or adjunct instructor.`
     : fit?.posting.role.isPool
       ? `I am writing to apply to the ${job!.title} at ${institution} and would like to be considered for your part-time faculty pool in ${subject}.`
       : `I am writing to apply for the ${job!.title} position at ${institution}.`;

@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, GraduationCap, Mail } from 'lucide-react';
+import { Bell, GraduationCap, Mail, Users } from 'lucide-react';
 import {
   ACADEMIC_STAGES,
   academicReminders,
   classifyAcademicRole,
+  followUpsDue,
   matchApplicationForEmail,
+  parseNetworking,
   parseAcademicTracker,
   readAcademicEmail,
   readAcademicPosting,
@@ -19,6 +21,7 @@ import { commands, type ApplicationRecordDto } from '../../bindings.js';
 import { useSavedJobs, useSettings } from '../../queries/index.js';
 import { Button } from '../ui/Button.js';
 import { formatNumber } from '../../utils/formatters.js';
+import { DepartmentContactsDialog } from './DepartmentContactsDialog.js';
 
 const selectClass = 'min-h-[32px] px-2 rounded-[var(--radius-md)] bg-surface border border-border text-xs text-text';
 
@@ -44,6 +47,9 @@ export const AcademicTrackerPanel: React.FC<{ applications: ApplicationRecordDto
   const [email, setEmail] = useState('');
   const [reading, setReading] = useState<EmailReading | null>(null);
   const [target, setTarget] = useState<string>('');
+  const [netOpen, setNetOpen] = useState(false);
+  const networking = useMemo(() => parseNetworking(settings?.['academic.networking']), [settings]);
+  const followUps = useMemo(() => followUpsDue(networking), [networking]);
 
   const academicApps = useMemo(() => applications.filter((a) => classifyAcademicRole(a.jobTitle, '', a.company).isAcademic), [applications]);
   const postings = useMemo(() => {
@@ -78,14 +84,22 @@ export const AcademicTrackerPanel: React.FC<{ applications: ApplicationRecordDto
     setTarget(matchApplicationForEmail(r, email, academicApps.map((a) => ({ ...a, title: a.jobTitle })))?.id ?? '');
   };
 
-  if (academicApps.length === 0 && reminders.length === 0) return null;
+  if (academicApps.length === 0 && reminders.length === 0 && networking.contacts.length === 0) return null;
 
   return (
     <section className="rounded-2xl border border-accent/30 bg-accent/5 p-5 flex flex-col gap-4" aria-label={t('academic.tracker.title')}>
-      <h2 className="text-sm font-semibold text-text inline-flex items-center gap-2">
-        <GraduationCap className="w-4 h-4 text-accent" aria-hidden="true" />
-        {t('academic.tracker.title')}
-      </h2>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h2 className="text-sm font-semibold text-text inline-flex items-center gap-2">
+          <GraduationCap className="w-4 h-4 text-accent" aria-hidden="true" />
+          {t('academic.tracker.title')}
+        </h2>
+        <Button variant="ghost" size="sm" onClick={() => setNetOpen(true)}>
+          <Users className="w-4 h-4" aria-hidden="true" />
+          <span>{t('academic.net.title')}</span>
+          {followUps.length > 0 && <span className="text-[10px] rounded-full bg-warning/20 text-warning px-1.5">{n(followUps.length)}</span>}
+        </Button>
+      </div>
+      {netOpen && <DepartmentContactsDialog onClose={() => setNetOpen(false)} />}
 
       {reminders.length > 0 && (
         <ul className="flex flex-col gap-1.5" aria-label={t('academic.tracker.reminders')}>

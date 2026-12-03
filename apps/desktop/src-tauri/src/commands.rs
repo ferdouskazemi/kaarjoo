@@ -39,9 +39,18 @@ pub async fn app_restart(app: tauri::AppHandle) -> Result<(), String> {
 /// characters (so it cannot become a command-line argument of its own), a sane length.
 pub(crate) fn is_openable_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
-    (lower.starts_with("https://") || lower.starts_with("http://"))
+    let web = (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() > "https://".len();
+    // A letter the user sends from their own e-mail app (ADR 0002 Phase 8): one plain address.
+    let mail = lower.strip_prefix("mailto:").is_some_and(|rest| {
+        let address = rest.split('?').next().unwrap_or("");
+        address.contains('@')
+            && address
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._%+-@".contains(c))
+    });
+    (web || mail)
         && url.len() <= 4096
-        && url.len() > "https://".len()
         && !url
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || c == '"')
@@ -3520,6 +3529,14 @@ d
         assert!(!is_openable_url("https://example.com/a b"));
         assert!(!is_openable_url("https://example.com/\" -x"));
         assert!(!is_openable_url("https://"));
+        assert!(is_openable_url(
+            "mailto:jrivera@example.edu?subject=Adjunct%20biology&body=Dear%20Dr.%20Rivera%2C"
+        ));
+        assert!(!is_openable_url("mailto:?subject=x"));
+        assert!(!is_openable_url("mailto:a@b.edu,c@d.edu"));
+        assert!(!is_openable_url(
+            "mailto:jrivera@example.edu?body=two words"
+        ));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, Wallet } from 'lucide-react';
-import { academicJobFit, equivalencyPlan, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, Users, Wallet } from 'lucide-react';
+import { academicJobFit, disciplinesInText, equivalencyPlan, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -14,6 +14,7 @@ export interface AcademicJobLike {
 import { formatNumber } from '../../utils/formatters.js';
 import { AcademicDocumentsDialog, documentsReadyFor, draftKey, parseDrafts, placeholdersOf, type Drafts } from '../academic/AcademicDocumentsDialog.js';
 import { Button } from '../ui/Button.js';
+import { DepartmentContactsDialog } from '../academic/DepartmentContactsDialog.js';
 
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
@@ -57,10 +58,17 @@ const STATUS_TONE: Record<QualificationStatus, string> = {
  * profile's degrees stand against them, foreign degree evaluation, equivalency, and the documents
  * to send. Every point the ad does not state is left out; the ad's own words are shown as evidence.
  */
+/** The subject a posting is for ("Microbiology Instructor" -> "Microbiology"), for letters. */
+const subjectOf = (title: string) => {
+  const d = disciplinesInText(title)[0];
+  return d ? d.specialty?.name ?? d.discipline.name : undefined;
+};
+
 export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfileDto | null; facts?: AcademicFacts }> = ({ job, profile, facts }) => {
   const { t, i18n } = useTranslation();
   const n = (v: number) => formatNumber(v, i18n.language);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [netOpen, setNetOpen] = useState(false);
   const ready = useMemo(() => documentsReadyFor(facts?.drafts ?? {}, job), [facts?.drafts, job]);
   const fit = useMemo(
     () =>
@@ -295,7 +303,11 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
         )
       )}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2 flex-wrap">
+        <Button variant="ghost" size="sm" onClick={() => setNetOpen(true)}>
+          <Users className="w-4 h-4" aria-hidden="true" />
+          <span>{t('academic.net.open')}</span>
+        </Button>
         <Button variant="secondary" size="sm" onClick={() => setDocsOpen(true)}>
           <FileText className="w-4 h-4" aria-hidden="true" />
           <span>{t('academic.docs.prepare')}</span>
@@ -304,6 +316,7 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
 
       <p className="text-[11px] text-muted leading-relaxed">{t('academic.panel.disclaimer')}</p>
       {docsOpen && <AcademicDocumentsDialog job={job} onClose={() => setDocsOpen(false)} />}
+      {netOpen && <DepartmentContactsDialog institution={job.company} subject={subjectOf(job.title)} onClose={() => setNetOpen(false)} />}
     </section>
   );
 };
