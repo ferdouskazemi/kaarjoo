@@ -1426,6 +1426,39 @@
     "portals": {
       "title": "College job sites to check yourself",
       "desc": "Most California community college districts post their adjunct pools on systems that do not allow automated reading (PeopleAdmin, SchoolJobs, Cornerstone). Kaarjoo respects that, so open these yourself; UC campuses, the CSU board and several university Workday sites are already searched for you."
+    },
+    "tracker": {
+      "title": "Academic applications",
+      "reminders": "Reminders",
+      "reminder": {
+        "pool_expired": "the pool expired on {{date}}: re-apply for the next term",
+        "pool_expiring": "the pool expires in {{days}} days ({{date}})",
+        "deadline_soon": "closes in {{days}} days ({{date}}); not applied yet"
+      },
+      "col": {
+        "position": "Position",
+        "stage": "Stage",
+        "poolExpires": "Pool expires"
+      },
+      "stage": {
+        "submitted": "Submitted",
+        "in_pool": "In the pool",
+        "under_review": "Under review",
+        "interview": "Interview",
+        "teaching_demo": "Teaching demonstration",
+        "offer": "Offer",
+        "classes_assigned": "Classes assigned",
+        "not_selected": "Not selected"
+      },
+      "materials": "Materials requested",
+      "emailLabel": "Paste an e-mail from a college",
+      "emailPlaceholder": "Paste the e-mail text here",
+      "readEmail": "Read the e-mail",
+      "emailSays": "This e-mail says: {{stage}}",
+      "emailUnknown": "Kaarjoo could not tell what this e-mail says about your application.",
+      "pickApplication": "Which application?",
+      "applyStage": "Set this stage",
+      "emailPrivacy": "The e-mail is read on this computer only and is not kept; Kaarjoo never connects to your mailbox."
     }
   }
 }

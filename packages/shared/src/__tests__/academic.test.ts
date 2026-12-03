@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   academicJobFit,
+  academicReminders,
+  matchApplicationForEmail,
+  parseAcademicTracker,
+  readAcademicEmail,
   courseworkIn,
   equivalencyPlan,
   graduateUnitsIn,
@@ -204,5 +208,43 @@ describe('equivalency (Phase 4)', () => {
     ]);
     expect(equivalencyPlan({ coursework: [], credentials: [] }, DISCIPLINE_BY_ID.history).steps.map((s) => s.code)).toEqual(['coursework', 'request', 'attach']);
     expect(NACES_MEMBERS.length).toBe(18);
+  });
+});
+
+describe('academic tracker (Phase 6)', () => {
+  const today = new Date('2026-12-03T12:00:00Z');
+  const apps = [
+    { id: 'a1', jobId: 'j1', title: 'Biology Instructor Pool', company: 'Example Valley College' },
+    { id: 'a2', jobId: 'j2', title: 'Lecturer in History', company: 'Example State University' },
+  ];
+
+  it('reminds about expired and expiring pools and close deadlines without an application', () => {
+    const tracker = parseAcademicTracker(JSON.stringify({ a1: { stage: 'in_pool', poolExpires: '2026-12-20' }, a2: { stage: 'in_pool', poolExpires: '2026-11-30' } }));
+    const r = academicReminders(tracker, apps, [
+      { jobId: 'j3', title: 'Chemistry Lecturer', company: 'Example College', date: '2026-12-10' },
+      { jobId: 'j1', title: 'Biology Instructor Pool', company: 'Example Valley College', date: '2026-12-05' },
+      { jobId: 'j4', title: 'Far away', company: 'Example', date: '2027-03-01' },
+    ], today);
+    expect(r.map((x) => [x.kind, x.id, x.days])).toEqual([
+      ['pool_expired', 'a2', -3],
+      ['deadline_soon', 'j3', 7],
+      ['pool_expiring', 'a1', 17],
+    ]);
+  });
+
+  it('reads the stage from a pasted university e-mail, with its words', () => {
+    expect(readAcademicEmail('Dear Applicant, Thank you for applying. We regret to inform you that you were not selected for the position.').stage).toBe('not_selected');
+    const invite = readAcademicEmail('Hello, The search committee at Example Valley College would like to invite you to interview for the Biology Instructor position. Please prepare a 15-minute teaching demonstration.');
+    expect(invite.stage).toBe('teaching_demo');
+    expect(invite.institution).toBe('Example Valley College');
+    expect(readAcademicEmail('Your application has been placed in our part-time pool and will remain active for one year.').stage).toBe('in_pool');
+    expect(readAcademicEmail('Your application is incomplete: please submit your official transcripts.').stage).toBe('materials_requested');
+    expect(readAcademicEmail('Lunch on Friday?').stage).toBeNull();
+  });
+
+  it('finds the application an e-mail is about', () => {
+    const text = 'The hiring committee at Example Valley College would like to schedule an interview.';
+    expect(matchApplicationForEmail(readAcademicEmail(text), text, apps)?.id).toBe('a1');
+    expect(matchApplicationForEmail(readAcademicEmail('Hello there'), 'Hello there', apps)).toBeUndefined();
   });
 });

@@ -16,6 +16,7 @@ import { ApplicationDetailDrawer } from '../components/tracker/ApplicationDetail
 import { DashboardKpisWidget } from '../components/tracker/DashboardKpisWidget.js';
 import { formatNumber } from '../utils/formatters.js';
 import type { ApplicationRecord, ApplicationStatus, AtsType } from '@kaarjoo/shared';
+import { AcademicTrackerPanel } from '../components/academic/AcademicTrackerPanel.js';
 
 export const ApplicationsView: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -225,6 +226,9 @@ export const ApplicationsView: React.FC = () => {
 
       {/* Top Dashboard KPIs Widget */}
       <DashboardKpisWidget kpis={kpis} />
+
+      {/* Faculty pools, academic stages and reminders (ADR 0002, Phase 6) */}
+      <AcademicTrackerPanel applications={dbApplications} />
 
       {statusError && (
         <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
