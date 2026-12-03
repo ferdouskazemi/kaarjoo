@@ -461,6 +461,59 @@ fn save_screenshot_to_disk(
     }
 }
 
+/// The saved academic profile (ADR 0002 Phase 2) as JSON for the engine, or null.
+pub(crate) async fn academic_profile_value(pool: &db::DbPool) -> serde_json::Value {
+    db::get_all_settings(pool)
+        .await
+        .ok()
+        .and_then(|s| s.get("academic.profile").cloned())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+/// Reads the academic sections of the latest résumé (publications, teaching, courses,
+/// references...; ADR 0002 Phase 2), saves them as the `academic.profile` setting and returns
+/// them as JSON.
+#[tauri::command]
+#[specta::specta]
+pub async fn academic_extract_profile(state: State<'_, AppState>) -> Result<String, String> {
+    let file_path = db::get_latest_source_file_path(&state.pool)
+        .await
+        .map_err(|e| format!("Database error: {}", e))?
+        .ok_or_else(|| "No résumé has been read yet.".to_string())?;
+    let profile = db::get_profile(&state.pool).await.ok().flatten();
+    let res = state
+        .engine
+        .request(
+            "academic.extractProfile",
+            json!({ "filePath": file_path, "profile": profile }),
+        )
+        .await?;
+    let text = res.to_string();
+    db::set_setting(&state.pool, "academic.profile", &text)
+        .await
+        .map_err(|e| format!("Database error saving the academic profile: {}", e))?;
+    Ok(text)
+}
+
+/// One academic request to the engine (ADR 0002): documents, interview questions, income...
+/// Only `academic.*` methods; parameters and result travel as JSON text.
+#[tauri::command]
+#[specta::specta]
+pub async fn academic_call(
+    state: State<'_, AppState>,
+    method: String,
+    params_json: String,
+) -> Result<String, String> {
+    if !method.starts_with("academic.") || method == "academic.extractProfile" {
+        return Err(format!("Not an academic request Kaarjoo makes: {method}"));
+    }
+    let params: serde_json::Value =
+        serde_json::from_str(&params_json).map_err(|e| format!("Invalid parameters: {}", e))?;
+    let res = state.engine.request(&method, params).await?;
+    Ok(res.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_clear(state: State<'_, AppState>) -> Result<(), String> {
@@ -716,7 +769,7 @@ pub async fn jobs_search(
                 .engine
                 .request(
                     "matching.rankAllJobs",
-                    json!({ "profile": profile, "jobs": jobs, "careerTrack": enriched_query.career_track }),
+                    json!({ "profile": profile, "jobs": jobs, "careerTrack": enriched_query.career_track, "academicProfile": academic_profile_value(&state.pool).await }),
                 )
                 .await
             {
@@ -958,7 +1011,8 @@ pub async fn matching_rank_all(state: State<'_, AppState>) -> Result<Vec<MatchRe
     let params = json!({
         "profile": profile,
         "jobs": jobs,
-        "careerTrack": career_track
+        "careerTrack": career_track,
+        "academicProfile": academic_profile_value(&state.pool).await
     });
 
     let res = state.engine.request("matching.rankAllJobs", params).await?;

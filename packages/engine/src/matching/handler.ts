@@ -64,6 +64,7 @@ export class MatchingService {
       // The refining pass replaces the first scores: without this the installed app ranked
       // faculty jobs by industry titles again (2026-12-03).
       academicTrack: options.academicTrack,
+      academicProfile: options.academicProfile,
     });
 
     const key = `${job.id}_${profile.id}`;
@@ -92,6 +93,7 @@ export class MatchingService {
       onProgress?: (done: number, total: number) => void;
       /** Faculty postings judged by discipline and degree (pref.careerTrack academic or both). */
       academicTrack?: boolean;
+      academicProfile?: import('@kaarjoo/shared').AcademicProfile | null;
     } = {}
   ): Promise<ScoredJobItem[]> {
     const runtime = options.runtime ?? defaultLlamaRuntime;
@@ -104,7 +106,7 @@ export class MatchingService {
     const deadline = Date.now() + budgetMs;
 
     // A skill most of these jobs ask for (Git, SQL) counts less than a distinctive one.
-    const ctx: RankContext = { skillRarity: skillRarity(jobs), academicTrack: options.academicTrack };
+    const ctx: RankContext = { skillRarity: skillRarity(jobs), academicTrack: options.academicTrack, academicProfile: options.academicProfile };
     const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences, ctx) }));
     scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
     const report = (done: number) => {

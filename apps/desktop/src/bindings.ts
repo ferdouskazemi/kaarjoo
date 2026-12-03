@@ -58,6 +58,31 @@ async profileImportResume() : Promise<Result<ProfileExtractionResultDto | null, 
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Reads the academic sections of the latest résumé (publications, teaching, courses,
+ * references...; ADR 0002 Phase 2), saves them as the `academic.profile` setting and returns
+ * them as JSON.
+ */
+async academicExtractProfile() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("academic_extract_profile") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * One academic request to the engine (ADR 0002): documents, interview questions, income...
+ * Only `academic.*` methods; parameters and result travel as JSON text.
+ */
+async academicCall(method: string, paramsJson: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("academic_call", { method, paramsJson }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async profileClear() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("profile_clear") };

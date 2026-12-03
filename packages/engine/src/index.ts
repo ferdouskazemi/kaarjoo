@@ -16,6 +16,8 @@ import {
   generateScreeningAnswerWithLlm,
 } from './ai/prompts.js';
 import { processAndExtractProfile, refineProfileWithAi, applyAiReading, aiWouldHelp } from './ingestion/pipeline.js';
+import { extractAcademicProfile } from './academic/extractProfile.js';
+import { academicProfileFrom } from './matching/academic.js';
 import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
@@ -387,6 +389,22 @@ server.register('jobs.search', {
 });
 
 // Company logos for the job list, from the job's own pages and the employer's site (cached on disk).
+// --- Academic job assistant (ADR 0002) ---
+// Phase 2: the academic sections of the résumé (publications, teaching, courses, references...).
+server.register('academic.extractProfile', {
+  inputSchema: z.object({ filePath: z.string().min(1), profile: z.any().optional() }),
+  handler: async ({ filePath, profile }) => {
+    let safePath: string;
+    try {
+      safePath = resolveAllowedEnginePath(filePath, ['sources']);
+    } catch (err: any) {
+      throw new RpcError(RpcErrorCode.InvalidParams, err.message);
+    }
+    const document = await parseDocument(safePath);
+    return extractAcademicProfile(document.rawText, profile ?? null);
+  },
+});
+
 server.register('companies.logos', {
   inputSchema: z.object({
     items: z
@@ -510,11 +528,14 @@ server.register('matching.rankAllJobs', {
     preferences: UserPreferencesSchema.optional(),
     /** "academic" or "both" turns on academic scoring for faculty postings (ADR 0002). */
     careerTrack: z.enum(['industry', 'academic', 'both']).optional(),
+    /** The `academic.profile` setting (teaching years, courses taught). */
+    academicProfile: z.any().optional(),
   }),
-  handler: async ({ profile, jobs, preferences, careerTrack }) => {
+  handler: async ({ profile, jobs, preferences, careerTrack, academicProfile }) => {
     const ranked = await defaultMatchingService.rankAllJobsAsync(profile as any, jobs as any, preferences as any, {
       onProgress: (done, total) => server.sendNotification('matching.rankProgress', { done, total }),
       academicTrack: careerTrack === 'academic' || careerTrack === 'both',
+      academicProfile: academicProfileFrom(academicProfile),
     });
     return ranked.map((item) => toMatchResultDto(item.match));
   },

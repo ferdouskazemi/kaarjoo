@@ -149,11 +149,24 @@ describe('academic job fit', () => {
     expect(chem.qualification?.status).toBe('not_met');
   });
 
-  it('flags a degree level the ad asks for that the candidate lacks', () => {
-    const fit = academicJobFit(
+  it('flags a degree level the ad asks for that the candidate lacks, and ranks it lower', () => {
+    const phd = academicJobFit(
       { title: 'Assistant Professor of History', description: 'Minimum qualifications: Ph.D. in History by the start date.', company: 'Example University' },
       { degrees: historian }
     );
-    expect(fit.gaps).toContainEqual({ code: 'degree_level', level: 'Doctorate' });
+    const adjunct = academicJobFit(
+      { title: 'Adjunct Instructor of History', description: "Minimum qualifications: Master's in history.", company: 'Example College' },
+      { degrees: historian }
+    );
+    expect(phd.gaps).toContainEqual({ code: 'degree_level', level: 'Doctorate' });
+    expect(adjunct.subjectFit - phd.subjectFit).toBeGreaterThanOrEqual(25);
+  });
+
+  it('adds teaching experience and a course taught before (academic profile)', () => {
+    const fit = academicJobFit(
+      { title: 'Microbiology Instructor', company: 'Example College' },
+      { degrees: biologist, teachingYears: 3.5, coursesTaught: ['General Microbiology (BIO 210)'] }
+    );
+    expect(fit.reasons).toEqual(expect.arrayContaining([{ code: 'taught_course', course: 'General Microbiology (BIO 210)' }, { code: 'teaching_experience', years: 3.5 }]));
   });
 });

@@ -5,6 +5,7 @@ import { academicDegreeLevel, academicTargets, type SearchPriority } from '@kaar
 import { commands, type UserProfileDto } from '../../bindings.js';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card.js';
 import { SegmentedControl } from '../ui/SegmentedControl.js';
+import { AcademicProfileCard } from './AcademicProfileCard.js';
 
 export type CareerTrack = 'industry' | 'academic' | 'both';
 
@@ -63,6 +64,7 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
   }, [targets]);
 
   return (
+    <>
     <Card>
       <CardHeader>
         <CardTitle>
@@ -161,5 +163,7 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
         )}
       </CardContent>
     </Card>
+    {track !== 'industry' && <AcademicProfileCard />}
+    </>
   );
 };

@@ -194,7 +194,9 @@ export type AcademicReason =
   | { code: 'equivalency_possible'; subject: string; discipline: string }
   | { code: 'degree_not_matching'; discipline: string }
   | { code: 'specialty'; fit: SpecialtyFit; specialty: string }
-  | { code: 'doctorate_bonus' };
+  | { code: 'doctorate_bonus' }
+  | { code: 'taught_course'; course: string }
+  | { code: 'teaching_experience'; years: number };
 
 export type AcademicGap =
   | { code: 'document'; kind: AcademicDocumentKind }
@@ -212,6 +214,10 @@ export interface CandidateAcademicFacts {
   evaluationDone?: boolean | null;
   /** Documents the user already has ready. */
   documentsReady?: AcademicDocumentKind[];
+  /** Years of college teaching (academic profile, overlaps counted once). */
+  teachingYears?: number;
+  /** Courses the candidate has taught or says they can teach. */
+  coursesTaught?: string[];
 }
 
 export interface AcademicJobFit {
@@ -277,14 +283,25 @@ export function academicJobFit(
       reasons.push({ code: 'doctorate_bonus' });
       score += 3;
     }
+    // A course the candidate has taught before (Phase 2: the academic profile).
+    const taught = (facts.coursesTaught ?? []).find((c) => named.specialty?.terms.some((t) => hasTerm(c, t)) || hasTerm(c, named.term));
+    if (taught) {
+      reasons.push({ code: 'taught_course', course: taught });
+      score += 4;
+    }
+    if ((facts.teachingYears ?? 0) > 0) reasons.push({ code: 'teaching_experience', years: facts.teachingYears ?? 0 });
     fit.subjectFit = Math.max(0, Math.min(100, score));
   }
 
-  // A degree level the ad asks for that the candidate does not have.
+  // A degree level the ad asks for that the candidate does not have: the subject may fit, but the
+  // posting is out of reach (a tenure-track post asking for a Ph.D. from a master's holder).
   const wanted = posting.minimumQualifications?.level;
   const best = Math.max(0, ...facts.degrees.map((d) => academicDegreeLevel(d.degree)));
   const need = wanted === 'doctorate' ? 5 : wanted === 'masters' ? 4 : wanted === 'bachelors' ? 3 : wanted === 'associate' ? 2 : 0;
-  if (need && best && best < need) gaps.push({ code: 'degree_level', level: DEGREE_NAMES[need] });
+  if (need && best && best < need) {
+    gaps.push({ code: 'degree_level', level: DEGREE_NAMES[need] });
+    fit.subjectFit = Math.max(0, fit.subjectFit - 30);
+  }
 
   if (posting.foreignDegree?.evaluationRequired && facts.foreignDegree !== false && facts.evaluationDone !== true) gaps.push({ code: 'foreign_evaluation' });
   if (posting.equivalency?.offered && fit.qualification?.status === 'equivalency' && !gaps.some((g) => g.code === 'equivalency_request')) gaps.push({ code: 'equivalency_request' });

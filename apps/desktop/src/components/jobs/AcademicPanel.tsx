@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, Wallet } from 'lucide-react';
-import { academicJobFit, type AcademicGap, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { academicJobFit, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -15,13 +15,22 @@ import { formatNumber } from '../../utils/formatters.js';
 export interface AcademicFacts {
   foreignDegree?: boolean | null;
   evaluationDone?: boolean | null;
+  /** From the academic profile (Phase 2). */
+  teachingYears?: number;
+  coursesTaught?: string[];
 }
 
 /** pref.academic.* settings as the facts the academic check uses. */
 export function academicFactsFromSettings(settings?: Record<string, string> | null): AcademicFacts {
   const f = settings?.['pref.academic.foreignDegree'];
   const e = settings?.['pref.academic.evaluationDone'];
-  return { foreignDegree: f === 'yes' ? true : f === 'no' ? false : null, evaluationDone: e === 'yes' ? true : e === 'no' ? false : null };
+  const academic = settings?.['academic.profile'] ? parseAcademicProfile(settings['academic.profile']) : null;
+  return {
+    foreignDegree: f === 'yes' ? true : f === 'no' ? false : null,
+    evaluationDone: e === 'yes' ? true : e === 'no' ? false : null,
+    teachingYears: academic ? teachingYears(academic.teaching) : undefined,
+    coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
+  };
 }
 
 const STATUS_TONE: Record<QualificationStatus, string> = {
@@ -50,9 +59,11 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
           degrees: (profile?.education ?? []).map((e) => ({ degree: e.degree, fieldOfStudy: e.fieldOfStudy, institution: e.institution })),
           foreignDegree: facts?.foreignDegree ?? null,
           evaluationDone: facts?.evaluationDone ?? null,
+          teachingYears: facts?.teachingYears,
+          coursesTaught: facts?.coursesTaught,
         }
       ),
-    [job.title, job.descriptionMarkdown, job.company, profile?.education, facts?.foreignDegree, facts?.evaluationDone]
+    [job.title, job.descriptionMarkdown, job.company, profile?.education, facts?.foreignDegree, facts?.evaluationDone, facts?.teachingYears, facts?.coursesTaught]
   );
   const { posting } = fit;
   if (!posting.role.isAcademic) return null;
@@ -63,6 +74,10 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
         return t(`academic.reason.specialty.${r.fit}`, { specialty: r.specialty });
       case 'doctorate_bonus':
         return t('academic.reason.doctorate');
+      case 'teaching_experience':
+        return t('academic.reason.teaching_experience', { years: n(r.years) });
+      case 'taught_course':
+        return t('academic.reason.taught_course', { course: r.course });
       default:
         return t(`academic.reason.${r.code}`, r as unknown as Record<string, string>);
     }

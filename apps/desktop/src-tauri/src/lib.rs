@@ -30,6 +30,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         commands::profile_save,
         commands::profile_import_resume,
         commands::profile_clear,
+        commands::academic_extract_profile,
+        commands::academic_call,
         commands::jobs_search,
         commands::jobs_get_all,
         commands::jobs_company_logos,

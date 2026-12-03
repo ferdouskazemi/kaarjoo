@@ -1221,7 +1221,9 @@
         "same_discipline": "{{specialty}} is in your discipline; some colleges ask for coursework in it.",
         "related": "{{specialty}} is related to your field.",
         "other": "{{specialty}} is outside your field."
-      }
+      },
+      "teaching_experience": "You have {{years}} years of college teaching.",
+      "taught_course": "You have taught {{course}} before."
     },
     "gap": {
       "document": "Prepare: {{doc}}",
@@ -1314,6 +1316,34 @@
     "badge": {
       "academic": "Academic",
       "pool": "Pool"
+    },
+    "profile": {
+      "title": "Academic profile",
+      "desc": "Publications, teaching, courses, research interests, awards, memberships and references from your résumé. Kaarjoo uses them for academic matching, documents and forms. Correct anything here; it stays on this computer.",
+      "read": "Read from my résumé",
+      "readAgain": "Read my résumé again",
+      "readFailed": "The résumé could not be read. Upload your résumé first, then try again.",
+      "empty": "Not read yet.",
+      "saved": "Saved",
+      "teachingYears": "{{years}} years of college teaching",
+      "none": "Nothing found.",
+      "present": "now",
+      "remove": "Remove",
+      "add": "Add",
+      "addPlaceholder": "Type and press Enter",
+      "section": {
+        "publications": "Publications",
+        "presentations": "Presentations",
+        "grants": "Grants",
+        "teaching": "Teaching",
+        "coursesTaught": "Courses taught",
+        "canTeach": "Courses I can teach",
+        "researchInterests": "Research interests",
+        "awards": "Awards",
+        "memberships": "Memberships",
+        "service": "Service",
+        "references": "References"
+      }
     }
   }
 }

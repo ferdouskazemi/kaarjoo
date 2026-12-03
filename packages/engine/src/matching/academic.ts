@@ -1,4 +1,4 @@
-import { academicJobFit, classifyAcademicRole, type AcademicJobFit, type JobPosting, type UserProfile } from '@kaarjoo/shared';
+import { academicJobFit, classifyAcademicRole, parseAcademicProfile, teachingYears, type AcademicJobFit, type AcademicProfile, type JobPosting, type UserProfile } from '@kaarjoo/shared';
 
 /**
  * Academic jobs on the academic career track (ADR 0002): a faculty posting is judged on the
@@ -6,14 +6,24 @@ import { academicJobFit, classifyAcademicRole, type AcademicJobFit, type JobPost
  * not on the industry job titles of the profile ("Microbiology Instructor" is not in the role
  * family of "Research Scientist", yet it may be the best fit).
  */
-export function academicFitFor(profile: UserProfile, job: JobPosting, academicTrack?: boolean): AcademicJobFit | null {
+export function academicFitFor(profile: UserProfile, job: JobPosting, academicTrack?: boolean, academic?: AcademicProfile | null): AcademicJobFit | null {
   if (!academicTrack) return null;
   const role = classifyAcademicRole(job.title, job.descriptionMarkdown ?? '', job.company ?? '');
   if (!role.isAcademic) return null;
   return academicJobFit(
     { title: job.title, description: job.descriptionMarkdown, company: job.company },
-    { degrees: (profile.education ?? []).map((e) => ({ degree: e.degree, fieldOfStudy: e.fieldOfStudy, institution: e.institution })) }
+    {
+      degrees: (profile.education ?? []).map((e) => ({ degree: e.degree, fieldOfStudy: e.fieldOfStudy, institution: e.institution })),
+      teachingYears: academic ? teachingYears(academic.teaching) : undefined,
+      coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
+    }
   );
+}
+
+/** The `academic.profile` setting as sent by the app (JSON text or an object), or null. */
+export function academicProfileFrom(value: unknown): AcademicProfile | null {
+  if (!value) return null;
+  return parseAcademicProfile(typeof value === 'string' ? value : JSON.stringify(value));
 }
 
 /** The overall score of an academic job: subject and degree fit first, the usual signals after. */

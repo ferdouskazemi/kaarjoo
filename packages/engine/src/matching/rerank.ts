@@ -114,6 +114,8 @@ export interface RankContext {
   now?: number;
   /** The academic career track is on (pref.careerTrack "academic" or "both"). */
   academicTrack?: boolean;
+  /** The academic profile (teaching years, courses taught), when the user has one. */
+  academicProfile?: import('@kaarjoo/shared').AcademicProfile | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -148,7 +150,7 @@ export function rankJob(
   weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
   ctx: RankContext = {}
 ): MatchResult {
-  const academic = academicFitFor(profile, job, ctx.academicTrack);
+  const academic = academicFitFor(profile, job, ctx.academicTrack, ctx.academicProfile);
   const hardFilter = evaluateHardFilters(profile, job, preferences, { skipFamilyCheck: academic !== null });
   const semantic = defaultSemanticEmbedder.computeSemanticMatch(profile, job);
   const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: ctx.skillRarity });
@@ -205,7 +207,7 @@ export async function rankJobAsync(
   runtime: LocalLlamaRuntime = defaultLlamaRuntime,
   options: { allowLlm?: boolean } & RankContext = {}
 ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
-  const academic = academicFitFor(profile, job, options.academicTrack);
+  const academic = academicFitFor(profile, job, options.academicTrack, options.academicProfile);
   const hardFilter = evaluateHardFilters(profile, job, preferences, { skipFamilyCheck: academic !== null });
   const semantic = await defaultSemanticEmbedder.computeSemanticMatchAsync(profile, job, runtime);
   const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: options.skillRarity });

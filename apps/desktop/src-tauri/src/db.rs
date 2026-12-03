@@ -355,7 +355,19 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
 
 pub async fn clear_profile(pool: &DbPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM profiles").execute(pool).await?;
+    // The academic profile (ADR 0002) is read from the same résumé: it goes with it.
+    sqlx::query("DELETE FROM settings WHERE key = 'academic.profile'")
+        .execute(pool)
+        .await?;
     Ok(())
+}
+
+/// The file path of the résumé read most recently, if any.
+pub async fn get_latest_source_file_path(pool: &DbPool) -> Result<Option<String>, sqlx::Error> {
+    let row = sqlx::query("SELECT file_path FROM source_files ORDER BY created_at DESC LIMIT 1")
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|r| r.get::<String, _>("file_path")))
 }
 
 // -----------------------------------------------------------------------------
