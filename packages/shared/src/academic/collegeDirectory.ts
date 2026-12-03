@@ -61,6 +61,10 @@ export function nameVariants(name: string): string[] {
   if (uc) out.add(`University of California ${uc[1].trim()}`);
   const suny = /^SUNY\s+(.+)$/i.exec(base);
   if (suny) for (const v of [`SUNY at ${suny[1]}`, `State University of New York at ${suny[1]}`, `SUNY ${suny[1]}`]) out.add(v);
+  // "Austin Community College" is listed as "Austin Community College District", and the reverse.
+  if (/\bcommunity college$/i.test(base)) out.add(`${base} District`);
+  const district = /^(.+?\bcollege)\s+district$/i.exec(base);
+  if (district) out.add(district[1]);
   return [...out];
 }
 
@@ -246,12 +250,24 @@ export class CollegeDirectory {
 
   /** Where a location is, from the colleges in its city ("El Cajon, CA"), when the institution is unknown. */
   placeOf(location?: string | null): { lat: number; lon: number } | null {
-    const city = cityOf(location);
-    const state = usStateOf(location);
-    if (!city || !state) return null;
-    const list = this.byCity.get(`${city}|${state}`);
-    if (!list?.length) return null;
-    return { lat: list.reduce((s, c) => s + c.lat, 0) / list.length, lon: list.reduce((s, c) => s + c.lon, 0) / list.length };
+    const average = (list: College[]) => ({ lat: list.reduce((s, c) => s + c.lat, 0) / list.length, lon: list.reduce((s, c) => s + c.lon, 0) / list.length });
+    const loc = (location ?? '').trim();
+    // A posting placed by its ZIP code alone ("92020").
+    const zip = /^(\d{5})(?:-\d{4})?$/.exec(loc);
+    if (zip) {
+      const home = this.homeFromZip(zip[1]);
+      return home ? { lat: home.lat, lon: home.lon } : null;
+    }
+    const city = cityOf(loc);
+    if (!city) return null;
+    const state = usStateOf(loc);
+    if (state) {
+      const list = this.byCity.get(`${city}|${state}`);
+      return list?.length ? average(list) : null;
+    }
+    // A city alone ("Bakersfield"): placed when its colleges are all in one state.
+    const list = this.colleges.filter((c) => c.city.toLowerCase() === city);
+    return list.length && list.every((c) => c.state === list[0].state) ? average(list) : null;
   }
 
   /** Where home is from a US ZIP code: colleges in that ZIP, or the colleges of its 3-digit area. */

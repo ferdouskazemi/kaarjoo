@@ -83,12 +83,16 @@ export function holderMatches(holder?: string | null, fullName?: string | null):
 }
 
 const credentialKey = (c: Pick<CredentialItem, 'name' | 'issuer'>) => `${norm(c.name)}|${norm(c.issuer)}`;
+/** "(CWI)" in "AWS Certified Welding Inspector (CWI)" and "Certified Welding Inspector (CWI)": the same credential. */
+const abbreviation = (name: string) => /\(([A-Z][A-Z0-9-]{1,9})\)/.exec(name)?.[1];
+const sameCredential = (a: CredentialItem, b: CredentialItem) =>
+  credentialKey(a) === credentialKey(b) || (norm(a.name) === norm(b.name) && (!a.issuer || !b.issuer)) || (!!abbreviation(a.name) && abbreviation(a.name) === abbreviation(b.name));
 
 /** Adds credentials, keeping one of each (same name and issuer); later readings fill blanks. */
 export function mergeCredentials(existing: CredentialItem[], incoming: CredentialItem[]): CredentialItem[] {
   const out = existing.map((c) => ({ ...c }));
   for (const c of incoming) {
-    const same = out.find((x) => credentialKey(x) === credentialKey(c) || (norm(x.name) === norm(c.name) && (!x.issuer || !c.issuer)));
+    const same = out.find((x) => sameCredential(x, c));
     if (!same) {
       out.push(c);
       continue;

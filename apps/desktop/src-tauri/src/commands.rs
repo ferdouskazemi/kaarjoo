@@ -472,11 +472,23 @@ async fn save_document_reading(
             }
             let issuer = lower(c.get("issuer"));
             let list = docs["credentials"].as_array_mut().expect("array");
+            // "(CWI)" in two spellings of one credential makes them the same.
+            let abbr = |s: &str| -> Option<String> {
+                let start = s.find('(')?;
+                let end = s[start..].find(')')? + start;
+                let inner = &s[start + 1..end];
+                (inner.len() >= 2
+                    && inner.len() <= 10
+                    && inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+                .then(|| inner.to_ascii_lowercase())
+            };
             let exists = list.iter().any(|x| {
-                lower(x.get("name")) == name
+                let other = lower(x.get("name"));
+                (other == name
                     && (lower(x.get("issuer")) == issuer
                         || issuer.is_empty()
-                        || lower(x.get("issuer")).is_empty())
+                        || lower(x.get("issuer")).is_empty()))
+                    || (abbr(&name).is_some() && abbr(&name) == abbr(&other))
             });
             if exists {
                 continue;
