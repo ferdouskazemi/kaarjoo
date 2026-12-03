@@ -169,6 +169,23 @@ pub struct ProfileExtractionResultDto {
     /// The local AI is improving this reading in the background ("profile:aiRefined" when done).
     #[serde(rename = "aiPending", default)]
     pub ai_pending: Option<bool>,
+    /// What the file was: "resume", "certificate", "license", "transcript", "evaluation",
+    /// "photo" or "other" (2026-12-03). Only a résumé changes the profile.
+    #[serde(rename = "documentKind", default)]
+    pub document_kind: Option<String>,
+    /// What was read from a file that is not a résumé, in a few words.
+    #[serde(rename = "documentSummary", default)]
+    pub document_summary: Option<String>,
+}
+
+/// One file of a multi-file upload: what it was and what was read, or why it could not be read.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct DocumentImportResultDto {
+    #[serde(rename = "fileName")]
+    pub file_name: String,
+    pub kind: String,
+    pub summary: Option<String>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

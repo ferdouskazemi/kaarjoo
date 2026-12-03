@@ -29,16 +29,18 @@ import {
   Plus,
   X,
   GraduationCap,
+  FilePlus2,
 } from 'lucide-react';
 import { useProfile, useExtractProfile, useClearProfile } from '../queries/index.js';
 import { useProfileStore, DEMO_CANDIDATE_PROFILE } from '../stores/profileStore.js';
 import { useApplicationStore } from '../stores/applicationStore.js';
 import { useAppStore } from '../stores/appStore.js';
 import { usePipelineStore } from '../stores/pipelineStore.js';
-import { commands, type UserProfileDto } from '../bindings.js';
+import { commands, type DocumentImportResultDto, type UserProfileDto } from '../bindings.js';
 import { Stepper } from '../components/ui/Stepper.js';
 import { Button } from '../components/ui/Button.js';
 import { IssuesFixCard } from '../components/profile/IssuesFixCard.js';
+import { ProfileDocumentsCard } from '../components/profile/ProfileDocumentsCard.js';
 import { PreferencesPanel } from '../components/profile/PreferencesPanel.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatUserFriendlyError } from '../utils/errorMessages.js';
@@ -162,6 +164,11 @@ export const ProfileView: React.FC = () => {
       useResumeAiStore.getState().dismiss();
       const res = await extractMutation.mutateAsync();
       if (!res) return;
+      if (res.documentKind && res.documentKind !== 'resume') {
+        setDocResults([{ fileName: res.sourceFileName, kind: res.documentKind, summary: res.documentSummary ?? null, error: null }]);
+        void queryClient.invalidateQueries({ queryKey: ['settings'] });
+        return;
+      }
       // The local AI keeps improving this reading in the background; the scan shows on screen.
       if (res.aiPending) useResumeAiStore.setState({ phase: 'scanning', startedAt: Date.now(), step: null, changed: [] });
       if (!fileSelected) {
@@ -215,6 +222,24 @@ export const ProfileView: React.FC = () => {
       if (unlisten) unlisten();
     };
   }, []);
+
+  // Several files at once: résumé, certificates, licenses, transcripts, a photo (2026-12-03).
+  const [docResults, setDocResults] = useState<DocumentImportResultDto[] | null>(null);
+  const [addingDocs, setAddingDocs] = useState(false);
+  const handleAddDocuments = async () => {
+    setAddingDocs(true);
+    setExtractError(null);
+    try {
+      const res = await commands.profileImportDocuments();
+      if (res.status === 'error') throw new Error(res.error);
+      if (res.data.length) setDocResults(res.data);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['settings'] }), queryClient.invalidateQueries({ queryKey: ['profile'] })]);
+    } catch (err) {
+      setExtractError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAddingDocs(false);
+    }
+  };
 
   const handleClearProfile = async () => {
     try {
@@ -382,6 +407,11 @@ export const ProfileView: React.FC = () => {
               >
                 <UploadCloud className="w-3.5 h-3.5 text-accent" />
                 <span>{t('profile.uploadAnother')}</span>
+              </Button>
+
+              <Button variant="secondary" size="sm" onClick={() => void handleAddDocuments()} disabled={addingDocs} title={t('profile.docs.addHint')}>
+                {addingDocs ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FilePlus2 className="w-3.5 h-3.5 text-accent" />}
+                <span>{t('profile.docs.add')}</span>
               </Button>
 
               <Button
@@ -1145,6 +1175,34 @@ export const ProfileView: React.FC = () => {
                 ))}
               </div>
             </motion.div>
+
+            {docResults && (
+              <div className="rounded-xl border border-accent/30 bg-accent/5 p-4 flex flex-col gap-2" role="status">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-text">{t('profile.docs.resultsTitle', { count: docResults.length })}</span>
+                  <button type="button" onClick={() => setDocResults(null)} aria-label={t('common.close')} className="p-1 rounded-full text-muted hover:text-text cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <ul className="flex flex-col gap-1">
+                  {docResults.map((r, i) => (
+                    <li key={`${r.fileName}-${i}`} className="text-xs flex items-center gap-2 flex-wrap">
+                      <span className="text-text-2" dir="auto">{r.fileName}</span>
+                      {r.error ? (
+                        <span className="text-danger">— {t('profile.docs.readFailed', { error: r.error })}</span>
+                      ) : (
+                        <>
+                          <span className="text-[10px] rounded-full bg-surface-3 text-text-2 px-1.5">{t(`profile.docs.kind.${r.kind}`)}</span>
+                          {r.summary && <span className="text-muted" dir="auto">— {r.summary}</span>}
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <ProfileDocumentsCard />
 
             {/* Education Card */}
             {profile.education && profile.education.length > 0 && (

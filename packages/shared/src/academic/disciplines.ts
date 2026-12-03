@@ -338,6 +338,16 @@ export const DISCIPLINES: Discipline[] = [
   ...cte('electronics', 'Electronics and Electrical Technology', 'الکترونیک و برق', ['electronics', 'electrical technology', 'electrician'], ['electronics', 'electrical engineering']),
   ...cte('construction', 'Construction and Architecture', 'ساختمان و معماری', ['construction', 'architecture', 'drafting', 'cad'], ['architecture', 'construction management', 'civil engineering']),
   ...cte('cosmetology', 'Cosmetology', 'آرایشگری', ['cosmetology', 'esthetician', 'barbering'], ['cosmetology']),
+  // More career-technical disciplines of the Disciplines List (2026-12-03: welding was missing,
+  // so a welder with an associate degree and nine years of work was offered nothing).
+  ...cte('welding', 'Welding', 'جوشکاری', ['welding', 'welder', 'weld inspection', 'welding technology'], ['welding', 'welding technology', 'welding engineering']),
+  ...cte('hvac', 'Air Conditioning and Refrigeration', 'تهویه مطبوع و تبرید', ['hvac', 'air conditioning', 'refrigeration', 'heating and air', 'hvac-r', 'hvacr'], ['hvac', 'air conditioning', 'refrigeration', 'mechanical engineering']),
+  ...cte('manufacturing', 'Manufacturing and Machine Tool Technology', 'ساخت و ماشین‌ابزار', ['machine tool', 'machining', 'machinist', 'cnc', 'manufacturing technology', 'industrial technology'], ['manufacturing', 'machine tool technology', 'industrial technology', 'mechanical engineering', 'manufacturing engineering']),
+  ...cte('fire_technology', 'Fire Technology', 'آتش‌نشانی', ['fire technology', 'fire science', 'firefighter', 'fire academy', 'fire protection'], ['fire science', 'fire technology', 'fire protection', 'emergency management']),
+  ...cte('real_estate', 'Real Estate', 'املاک', ['real estate'], ['real estate', 'business administration', 'finance']),
+  ...cte('water_technology', 'Water and Wastewater Technology', 'فناوری آب و فاضلاب', ['water technology', 'wastewater', 'water treatment', 'water quality'], ['water technology', 'environmental engineering', 'civil engineering', 'environmental science']),
+  ...cte('aviation', 'Aeronautics and Aviation', 'هوانوردی', ['aviation', 'aeronautics', 'aircraft maintenance', 'airframe', 'powerplant', 'pilot training'], ['aviation', 'aeronautics', 'aerospace engineering', 'aircraft maintenance']),
+  ...cte('interior_design', 'Interior Design', 'طراحی داخلی', ['interior design'], ['interior design', 'architecture']),
 ];
 
 function simple(

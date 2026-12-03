@@ -16,6 +16,9 @@ export function academicFitFor(profile: UserProfile, job: JobPosting, academicTr
       degrees: (profile.education ?? []).map((e) => ({ degree: e.degree, fieldOfStudy: e.fieldOfStudy, institution: e.institution })),
       teachingYears: academic ? teachingYears(academic.teaching) : undefined,
       coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
+      // Years of work in a career-technical field, and the licenses held (2026-12-03).
+      work: profile.experiences ?? [],
+      licenses: profile.certifications ?? [],
     }
   );
 }

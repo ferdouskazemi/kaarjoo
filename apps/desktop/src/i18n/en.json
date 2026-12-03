@@ -326,6 +326,37 @@
         "skills": "skills",
         "titles": "target titles"
       }
+    },
+    "docs": {
+      "title": "Documents and certificates",
+      "add": "Add documents",
+      "addHint": "Add several files at once: résumé, certificates, licenses, transcripts, a credential evaluation or a photo. Each is read for what it is.",
+      "resultsTitle_one": "{{count}} file read",
+      "resultsTitle_other": "{{count}} files read",
+      "readFailed": "could not be read: {{error}}",
+      "credentials": "Certificates and licenses",
+      "files": "Uploaded files",
+      "credKind": {
+        "certificate": "Certificate",
+        "license": "License"
+      },
+      "kind": {
+        "resume": "Résumé",
+        "certificate": "Certificate",
+        "license": "License",
+        "transcript": "Transcript",
+        "evaluation": "Credential evaluation",
+        "photo": "Photo",
+        "other": "Other document"
+      },
+      "expired": "Expired",
+      "issued": "issued {{date}}",
+      "expires": "expires {{date}}",
+      "holderMismatch": "Issued to {{holder}}, not {{name}}: not used for matching.",
+      "itsMine": "It is mine",
+      "photoAlt": "Your photo",
+      "photoNote": "Kept on this computer. Kaarjoo adds it only to a form field that asks for a photo, and you see it before anything is sent.",
+      "privacy": "Read on this computer. Transcripts and evaluations are offered for the matching upload fields of application forms; you review every form before it is sent."
     }
   },
   "jobs": {
@@ -1224,7 +1255,9 @@
         "other": "{{specialty}} is outside your field."
       },
       "teaching_experience": "You have {{years}} years of college teaching.",
-      "taught_course": "You have taught {{course}} before."
+      "taught_course": "You have taught {{course}} before.",
+      "field_experience": "{{years}} years of work in {{discipline}}, which this subject counts with a degree",
+      "license_held": "You hold the license it needs: {{license}}"
     },
     "gap": {
       "document": "Prepare: {{doc}}",

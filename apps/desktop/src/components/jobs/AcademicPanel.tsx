@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Calculator, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, MessageSquare, Users, Wallet } from 'lucide-react';
-import { academicJobFit, disciplinesInText, distanceFromHome, equivalencyPlan, institutionTag, normalizePay, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { academicJobFit, disciplinesInText, distanceFromHome, equivalencyPlan, holderMatches, institutionTag, normalizePay, parseProfileDocuments, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -33,6 +33,8 @@ export interface AcademicFacts {
   drafts?: Drafts;
   /** Coursework and credentials (Phase 4), for the equivalency steps. */
   academic?: AcademicProfile | null;
+  /** Certificates and licenses (from the résumé or uploaded), with their holder names. */
+  credentials?: Array<{ name: string; holder?: string; confirmed?: boolean }>;
 }
 
 /** pref.academic.* settings as the facts the academic check uses. */
@@ -47,6 +49,7 @@ export function academicFactsFromSettings(settings?: Record<string, string> | nu
     coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
     drafts: parseDrafts(settings?.['academic.documents']),
     academic,
+    credentials: parseProfileDocuments(settings?.['profile.documents']).credentials,
   };
 }
 
@@ -99,9 +102,12 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
           teachingYears: facts?.teachingYears,
           coursesTaught: facts?.coursesTaught,
           documentsReady: ready,
+          // Years of work in a career-technical field, and licenses held in the person's own name.
+          work: profile?.experiences ?? [],
+          licenses: (facts?.credentials ?? []).filter((c) => c.confirmed || holderMatches(c.holder, profile?.contact?.fullName) !== false).map((c) => c.name),
         }
       ),
-    [job.title, job.descriptionMarkdown, job.company, profile?.education, facts?.foreignDegree, facts?.evaluationDone, facts?.teachingYears, facts?.coursesTaught, ready]
+    [job.title, job.descriptionMarkdown, job.company, profile?.education, profile?.experiences, profile?.contact?.fullName, facts?.foreignDegree, facts?.evaluationDone, facts?.teachingYears, facts?.coursesTaught, facts?.credentials, ready]
   );
   const { posting } = fit;
   if (!posting.role.isAcademic) return null;
@@ -116,6 +122,8 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
         return t('academic.reason.teaching_experience', { years: n(r.years) });
       case 'taught_course':
         return t('academic.reason.taught_course', { course: r.course });
+      case 'field_experience':
+        return t('academic.reason.field_experience', { years: n(r.years), discipline: r.discipline });
       default:
         return t(`academic.reason.${r.code}`, r as unknown as Record<string, string>);
     }

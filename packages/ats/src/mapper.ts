@@ -310,9 +310,12 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
       case 'references_document':
       case 'other_document':
       case 'evaluation_document':
-      case 'transcripts': {
-        // Only a document Kaarjoo has (written and finished by the user); otherwise the field is
-        // left for the user to upload (transcripts and evaluations always are).
+      case 'transcripts':
+      case 'photo':
+      case 'license_document':
+      case 'certificate_document': {
+        // Only a document Kaarjoo has: one the user finished in the app, or their own uploaded
+        // transcript, evaluation, license, certificate or photo; otherwise left for the user.
         const path = context.academicDocuments?.[canonical];
         value = path || undefined;
         uploadName = path ? uploadFileName(fullName, canonical.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), path) : undefined;

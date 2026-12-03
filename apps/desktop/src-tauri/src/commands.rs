@@ -263,7 +263,76 @@ pub async fn profile_import_resume(
     let source_path = file_path
         .into_path()
         .map_err(|e| format!("Selected file path is not a local filesystem path: {}", e))?;
+    import_document_file(&app, &state, source_path)
+        .await
+        .map(Some)
+}
 
+/// Several files at once (owner, 2026-12-03: "a photo, a certificate and a résumé"): each is
+/// read for what it is; a résumé updates the profile, the others are kept as documents.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_import_documents(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<DocumentImportResultDto>, String> {
+    let app_clone = app.clone();
+    let picked = tokio::task::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .add_filter(
+                "Resume, certificates, licenses, transcripts, photo",
+                &[
+                    "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "png", "jpg", "jpeg", "webp",
+                ],
+            )
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|e| format!("Dialog task failed: {}", e))?;
+    let Some(files) = picked else {
+        return Ok(vec![]);
+    };
+    let _ = app.emit("profile:fileSelected", json!({ "selected": true }));
+    let mut results = Vec::new();
+    for file in files {
+        let Ok(path) = file.into_path() else {
+            continue;
+        };
+        let file_name = path
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or_default();
+        match import_document_file(&app, &state, path).await {
+            Ok(dto) => results.push(DocumentImportResultDto {
+                file_name,
+                kind: dto
+                    .document_kind
+                    .clone()
+                    .unwrap_or_else(|| "resume".to_string()),
+                summary: dto.document_summary.clone(),
+                error: None,
+            }),
+            Err(e) => results.push(DocumentImportResultDto {
+                file_name,
+                kind: "other".to_string(),
+                summary: None,
+                error: Some(e),
+            }),
+        }
+    }
+    Ok(results)
+}
+
+/// Reads one picked file: stages it, asks the engine what it is and what it says, keeps
+/// certificates, licenses, transcripts, evaluations and the photo as documents, and merges a
+/// résumé into the profile.
+async fn import_document_file(
+    app: &tauri::AppHandle,
+    state: &State<'_, AppState>,
+    source_path: std::path::PathBuf,
+) -> Result<ProfileExtractionResultDto, String> {
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -287,8 +356,33 @@ pub async fn profile_import_resume(
         )
         .await?;
 
+    let kind = res
+        .get("documentKind")
+        .and_then(|v| v.as_str())
+        .unwrap_or("resume")
+        .to_string();
+    let doc_id = format!("doc_{}", &sha_hex[..sha_hex.len().min(12)]);
+    let summary = save_document_reading(
+        &state.pool,
+        &doc_id,
+        &staged_str,
+        &original_name,
+        &kind,
+        &res,
+    )
+    .await;
     let mut extraction: ProfileExtractionResultDto = serde_json::from_value(res)
         .map_err(|e| format!("Failed to parse profile extraction response: {}", e))?;
+    extraction.document_kind = Some(kind.clone());
+    if kind != "resume" {
+        // A certificate, transcript or photo never becomes the profile.
+        if let Ok(Some(current)) = db::get_profile(&state.pool).await {
+            extraction.profile = current;
+        }
+        extraction.document_summary = summary;
+        extraction.ai_pending = Some(false);
+        return Ok(extraction);
+    }
 
     // Preserve existing user profile by merging & bumping version rather than silent overwrite
     if let Ok(Some(existing)) = db::get_profile(&state.pool).await {
@@ -337,7 +431,166 @@ pub async fn profile_import_resume(
         );
     }
 
-    Ok(Some(extraction))
+    Ok(extraction)
+}
+
+/// Keeps what a file says in the `profile.documents` setting (the profile table has no place
+/// for certificates): its credentials (one of each name and issuer), the document itself, the
+/// photo, and a transcript's courses in the academic profile's coursework. Returns a short
+/// summary of what was read.
+async fn save_document_reading(
+    pool: &db::DbPool,
+    doc_id: &str,
+    file_path: &str,
+    file_name: &str,
+    kind: &str,
+    res: &serde_json::Value,
+) -> Option<String> {
+    let settings = db::get_all_settings(pool).await.unwrap_or_default();
+    let mut docs: serde_json::Value = settings
+        .get("profile.documents")
+        .and_then(|t| serde_json::from_str(t).ok())
+        .filter(|v: &serde_json::Value| v.is_object())
+        .unwrap_or_else(|| json!({}));
+    for key in ["credentials", "documents"] {
+        if !docs.get(key).map(|v| v.is_array()).unwrap_or(false) {
+            docs[key] = json!([]);
+        }
+    }
+    let lower = |v: Option<&serde_json::Value>| {
+        v.and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_lowercase()
+    };
+    let mut names: Vec<String> = Vec::new();
+    if let Some(items) = res.get("credentials").and_then(|c| c.as_array()) {
+        for (i, c) in items.iter().enumerate() {
+            let name = lower(c.get("name"));
+            if name.is_empty() {
+                continue;
+            }
+            let issuer = lower(c.get("issuer"));
+            let list = docs["credentials"].as_array_mut().expect("array");
+            let exists = list.iter().any(|x| {
+                lower(x.get("name")) == name
+                    && (lower(x.get("issuer")) == issuer
+                        || issuer.is_empty()
+                        || lower(x.get("issuer")).is_empty())
+            });
+            if exists {
+                continue;
+            }
+            let mut item = c.clone();
+            item["id"] = json!(format!("cred_{}_{}", doc_id, i + 1));
+            item["source"] = json!(if kind == "resume" {
+                "resume"
+            } else {
+                "document"
+            });
+            if kind != "resume" {
+                item["documentId"] = json!(doc_id);
+            }
+            names.push(
+                c.get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            );
+            list.push(item);
+        }
+    }
+    let summary = match kind {
+        "certificate" | "license" => res
+            .get("credentials")
+            .and_then(|c| c.as_array())
+            .and_then(|a| a.first())
+            .map(|c| {
+                let parts: Vec<&str> = ["name", "issuer", "issued"]
+                    .iter()
+                    .filter_map(|k| c.get(*k).and_then(|v| v.as_str()))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                parts.join(", ")
+            }),
+        "transcript" => res.get("transcript").map(|t| {
+            let n = t
+                .get("courses")
+                .and_then(|c| c.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let inst = t.get("institution").and_then(|v| v.as_str()).unwrap_or("");
+            let gpa = t
+                .get("gpa")
+                .and_then(|v| v.as_str())
+                .map(|g| format!(", GPA {}", g))
+                .unwrap_or_default();
+            format!(
+                "{} courses{}{}",
+                n,
+                if inst.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", inst)
+                },
+                gpa
+            )
+        }),
+        "resume" if !names.is_empty() => Some(names.join("; ")),
+        _ => None,
+    };
+    let entry = json!({
+        "id": doc_id,
+        "fileName": file_name,
+        "filePath": file_path,
+        "kind": kind,
+        "addedAt": chrono_lite_iso(),
+        "summary": summary,
+        "holder": res.get("holder").cloned().unwrap_or(serde_json::Value::Null),
+    });
+    if let Some(list) = docs["documents"].as_array_mut() {
+        list.retain(|d| d.get("id").and_then(|v| v.as_str()) != Some(doc_id));
+        list.push(entry);
+    }
+    if kind == "photo" {
+        docs["photo"] = json!({
+            "documentId": doc_id,
+            "dataUrl": res.get("photoDataUrl").cloned().unwrap_or(serde_json::Value::Null),
+        });
+    }
+    if kind == "transcript" {
+        if let Some(courses) = res
+            .get("transcript")
+            .and_then(|t| t.get("courses"))
+            .and_then(|c| c.as_array())
+        {
+            let mut academic: serde_json::Value = settings
+                .get("academic.profile")
+                .and_then(|t| serde_json::from_str(t).ok())
+                .filter(|v: &serde_json::Value| v.is_object())
+                .unwrap_or_else(|| json!({}));
+            if !academic
+                .get("coursework")
+                .map(|v| v.is_array())
+                .unwrap_or(false)
+            {
+                academic["coursework"] = json!([]);
+            }
+            let list = academic["coursework"].as_array_mut().expect("array");
+            for (i, c) in courses.iter().enumerate() {
+                let course = lower(c.get("course"));
+                if course.is_empty() || list.iter().any(|x| lower(x.get("course")) == course) {
+                    continue;
+                }
+                let mut item = c.clone();
+                item["id"] = json!(format!("cw_{}_{}", doc_id, i + 1));
+                list.push(item);
+            }
+            let _ = db::set_setting(pool, "academic.profile", &academic.to_string()).await;
+        }
+    }
+    let _ = db::set_setting(pool, "profile.documents", &docs.to_string()).await;
+    summary
 }
 
 /// Runs the local AI over a résumé that was just read by the rules and saves what it improves.
@@ -478,6 +731,113 @@ pub(crate) async fn academic_profile_value(pool: &db::DbPool) -> serde_json::Val
         .and_then(|s| s.get("academic.profile").cloned())
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .unwrap_or(serde_json::Value::Null)
+}
+
+/// Whether the name on a certificate is the profile's person: every word of the shorter name is
+/// in the longer one. None when either name is missing.
+pub(crate) fn holder_matches(holder: Option<&str>, full_name: Option<&str>) -> Option<bool> {
+    let words = |s: &str| -> Vec<String> {
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| {
+                w.chars().count() > 1
+                    && !matches!(
+                        *w,
+                        "dr" | "mr" | "mrs" | "ms" | "prof" | "phd" | "msn" | "rn" | "md"
+                    )
+            })
+            .map(|w| w.to_string())
+            .collect()
+    };
+    let a = words(holder?);
+    let b = words(full_name?);
+    if a.is_empty() || b.is_empty() {
+        return None;
+    }
+    let (short, long) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    Some(short.iter().all(|w| long.contains(w)))
+}
+
+/// The `profile.documents` setting as JSON (certificates, licenses, uploaded files, photo).
+async fn profile_documents_value(pool: &db::DbPool) -> serde_json::Value {
+    db::get_all_settings(pool)
+        .await
+        .ok()
+        .and_then(|s| s.get("profile.documents").cloned())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+/// The profile as the engine reads it, with the certificates and licenses the user listed or
+/// uploaded (2026-12-03: the profile table keeps none). Credentials issued to someone else are
+/// left out unless the user confirmed them.
+pub(crate) async fn profile_with_credentials(
+    pool: &db::DbPool,
+    profile: &UserProfileDto,
+) -> serde_json::Value {
+    let mut value = serde_json::to_value(profile).unwrap_or(serde_json::Value::Null);
+    let docs = profile_documents_value(pool).await;
+    let name = profile.contact.full_name.as_deref();
+    let certs: Vec<String> = docs
+        .get("credentials")
+        .and_then(|c| c.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter(|c| {
+                    c.get("confirmed").and_then(|v| v.as_bool()) == Some(true)
+                        || holder_matches(c.get("holder").and_then(|h| h.as_str()), name)
+                            != Some(false)
+                })
+                .filter_map(|c| {
+                    c.get("name")
+                        .and_then(|n| n.as_str())
+                        .map(|n| n.to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if value.is_object() {
+        value["certifications"] = json!(certs);
+    }
+    value
+}
+
+/// The user's own uploaded files for application forms (2026-12-03): the latest transcript,
+/// credential evaluation, license, certificate and photo; a license or certificate issued to
+/// someone else is never sent.
+pub(crate) async fn documents_fill_context(
+    pool: &db::DbPool,
+    profile: Option<&UserProfileDto>,
+) -> serde_json::Value {
+    let docs = profile_documents_value(pool).await;
+    let name = profile.and_then(|p| p.contact.full_name.as_deref());
+    let mut out = serde_json::Map::new();
+    if let Some(items) = docs.get("documents").and_then(|d| d.as_array()) {
+        for d in items {
+            let kind = d.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+            if !matches!(
+                kind,
+                "transcript" | "evaluation" | "license" | "certificate" | "photo"
+            ) {
+                continue;
+            }
+            if matches!(kind, "license" | "certificate")
+                && holder_matches(d.get("holder").and_then(|h| h.as_str()), name) == Some(false)
+            {
+                continue;
+            }
+            if let Some(path) = d.get("filePath").and_then(|p| p.as_str()) {
+                // Later uploads replace earlier ones of the same kind.
+                out.insert(kind.to_string(), json!(path));
+            }
+        }
+    }
+    serde_json::Value::Object(out)
 }
 
 /// The academic settings a faculty application form needs (ADR 0002 Phase 7): the career
@@ -804,7 +1164,7 @@ pub async fn jobs_search(
                 .engine
                 .request(
                     "matching.rankAllJobs",
-                    json!({ "profile": profile, "jobs": jobs, "careerTrack": enriched_query.career_track, "academicProfile": academic_profile_value(&state.pool).await }),
+                    json!({ "profile": profile_with_credentials(&state.pool, &profile).await, "jobs": jobs, "careerTrack": enriched_query.career_track, "academicProfile": academic_profile_value(&state.pool).await }),
                 )
                 .await
             {
@@ -876,7 +1236,7 @@ pub async fn jobs_import_url(
             .engine
             .request(
                 "matching.rankAllJobs",
-                json!({ "profile": profile, "jobs": [job.clone()] }),
+                json!({ "profile": profile_with_credentials(&state.pool, &profile).await, "jobs": [job.clone()] }),
             )
             .await
         {
@@ -1044,7 +1404,7 @@ pub async fn matching_rank_all(state: State<'_, AppState>) -> Result<Vec<MatchRe
         .map(|t| t.trim().trim_matches('"').to_ascii_lowercase())
         .filter(|t| t == "academic" || t == "both" || t == "industry");
     let params = json!({
-        "profile": profile,
+        "profile": profile_with_credentials(&state.pool, &profile).await,
         "jobs": jobs,
         "careerTrack": career_track,
         "academicProfile": academic_profile_value(&state.pool).await
@@ -1886,13 +2246,14 @@ pub(crate) async fn execute_review_internal(
     let mut params = json!({
         "id": app.id,
         "job": job,
-        "profile": profile,
+        "profile": profile_with_credentials(&pool, &profile).await,
         "mode": "review",
         "resumePath": resolved_resume_path,
         "coverLetterText": app.cover_letter_text,
         "coverLetterPath": app.cover_letter_path,
         "answers": answers,
-        "academic": academic_fill_context(&pool).await
+        "academic": academic_fill_context(&pool).await,
+        "documents": documents_fill_context(&pool, Some(&profile)).await
     });
     if let Some(bounds) = window_bounds {
         params["windowBounds"] = bounds;
@@ -3130,6 +3491,115 @@ d
     }
 
     #[tokio::test]
+    async fn test_documents_are_kept_apart_and_merged_once() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        // Made-up readings as the engine returns them.
+        let cert = json!({
+            "documentKind": "certificate",
+            "holder": "Robert Hayes",
+            "credentials": [{ "kind": "certificate", "name": "Certified Welding Inspector (CWI)", "issuer": "Example Welding Institute", "issued": "2019-03" }]
+        });
+        let summary = save_document_reading(
+            &pool,
+            "doc_a",
+            "C:/data/sources/a.png",
+            "cert.png",
+            "certificate",
+            &cert,
+        )
+        .await;
+        assert_eq!(
+            summary.as_deref(),
+            Some("Certified Welding Inspector (CWI), Example Welding Institute, 2019-03")
+        );
+        // The same credential from the résumé is not added twice.
+        let resume = json!({ "documentKind": "resume", "credentials": [{ "kind": "certificate", "name": "Certified Welding Inspector (CWI)" }, { "kind": "certificate", "name": "OSHA 30-Hour Construction Safety" }] });
+        save_document_reading(
+            &pool,
+            "doc_b",
+            "C:/data/sources/b.pdf",
+            "cv.pdf",
+            "resume",
+            &resume,
+        )
+        .await;
+        let transcript = json!({ "documentKind": "transcript", "transcript": { "institution": "Example State University", "gpa": "3.78", "courses": [{ "course": "MATH 230 Advanced Engineering Mathematics", "units": 3, "unitType": "semester", "level": "graduate", "grade": "A" }] } });
+        let t = save_document_reading(
+            &pool,
+            "doc_c",
+            "C:/data/sources/c.pdf",
+            "tr.pdf",
+            "transcript",
+            &transcript,
+        )
+        .await;
+        assert_eq!(
+            t.as_deref(),
+            Some("1 courses, Example State University, GPA 3.78")
+        );
+        let photo =
+            json!({ "documentKind": "photo", "photoDataUrl": "data:image/png;base64,AAAA" });
+        save_document_reading(
+            &pool,
+            "doc_d",
+            "C:/data/sources/d.png",
+            "me.png",
+            "photo",
+            &photo,
+        )
+        .await;
+
+        let settings = db::get_all_settings(&pool).await.unwrap();
+        let docs: serde_json::Value =
+            serde_json::from_str(settings.get("profile.documents").unwrap()).unwrap();
+        let names: Vec<&str> = docs["credentials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "Certified Welding Inspector (CWI)",
+                "OSHA 30-Hour Construction Safety"
+            ]
+        );
+        assert_eq!(docs["credentials"][0]["source"], "document");
+        assert_eq!(docs["documents"].as_array().unwrap().len(), 4);
+        assert_eq!(docs["photo"]["documentId"], "doc_d");
+        let academic: serde_json::Value =
+            serde_json::from_str(settings.get("academic.profile").unwrap()).unwrap();
+        assert_eq!(
+            academic["coursework"][0]["course"],
+            "MATH 230 Advanced Engineering Mathematics"
+        );
+        // The fill context sends the user's own files, never a certificate issued to someone else.
+        let mut prof = sample_profile_for_documents();
+        let ctx = documents_fill_context(&pool, Some(&prof)).await;
+        assert_eq!(ctx["transcript"], "C:/data/sources/c.pdf");
+        assert_eq!(ctx["photo"], "C:/data/sources/d.png");
+        assert!(ctx.get("certificate").is_none());
+        prof.contact.full_name = Some("Robert Hayes".to_string());
+        assert_eq!(
+            documents_fill_context(&pool, Some(&prof)).await["certificate"],
+            "C:/data/sources/a.png"
+        );
+    }
+
+    fn sample_profile_for_documents() -> UserProfileDto {
+        let v = json!({
+            "id": "p1", "version": 1, "contact": { "fullName": "Layla Rahimi" }, "summary": null,
+            "experiences": [], "education": [], "skills": [], "targetTitles": [], "createdAt": "", "updatedAt": ""
+        });
+        serde_json::from_value(v).expect("profile")
+    }
+
+    #[tokio::test]
     async fn test_search_returns_only_current_search_results_and_marks_stale() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .connect("sqlite::memory:")
@@ -3529,6 +3999,15 @@ d
         assert!(!is_openable_url("https://example.com/a b"));
         assert!(!is_openable_url("https://example.com/\" -x"));
         assert!(!is_openable_url("https://"));
+        assert_eq!(
+            holder_matches(Some("Maria Santos"), Some("Maria Santos, MSN, RN")),
+            Some(true)
+        );
+        assert_eq!(
+            holder_matches(Some("John Miller"), Some("Layla Rahimi")),
+            Some(false)
+        );
+        assert_eq!(holder_matches(None, Some("Layla Rahimi")), None);
         assert!(is_openable_url(
             "mailto:jrivera@example.edu?subject=Adjunct%20biology&body=Dear%20Dr.%20Rivera%2C"
         ));

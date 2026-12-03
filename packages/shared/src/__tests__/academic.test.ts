@@ -129,7 +129,8 @@ describe('disciplines and qualifications', () => {
     expect(academicSearchTitles(targets)).toEqual(expect.arrayContaining(['Biology Instructor', 'Microbiology Instructor', 'Microbiology Adjunct Faculty']));
     expect(academicKeywords(targets)).toEqual(expect.arrayContaining(['microbiology']));
     expect(academicSearchTitles(academicTargets(historian))).toContain('History Instructor');
-    expect(academicTargets(welder)).toHaveLength(0);
+    // Welding is a career-technical discipline: an associate degree plus years of work in the field.
+    expect(academicTargets(welder).map((t) => [t.discipline.id, t.qualification.status])).toEqual([['welding', 'experience_needed']]);
   });
 });
 

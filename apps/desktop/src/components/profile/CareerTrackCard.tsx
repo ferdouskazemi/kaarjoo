@@ -47,7 +47,8 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
     () => (profile.education ?? []).map((e) => ({ degree: e.degree, fieldOfStudy: e.fieldOfStudy, institution: e.institution })),
     [profile.education]
   );
-  const targets = useMemo(() => academicTargets(degrees), [degrees]);
+  // Jobs count for career-technical subjects (years of work in the trade).
+  const targets = useMemo(() => academicTargets(degrees, profile.experiences ?? []), [degrees, profile.experiences]);
   const hasGraduateDegree = degrees.some((d) => academicDegreeLevel(d.degree) >= 4);
 
   const save = (key: string, value: string) => void commands.settingsSet(key, value);

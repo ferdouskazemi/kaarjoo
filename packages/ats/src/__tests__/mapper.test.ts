@@ -182,3 +182,28 @@ describe('academic questions by meaning (ADR 0002, Phase 7)', () => {
     expect(valueOf(m, 'fd')).toBeUndefined();
   });
 });
+
+describe('the user\'s own uploaded files in forms (2026-12-03)', () => {
+  const profile = {
+    id: 'u', version: 1, createdAt: '', updatedAt: '', contact: { fullName: 'Maria Santos', email: 'maria@example.com' },
+    experiences: [], education: [], skills: [], languages: [], certifications: [], targetTitles: [], workAuthorization: [],
+  } as unknown as UserProfile;
+  const html = `<form>
+    <label for="lic">Copy of current RN license</label><input type="file" id="lic" name="lic">
+    <label for="cert">BLS certificate</label><input type="file" id="cert" name="cert">
+    <label for="ph">Photo</label><input type="file" id="ph" name="ph">
+    <label for="tr">Official transcripts</label><input type="file" id="tr" name="tr">
+    <label for="cv">Resume</label><input type="file" id="cv" name="cv">
+  </form>`;
+  it('puts each uploaded file in its own field and nothing else there', () => {
+    const m = mapFields(detectFieldsFromHtml(html), {
+      profile,
+      tailoredResumePath: '/exports/resume.pdf',
+      academicDocuments: { license_document: '/sources/lic.jpg', certificate_document: '/sources/bls.pdf', photo: '/sources/me.png', transcripts: '/sources/tr.pdf' },
+    });
+    const v = (id: string) => m.filledFields.find((f) => f.fieldId === id)?.value;
+    expect([v('lic'), v('cert'), v('ph'), v('tr'), v('cv')]).toEqual(['/sources/lic.jpg', '/sources/bls.pdf', '/sources/me.png', '/sources/tr.pdf', '/exports/resume.pdf']);
+    const none = mapFields(detectFieldsFromHtml(html), { profile, tailoredResumePath: '/exports/resume.pdf' });
+    expect(none.filledFields.filter((f) => ['lic', 'cert', 'ph', 'tr'].includes(f.fieldId))).toEqual([]);
+  });
+});

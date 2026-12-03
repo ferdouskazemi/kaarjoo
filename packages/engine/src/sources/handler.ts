@@ -216,7 +216,8 @@ export function academicSearchQuery(query: SearchQuery): SearchQuery {
     const [degree, fieldOfStudy] = d.split('|').map((x) => x.trim());
     return { degree, fieldOfStudy };
   });
-  const targets = academicTargets(degrees);
+  // Job titles name the trade for career-technical subjects ("Welding Inspector" for Welding).
+  const targets = academicTargets(degrees, (query.titles ?? []).map((title) => ({ title })));
   const titles = academicSearchTitles(targets, 12);
   const keywords = academicKeywords(targets, 4);
   return { ...query, titles: titles.length > 0 ? titles : query.titles, keywords: keywords.length > 0 ? keywords : query.keywords };

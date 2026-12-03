@@ -59,6 +59,26 @@ async profileImportResume() : Promise<Result<ProfileExtractionResultDto | null, 
 }
 },
 /**
+ * Several files at once (owner, 2026-12-03: "a photo, a certificate and a résumé"): each is
+ * read for what it is; a résumé updates the profile, the others are kept as documents.
+ */
+async profileImportDocuments() : Promise<Result<DocumentImportResultDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("profile_import_documents") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async profileClear() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("profile_clear") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Reads the academic sections of the latest résumé (publications, teaching, courses,
  * references...; ADR 0002 Phase 2), saves them as the `academic.profile` setting and returns
  * them as JSON.
@@ -78,14 +98,6 @@ async academicExtractProfile() : Promise<Result<string, string>> {
 async academicCall(method: string, paramsJson: string) : Promise<Result<string, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("academic_call", { method, paramsJson }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async profileClear() : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("profile_clear") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -478,6 +490,10 @@ small?: boolean | null }
 export type CompanyLogoRequestDto = { company: string; canonicalUrl: string | null; applyUrl: string | null; atsType: string | null; logoUrl: string | null }
 export type ContactInfoDto = { fullName: string | null; email: string | null; phone: string | null; location: string | null; linkedinUrl: string | null; githubUrl: string | null; portfolioUrl: string | null; provenance: FactProvenanceDto | null }
 export type DirectoryUpdateCheckDto = { hasUpdate: boolean; currentVersion: string; latestVersion: string | null; sha256: string | null }
+/**
+ * One file of a multi-file upload: what it was and what was read, or why it could not be read.
+ */
+export type DocumentImportResultDto = { fileName: string; kind: string; summary: string | null; error: string | null }
 export type EducationItemDto = { id: string; institution: string; degree: string; fieldOfStudy: string | null; startDate: string | null; endDate: string | null; grade: string | null; provenance: FactProvenanceDto | null }
 export type ExperienceItemDto = { id: string; title: string | null; company: string | null; location: string | null; startDate: string | null; endDate: string | null; isCurrent: boolean; description: string | null; achievements?: string[]; skillsUsed?: string[]; provenance: FactProvenanceDto | null }
 export type ExtractedFactProvenanceDto = { value: string; confidence: number; evidence: FactEvidenceDto | null; method: string }
@@ -532,7 +548,16 @@ export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: Pro
 /**
  * The local AI is improving this reading in the background ("profile:aiRefined" when done).
  */
-aiPending?: boolean | null }
+aiPending?: boolean | null; 
+/**
+ * What the file was: "resume", "certificate", "license", "transcript", "evaluation",
+ * "photo" or "other" (2026-12-03). Only a résumé changes the profile.
+ */
+documentKind?: string | null; 
+/**
+ * What was read from a file that is not a résumé, in a few words.
+ */
+documentSummary?: string | null }
 export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey: string; suggestedAction: string }
 export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category?: string; note?: string | null; required?: boolean | null; source?: string | null; 
 /**

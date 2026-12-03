@@ -359,6 +359,10 @@ pub async fn clear_profile(pool: &DbPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM settings WHERE key = 'academic.profile'")
         .execute(pool)
         .await?;
+    // Certificates, licenses, transcripts and the photo read with it go too (2026-12-03).
+    sqlx::query("DELETE FROM settings WHERE key = 'profile.documents'")
+        .execute(pool)
+        .await?;
     Ok(())
 }
 

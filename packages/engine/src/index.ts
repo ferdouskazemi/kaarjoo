@@ -21,6 +21,7 @@ import { academicProfileFrom } from './matching/academic.js';
 import { ACADEMIC_DOC_KINDS, academicMarkdownToHtml, generateAcademicDocument, type AcademicDocKind } from './academic/documents.js';
 import { academicFormAnswers, readyDraftsFor, type AcademicFillContext } from './academic/formAnswers.js';
 import { readDepartmentPage } from './academic/contacts.js';
+import { classifyDocument, readCertificate, readTranscript } from './ingestion/documents.js';
 import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
@@ -239,14 +240,41 @@ server.register('profile.parseAndExtract', {
         useLlm: aiLater ? false : undefined,
         onProgress: (ev) => server.sendNotification('profile.progress', ev),
       });
-      if (aiLater) rememberParsed(sourceFileId, res.document);
+      // What the file is (owner, 2026-12-03: a photo, a certificate and a résumé are all read):
+      // a résumé fills the profile; a certificate or license, a transcript, an evaluation or a
+      // photo is kept apart by the app and never merged into the profile as if it were a résumé.
+      const isImage = /\.(png|jpe?g|webp)$/i.test(safePath);
+      const documentKind = classifyDocument(res.document.rawText, { isImage });
+      let credentials = res.credentials ?? [];
+      let holder: string | undefined;
+      let transcript: ReturnType<typeof readTranscript> | undefined;
+      let photoDataUrl: string | undefined;
+      if (documentKind === 'certificate' || documentKind === 'license') {
+        const read = readCertificate(res.document.rawText);
+        holder = read.holder;
+        credentials = read.credential ? [{ ...read.credential, kind: documentKind === 'license' ? 'license' : read.credential.kind }] : [];
+      } else if (documentKind === 'transcript') {
+        transcript = readTranscript(res.document.rawText);
+      } else if (documentKind === 'photo') {
+        const bytes = await fs.readFile(safePath);
+        const mime = /\.png$/i.test(safePath) ? 'image/png' : /\.webp$/i.test(safePath) ? 'image/webp' : 'image/jpeg';
+        if (bytes.length <= 600_000) photoDataUrl = `data:${mime};base64,${bytes.toString('base64')}`;
+      } else if (documentKind !== 'resume') {
+        credentials = [];
+      }
+      if (aiLater && documentKind === 'resume') rememberParsed(sourceFileId, res.document);
       return {
         ...res,
         sourceFileId,
         sourceFileName: res.document.fileName,
         pagesCount: res.document.pageCount,
         rawText: res.document.rawText,
-        aiPending: aiLater ? await aiWouldHelp(res.profile).catch(() => false) : false,
+        documentKind,
+        credentials,
+        holder,
+        transcript,
+        photoDataUrl,
+        aiPending: aiLater && documentKind === 'resume' ? await aiWouldHelp(res.profile).catch(() => false) : false,
       };
     } catch (err: any) {
       throw new RpcError(RpcErrorCode.DocumentParseError, `Failed to parse and extract profile: ${err.message}`);
@@ -881,6 +909,23 @@ server.register('application.closeAll', {
 });
 
 /** The finished academic drafts for a job, exported as PDFs, by form upload kind. */
+/** The uploaded files the app sends, as form upload kinds (only files inside the app's own sources folder). */
+function uploadedFilesFrom(documents: unknown): Record<string, string> {
+  const map: Record<string, string> = { transcript: 'transcripts', evaluation: 'evaluation_document', license: 'license_document', certificate: 'certificate_document', photo: 'photo' };
+  const out: Record<string, string> = {};
+  if (!documents || typeof documents !== 'object') return out;
+  for (const [kind, field] of Object.entries(map)) {
+    const p = (documents as Record<string, unknown>)[kind];
+    if (typeof p !== 'string' || !p) continue;
+    try {
+      out[field] = resolveAllowedEnginePath(p, ['sources']);
+    } catch {
+      // A path outside the app's folders is never uploaded.
+    }
+  }
+  return out;
+}
+
 async function exportAcademicDrafts(drafts: unknown, jobId: string, company: string): Promise<Record<string, string> | undefined> {
   const ready = readyDraftsFor(drafts, jobId);
   if (ready.length === 0) return undefined;
@@ -920,6 +965,8 @@ server.register('application.execute', {
       .optional(),
     /** The academic settings (ADR 0002, Phase 7): answers and finished documents for faculty forms. */
     academic: z.any().optional(),
+    /** The user's own uploaded files by kind: { transcript, evaluation, license, certificate, photo } -> path. */
+    documents: z.any().optional(),
   }),
   handler: async (params) => {
     try {
@@ -933,6 +980,9 @@ server.register('application.execute', {
         params.answers = { ...academicFormAnswers(params.job as any, params.profile as any, academicCtx), ...(params.answers ?? {}) };
         academicDocuments = await exportAcademicDrafts(academicCtx.drafts, params.job.id, params.job.company);
       }
+      // The user's own uploaded transcript, evaluation, license, certificate and photo (2026-12-03).
+      const ownFiles = uploadedFilesFrom(params.documents);
+      if (Object.keys(ownFiles).length) academicDocuments = { ...ownFiles, ...(academicDocuments ?? {}) };
       let targetId = params.id;
       let resumePath = params.tailoredResumePath || params.resumePath;
       if (resumePath) {

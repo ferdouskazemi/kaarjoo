@@ -7,7 +7,7 @@
  * score as an explanation, never as a hiring prediction (ADR 0002, Phase 1).
  */
 
-import { degreeLevel } from '../experience.js';
+import { degreeLevel, yearsOfExperience } from '../experience.js';
 import { DISCIPLINES, disciplinesInText, hasTerm, type Discipline, type Specialty } from './disciplines.js';
 import { readAcademicPosting, type AcademicDocumentKind, type AcademicPosting } from './academicPosting.js';
 import { ACADEMIC_TITLE_SUFFIXES } from './facultyRole.js';
@@ -27,6 +27,23 @@ export interface DisciplineQualification {
   degree?: CandidateDegree;
   /** The qualifying subject found in that degree. */
   subject?: string;
+  /** Career-technical subjects: years of work in the field counted from the jobs. */
+  experienceYears?: number;
+}
+
+/** A job from the profile, for years of work in a career-technical field. */
+export interface CandidateWork {
+  title?: string | null;
+  company?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  isCurrent?: boolean;
+}
+
+/** Years of work whose job title names the field ("Pipe Welder", "Welding Inspector" for Welding). */
+function fieldYears(work: CandidateWork[], discipline: Discipline): number {
+  const inField = work.filter((w) => discipline.terms.some((t) => hasTerm(`${w.title ?? ''}`, t)) || discipline.specialties.some((s) => s.terms.some((t) => hasTerm(`${w.title ?? ''}`, t))));
+  return yearsOfExperience(inField)?.years ?? 0;
 }
 
 /** Degree level 1-5 (5 = doctorate), Persian names and professional doctorates included. */
@@ -99,7 +116,7 @@ function subjectHit(d: CandidateDegree, subjects: string[] | undefined): string 
 }
 
 /** How a candidate's degrees qualify them for one discipline. */
-export function qualifyForDiscipline(degrees: CandidateDegree[], discipline: Discipline): DisciplineQualification {
+export function qualifyForDiscipline(degrees: CandidateDegree[], discipline: Discipline, work?: CandidateWork[]): DisciplineQualification {
   const known = degrees.filter((d) => d && (d.degree || d.fieldOfStudy));
   if (known.length === 0) return { discipline, status: 'unknown' };
   const graduate = known.filter((d) => academicDegreeLevel(d.degree) >= 4);
@@ -107,6 +124,18 @@ export function qualifyForDiscipline(degrees: CandidateDegree[], discipline: Dis
 
   if (discipline.minDegree === 'bachelors_plus_experience') {
     const d = known.filter((x) => academicDegreeLevel(x.degree) >= 2).find((x) => subjectHit(x, discipline.degreeSubjects));
+    // The Disciplines List: any bachelor's and two years of work in the field, or any associate
+    // degree and six years (2026-12-03: an A.S. in welding with nine years of welding was "needs experience").
+    if (work?.length) {
+      const years = fieldYears(work, discipline);
+      const best = [...known].sort((a, b) => academicDegreeLevel(b.degree) - academicDegreeLevel(a.degree))[0];
+      const level = academicDegreeLevel(best?.degree);
+      if (best && ((level >= 3 && years >= 2) || (level >= 2 && years >= 6))) {
+        return { discipline, status: 'meets', degree: d ?? best, subject: d ? subjectHit(d, discipline.degreeSubjects) : discipline.name, experienceYears: years };
+      }
+      if (d) return { discipline, status: 'experience_needed', degree: d, subject: subjectHit(d, discipline.degreeSubjects), experienceYears: years };
+      if (years > 0 && level >= 2) return { discipline, status: 'experience_needed', degree: best, subject: discipline.name, experienceYears: years };
+    }
     if (d) return { discipline, status: 'experience_needed', degree: d, subject: subjectHit(d, discipline.degreeSubjects) };
   } else {
     for (const d of graduate) {
@@ -140,11 +169,11 @@ export interface AcademicTarget {
 const COURSEWORK_CHECK = /\b(anatomy|physiology|organic chemistry|clinical|nursing)\b/i;
 
 /** The subjects worth searching, with priorities, from the candidate's degrees. */
-export function academicTargets(degrees: CandidateDegree[]): AcademicTarget[] {
+export function academicTargets(degrees: CandidateDegree[], work?: CandidateWork[]): AcademicTarget[] {
   const out: AcademicTarget[] = [];
   const fields = degrees.filter((d) => academicDegreeLevel(d.degree) >= 3).map(subjectOf).join(' | ');
   for (const discipline of DISCIPLINES) {
-    const q = qualifyForDiscipline(degrees, discipline);
+    const q = qualifyForDiscipline(degrees, discipline, work);
     if (q.status === 'not_met' || q.status === 'unknown') continue;
     discipline.specialties.forEach((specialty, i) => {
       const own = specialty.terms.some((t) => hasTerm(fields, t));
@@ -204,7 +233,9 @@ export type AcademicReason =
   | { code: 'specialty'; fit: SpecialtyFit; specialty: string }
   | { code: 'doctorate_bonus' }
   | { code: 'taught_course'; course: string }
-  | { code: 'teaching_experience'; years: number };
+  | { code: 'teaching_experience'; years: number }
+  | { code: 'field_experience'; years: number; discipline: string }
+  | { code: 'license_held'; license: string };
 
 export type AcademicGap =
   | { code: 'document'; kind: AcademicDocumentKind }
@@ -214,8 +245,19 @@ export type AcademicGap =
   | { code: 'work_experience' }
   | { code: 'degree_level'; level: string };
 
+/** Whether a held credential is the license a discipline needs (a registered nurse license for Nursing). */
+export function licenseFits(discipline: Discipline, credential: string): boolean {
+  const c = credential.toLowerCase();
+  if (/registered nurse/i.test(discipline.license ?? '')) return /\bregistered nurse\b|\(rn\)|\brn\b(?! to)/i.test(credential) && !/^certified\b/i.test(credential.trim());
+  return /licen[cs]e|certif/i.test(c) && discipline.terms.some((t) => hasTerm(c, t));
+}
+
 export interface CandidateAcademicFacts {
   degrees: CandidateDegree[];
+  /** Jobs from the profile (career-technical subjects count years of work in the field). */
+  work?: CandidateWork[];
+  /** Certificates and licenses the person holds. */
+  licenses?: string[];
   /** Degrees earned outside the US (the user's answer; null when not given). */
   foreignDegree?: boolean | null;
   /** A foreign credential evaluation report is on hand. */
@@ -257,7 +299,7 @@ export function academicJobFit(
   if (named) {
     fit.discipline = named.discipline;
     fit.specialty = named.specialty;
-    const q = qualifyForDiscipline(facts.degrees, named.discipline);
+    const q = qualifyForDiscipline(facts.degrees, named.discipline, facts.work);
     fit.qualification = q;
     const deg = q.degree ? DEGREE_NAMES[academicDegreeLevel(q.degree.degree)] || q.degree.degree || '' : '';
     // The field as the profile writes it ("Microbiology"), not the rule's lower-case word.
@@ -281,7 +323,15 @@ export function academicJobFit(
     else if (q.status === 'equivalency' || q.status === 'experience_needed') specialtyFit = 'related';
     fit.specialtyFit = specialtyFit;
     if (named.specialty) reasons.push({ code: 'specialty', fit: specialtyFit, specialty: named.specialty.name });
-    if (named.discipline.license) gaps.push({ code: 'license', license: named.discipline.license });
+    if (q.experienceYears && q.experienceYears > 0 && named.discipline.minDegree === 'bachelors_plus_experience') {
+      reasons.push({ code: 'field_experience', years: q.experienceYears, discipline: named.discipline.name });
+    }
+    // A license the profile holds (from the résumé or an uploaded license) is not a gap.
+    if (named.discipline.license) {
+      const held = (facts.licenses ?? []).find((l) => licenseFits(named.discipline, l));
+      if (held) reasons.push({ code: 'license_held', license: held });
+      else gaps.push({ code: 'license', license: named.discipline.license });
+    }
 
     const base: Record<QualificationStatus, number> = { meets: 60, meets_combination: 55, experience_needed: 45, equivalency: 35, unknown: 30, not_met: 10 };
     const bonus: Record<SpecialtyFit, number> = { exact: 35, core: 30, same_discipline: 22, related: 10, other: 0 };
@@ -303,10 +353,24 @@ export function academicJobFit(
 
   // A degree level the ad asks for that the candidate does not have: the subject may fit, but the
   // posting is out of reach (a tenure-track post asking for a Ph.D. from a master's holder).
-  const wanted = posting.minimumQualifications?.level;
+  let wanted = posting.minimumQualifications?.level;
+  // "Any bachelor's and two years, or any associate degree and six years": the lower degree is the minimum.
+  const adText = `${job.title} ${job.description ?? ''}`;
+  if (wanted === 'bachelors' && /\bassociate(?:'s)?\s+degree\b[^.]{0,60}\b(?:years|experience)\b/i.test(adText)) wanted = 'associate';
+  // A tenure-track or assistant/associate professor post at a four-year institution asks for a
+  // doctorate almost always, even when the short text a board sends does not say so; a master's is
+  // the minimum only when the ad says it (2026-12-03: master's holders saw these at the top).
+  const professorship = /\b(?:assistant|associate|full)\s+professor\b|\btenure[- ]track\b/i.test(job.title) || posting.role.appointments.includes('tenure_track');
+  const twoYear = /\b(?:community|junior|technical|city)\s+college\b|\bcollege district\b|\bccd\b/i.test(`${job.company} ${adText.slice(0, 2000)}`);
+  const mastersOk = /\bmaster'?s\b[^.]{0,80}\b(?:required|minimum|or higher|acceptable|considered|in hand)\b|\bminimum[^.]{0,40}\bmaster'?s\b/i.test(adText);
+  if (professorship && !twoYear && !mastersOk && (!wanted || wanted === 'masters')) wanted = 'doctorate';
+  // "Master's required; Ph.D. preferred": the master's is the minimum.
+  if (wanted === 'doctorate' && mastersOk && /(?:\bph\.?\s?d\.?|\bdoctorate\b|\bdoctoral degree\b)\s*[^.;]{0,30}?\bpreferred\b/i.test(adText)) wanted = 'masters';
   const best = Math.max(0, ...facts.degrees.map((d) => academicDegreeLevel(d.degree)));
   const need = wanted === 'doctorate' ? 5 : wanted === 'masters' ? 4 : wanted === 'bachelors' ? 3 : wanted === 'associate' ? 2 : 0;
-  if (need && best && best < need) {
+  // A career-technical rule met through years of work satisfies the degree it asks for.
+  const workRuleMet = fit.discipline?.minDegree === 'bachelors_plus_experience' && fit.qualification?.status === 'meets';
+  if (need && best && best < need && !workRuleMet) {
     gaps.push({ code: 'degree_level', level: DEGREE_NAMES[need] });
     fit.subjectFit = Math.max(0, fit.subjectFit - 30);
   }

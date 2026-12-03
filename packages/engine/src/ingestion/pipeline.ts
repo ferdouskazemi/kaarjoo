@@ -1,4 +1,5 @@
-import type { ProfileIssue, UserProfile } from '@kaarjoo/shared';
+import type { CredentialItem, ProfileIssue, UserProfile } from '@kaarjoo/shared';
+import { credentialsFromLines } from './documents.js';
 import { parseDocument, type ParsedDocument } from './parsers/index.js';
 import { detectSectionType, type SectionType } from './sections.js';
 import { extractContactInfo } from './extractors/contact.js';
@@ -28,6 +29,8 @@ export interface ExtractionResult {
   tokensPerSec?: number;
   /** The model's reading after the text check, before merging (for evaluation and debugging). */
   llmReading?: VerifiedResume;
+  /** Certificates and licenses the résumé lists (stored by the app apart from the profile). */
+  credentials?: Array<Omit<CredentialItem, 'id' | 'source'>>;
 }
 
 export interface ExtractProfileOptions {
@@ -51,6 +54,7 @@ export async function extractProfileFromParsedDocument(
   options.onProgress?.({ stage: 'sections' });
   // 1. Segment raw text into sections
   const sectionTexts = segmentSections(document);
+  const credentials = credentialsFromLines(sectionTexts.certifications);
 
   options.onProgress?.({ stage: 'facts' });
   // 2. Extract facts with deterministic rule-based extractors
@@ -94,7 +98,8 @@ export async function extractProfileFromParsedDocument(
     education,
     skills,
     languages: [],
-    certifications: [],
+    // The résumé's "Certifications" / "Licenses" lines (2026-12-03: they were never read).
+    certifications: credentials.map((c) => c.name),
     targetTitles,
     workAuthorization: [],
   };
@@ -133,6 +138,7 @@ export async function extractProfileFromParsedDocument(
     droppedUnverifiedCount,
     tokensPerSec,
     llmReading,
+    credentials,
   };
 }
 
