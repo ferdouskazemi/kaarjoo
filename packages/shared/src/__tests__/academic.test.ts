@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   academicJobFit,
+  courseworkIn,
+  equivalencyPlan,
+  graduateUnitsIn,
+  NACES_MEMBERS,
   academicKeywords,
   academicSearchTitles,
   academicTargets,
@@ -168,5 +172,37 @@ describe('academic job fit', () => {
       { degrees: biologist, teachingYears: 3.5, coursesTaught: ['General Microbiology (BIO 210)'] }
     );
     expect(fit.reasons).toEqual(expect.arrayContaining([{ code: 'taught_course', course: 'General Microbiology (BIO 210)' }, { code: 'teaching_experience', years: 3.5 }]));
+  });
+});
+
+describe('equivalency (Phase 4)', () => {
+  const coursework = [
+    { id: 'c1', course: 'Advanced Microbial Physiology', units: 4, unitType: 'semester' as const, level: 'graduate' as const, grade: 'A' },
+    { id: 'c2', course: 'Molecular Genetics', units: 6, unitType: 'quarter' as const, level: 'graduate' as const },
+    { id: 'c3', course: 'Seminar I', units: 3, unitType: 'semester' as const, level: 'graduate' as const, subject: 'Biology' },
+    { id: 'c4', course: 'Organic Chemistry', units: 4, unitType: 'semester' as const, level: 'upper' as const },
+  ];
+
+  it('counts graduate semester units in a discipline (quarter units as two thirds)', () => {
+    expect(graduateUnitsIn(coursework, DISCIPLINE_BY_ID.biological_sciences)).toBe(11);
+    expect(graduateUnitsIn(coursework, DISCIPLINE_BY_ID.chemistry)).toBe(0);
+    expect(courseworkIn(coursework, DISCIPLINE_BY_ID.chemistry).map((c) => c.id)).toEqual(['c4']);
+  });
+
+  it('lists the steps with their status from the records', () => {
+    const plan = equivalencyPlan(
+      { coursework, credentials: [{ degree: 'Ph.D., Microbiology', foreign: true, evaluation: 'ordered', translationNeeded: true }] },
+      DISCIPLINE_BY_ID.biological_sciences
+    );
+    expect(plan).toMatchObject({ graduateUnits: 11, meetsCommonHours: false, foreign: true });
+    expect(plan.steps.map((s) => [s.code, s.status])).toEqual([
+      ['translation', 'todo'],
+      ['evaluation', 'in_progress'],
+      ['coursework', 'done'],
+      ['request', 'todo'],
+      ['attach', 'todo'],
+    ]);
+    expect(equivalencyPlan({ coursework: [], credentials: [] }, DISCIPLINE_BY_ID.history).steps.map((s) => s.code)).toEqual(['coursework', 'request', 'attach']);
+    expect(NACES_MEMBERS.length).toBe(18);
   });
 });

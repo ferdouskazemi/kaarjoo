@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, Wallet } from 'lucide-react';
-import { academicJobFit, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { academicJobFit, equivalencyPlan, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -12,7 +12,7 @@ export interface AcademicJobLike {
   descriptionMarkdown?: string | null;
 }
 import { formatNumber } from '../../utils/formatters.js';
-import { AcademicDocumentsDialog, documentsReadyFor, parseDrafts, type Drafts } from '../academic/AcademicDocumentsDialog.js';
+import { AcademicDocumentsDialog, documentsReadyFor, draftKey, parseDrafts, placeholdersOf, type Drafts } from '../academic/AcademicDocumentsDialog.js';
 import { Button } from '../ui/Button.js';
 
 export interface AcademicFacts {
@@ -23,6 +23,8 @@ export interface AcademicFacts {
   coursesTaught?: string[];
   /** Saved academic documents (Phase 3), to know which ones are ready. */
   drafts?: Drafts;
+  /** Coursework and credentials (Phase 4), for the equivalency steps. */
+  academic?: AcademicProfile | null;
 }
 
 /** pref.academic.* settings as the facts the academic check uses. */
@@ -36,6 +38,7 @@ export function academicFactsFromSettings(settings?: Record<string, string> | nu
     teachingYears: academic ? teachingYears(academic.teaching) : undefined,
     coursesTaught: academic ? [...academic.coursesTaught, ...academic.canTeach] : undefined,
     drafts: parseDrafts(settings?.['academic.documents']),
+    academic,
   };
 }
 
@@ -226,6 +229,30 @@ export const AcademicPanel: React.FC<{ job: AcademicJobLike; profile?: UserProfi
           )}
         </div>
       )}
+
+      {fit.discipline && (fit.qualification?.status === 'equivalency' || (posting.equivalency?.offered && fit.qualification?.status !== 'meets' && fit.qualification?.status !== 'meets_combination')) && (() => {
+        const request = facts?.drafts?.[draftKey('equivalency_statement', job)];
+        const plan = equivalencyPlan(facts?.academic ?? { coursework: [], credentials: [] }, fit.discipline, {
+          foreignDegree: facts?.foreignDegree ?? null,
+          evaluationDone: facts?.evaluationDone ?? null,
+          requestReady: Boolean(request && placeholdersOf(request.markdown).length === 0),
+        });
+        return (
+          <div className="rounded-lg border border-warning/40 bg-warning-weak/30 p-3 flex flex-col gap-1.5">
+            <div className="text-xs font-semibold text-text">{t('academic.equiv.title')}</div>
+            <ol className="flex flex-col gap-1">
+              {plan.steps.map((s) => (
+                <li key={s.code} className="text-xs text-text-2 flex items-center gap-1.5">
+                  {s.status === 'done' ? <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <CircleDot className={`w-3.5 h-3.5 ${s.status === 'in_progress' ? 'text-accent' : 'text-muted'}`} aria-hidden="true" />}
+                  <span>{t(`academic.equiv.step.${s.code}`)}</span>
+                  {s.status === 'in_progress' && <span className="text-muted">· {t('academic.equiv.inProgress')}</span>}
+                </li>
+              ))}
+            </ol>
+            <div className="text-[11px] text-muted">{t('academic.equiv.units', { units: n(plan.graduateUnits), subject: fit.discipline.name })}</div>
+          </div>
+        );
+      })()}
 
       {posting.documents.length > 0 && (
         <div className="flex flex-col gap-1.5">

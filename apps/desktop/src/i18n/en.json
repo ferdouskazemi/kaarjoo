@@ -1370,6 +1370,58 @@
         "references_list": "List of references",
         "teaching_portfolio": "Teaching portfolio"
       }
+    },
+    "creds": {
+      "title": "Credentials and equivalency",
+      "desc": "For each degree: was it earned outside the US, and where is its evaluation? Add your graduate courses from your transcripts: Kaarjoo counts the graduate units in each subject and puts them in your equivalency requests.",
+      "noDegrees": "Add your degrees to your profile first.",
+      "foreign": "Earned outside the US",
+      "evaluation": "Evaluation",
+      "evaluator": "Evaluator (NACES member)",
+      "reportType": "Report type",
+      "translation": "Needs a certified translation",
+      "status": {
+        "not_started": "Not started",
+        "ordered": "Ordered",
+        "received": "Received",
+        "not_needed": "Not needed"
+      },
+      "report": {
+        "course_by_course": "Course by course",
+        "document": "Document by document"
+      },
+      "nacesLink": "NACES member list (the official page)",
+      "reportHint": "Faculty hiring usually asks for a course-by-course report, with each course's units and level. You order and pay for it yourself.",
+      "coursework": "Graduate and upper-division coursework",
+      "col": {
+        "course": "Course",
+        "units": "Units",
+        "level": "Level",
+        "grade": "Grade"
+      },
+      "unit": {
+        "semester": "semester",
+        "quarter": "quarter"
+      },
+      "level": {
+        "graduate": "Graduate",
+        "upper": "Upper division",
+        "lower": "Lower division"
+      },
+      "unitsIn": "{{units}} graduate semester units in {{subject}}",
+      "commonHours": "many colleges ask for {{hours}} when the master's is in another field"
+    },
+    "equiv": {
+      "title": "Equivalency steps",
+      "inProgress": "in progress",
+      "units": "{{units}} graduate semester units in {{subject}} on your coursework list",
+      "step": {
+        "translation": "Certified translation of transcripts",
+        "evaluation": "Course-by-course evaluation by a NACES member",
+        "coursework": "Graduate coursework listed (Credentials card)",
+        "request": "Equivalency request written (Prepare documents)",
+        "attach": "Attach the request and evaluation to the application"
+      }
     }
   }
 }

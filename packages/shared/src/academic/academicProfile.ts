@@ -36,6 +36,29 @@ export const AcademicReferenceSchema = z.object({
   phone: z.string().optional(),
 });
 
+/** A graduate or upper-division course from a transcript (Phase 4: equivalency). */
+export const CourseworkSchema = z.object({
+  id: z.string(),
+  course: z.string(),
+  units: z.number().nonnegative().default(0),
+  unitType: z.enum(['semester', 'quarter']).default('semester'),
+  level: z.enum(['graduate', 'upper', 'lower']).default('graduate'),
+  grade: z.string().optional(),
+  /** The subject the course belongs to, when its name does not say ("Advanced Topics I"). */
+  subject: z.string().optional(),
+});
+
+/** One degree's foreign-credential status (Phase 4). */
+export const CredentialSchema = z.object({
+  /** "Ph.D., Microbiology, Example University": the degree as the profile lists it. */
+  degree: z.string(),
+  foreign: z.boolean().default(false),
+  evaluation: z.enum(['not_needed', 'not_started', 'ordered', 'received']).default('not_started'),
+  evaluator: z.string().optional(),
+  reportType: z.enum(['course_by_course', 'document']).optional(),
+  translationNeeded: z.boolean().optional(),
+});
+
 export const AcademicProfileSchema = z.object({
   publications: z.array(PublicationSchema).default([]),
   presentations: z.array(z.object(item)).default([]),
@@ -49,6 +72,10 @@ export const AcademicProfileSchema = z.object({
   references: z.array(AcademicReferenceSchema).default([]),
   /** Courses the user says they can teach (beyond those taught). */
   canTeach: z.array(z.string()).default([]),
+  /** Graduate and upper-division coursework, for equivalency requests (Phase 4). */
+  coursework: z.array(CourseworkSchema).default([]),
+  /** Foreign degree evaluations (Phase 4). */
+  credentials: z.array(CredentialSchema).default([]),
   updatedAt: z.string().optional(),
 });
 
@@ -56,6 +83,8 @@ export type Publication = z.infer<typeof PublicationSchema>;
 export type TeachingEntry = z.infer<typeof TeachingEntrySchema>;
 export type AcademicReference = z.infer<typeof AcademicReferenceSchema>;
 export type AcademicProfile = z.infer<typeof AcademicProfileSchema>;
+export type Coursework = z.infer<typeof CourseworkSchema>;
+export type Credential = z.infer<typeof CredentialSchema>;
 
 export function emptyAcademicProfile(): AcademicProfile {
   return AcademicProfileSchema.parse({});

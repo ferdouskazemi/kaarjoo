@@ -1,5 +1,7 @@
 import {
   academicJobFit,
+  courseworkIn,
+  graduateUnitsIn,
   disciplinesInText,
   minimumQualificationSummary,
   teachingYears,
@@ -298,13 +300,29 @@ function equivalencyStatement(i: AcademicDocInput): string {
     ),
     '',
     '## How my preparation is equivalent',
-    `[List the graduate courses${discipline ? ` in ${discipline.name}` : ''} you completed, with units and grades, from your transcript or credential evaluation.]`,
-    '',
-    '| Course | Units | Level | Grade |',
-    '| --- | --- | --- | --- |',
-    '| [Course] | [Units] | [Graduate or upper division] | [Grade] |',
-    '',
   ];
+  // The user's own transcript courses in the discipline (Phase 4), else a table to fill.
+  const courses = discipline ? courseworkIn(a.coursework ?? [], discipline) : [];
+  if (courses.length) {
+    const units = graduateUnitsIn(a.coursework ?? [], discipline!);
+    out.push(
+      `My transcript includes the following coursework in ${discipline!.name}${units > 0 ? `, ${units} graduate semester units in total` : ''}:`,
+      '',
+      '| Course | Units | Level | Grade |',
+      '| --- | --- | --- | --- |',
+      ...courses.map((c) => `| ${c.course} | ${c.units} ${c.unitType === 'quarter' ? 'quarter' : 'semester'} | ${c.level === 'graduate' ? 'Graduate' : c.level === 'upper' ? 'Upper division' : 'Lower division'} | ${c.grade ?? ''} |`),
+      ''
+    );
+  } else {
+    out.push(
+      `[List the graduate courses${discipline ? ` in ${discipline.name}` : ''} you completed, with units and grades, from your transcript or credential evaluation.]`,
+      '',
+      '| Course | Units | Level | Grade |',
+      '| --- | --- | --- | --- |',
+      '| [Course] | [Units] | [Graduate or upper division] | [Grade] |',
+      ''
+    );
+  }
   const related = a.teaching.filter((t) => t.courses.length);
   if (related.length) out.push(`College teaching in related courses: ${joinList([...new Set(related.flatMap((t) => t.courses))].slice(0, 5))}.`, '');
   out.push(`[Explain in two or three sentences why your degrees and coursework are equivalent to the minimum qualifications${discipline ? ` for ${discipline.name}` : ''}.]`, '', '## Attached', `- Transcripts${i.foreignDegree ? '\n- Foreign credential evaluation (course by course, NACES member)' : ''}`);

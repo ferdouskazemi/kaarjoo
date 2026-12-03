@@ -9,6 +9,7 @@ import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { formatNumber } from '../../utils/formatters.js';
 import { AcademicDocumentsDialog } from '../academic/AcademicDocumentsDialog.js';
+import { updateAcademicProfile } from '../../utils/academic.js';
 
 type TextListKey = 'coursesTaught' | 'canTeach' | 'researchInterests' | 'memberships' | 'service';
 type ItemListKey = 'publications' | 'presentations' | 'grants' | 'awards';
@@ -56,9 +57,8 @@ export const AcademicProfileCard: React.FC = () => {
     }
   };
 
-  const save = async (next: AcademicProfile) => {
-    setProfile(next);
-    await commands.settingsSet('academic.profile', JSON.stringify({ ...next, updatedAt: new Date().toISOString() }));
+  const save = async (change: (current: AcademicProfile) => AcademicProfile) => {
+    setProfile(await updateAcademicProfile(change));
     void queryClient.invalidateQueries({ queryKey: ['settings'] });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -67,22 +67,21 @@ export const AcademicProfileCard: React.FC = () => {
   const years = useMemo(() => (profile ? teachingYears(profile.teaching) : 0), [profile]);
   const p = profile ?? emptyAcademicProfile();
 
-  const removeItem = (key: ItemListKey, id: string) => void save({ ...p, [key]: (p[key] as Array<{ id: string }>).filter((x) => x.id !== id) } as AcademicProfile);
+  const removeItem = (key: ItemListKey, id: string) => void save((cur) => ({ ...cur, [key]: (cur[key] as Array<{ id: string }>).filter((x) => x.id !== id) }) as AcademicProfile);
   const addItem = (key: ItemListKey) => {
     const text = draft.trim();
     if (!text) return;
-    const list = p[key] as Array<{ id: string; text: string }>;
     const year = /\b(19|20)\d{2}\b/.exec(text)?.[0];
     const item = { id: `${key}_user_${Date.now()}`, text, ...(year ? { year: Number(year) } : {}), ...(key === 'publications' ? { kind: 'other' as const } : {}) };
     setDraft('');
-    void save({ ...p, [key]: [...list, item] } as AcademicProfile);
+    void save((cur) => ({ ...cur, [key]: [...(cur[key] as unknown[]), item] }) as AcademicProfile);
   };
-  const removeText = (key: TextListKey, value: string) => void save({ ...p, [key]: p[key].filter((x) => x !== value) });
+  const removeText = (key: TextListKey, value: string) => void save((cur) => ({ ...cur, [key]: cur[key].filter((x) => x !== value) }));
   const addText = (key: TextListKey) => {
     const text = draft.trim();
     if (!text || p[key].includes(text)) return;
     setDraft('');
-    void save({ ...p, [key]: [...p[key], text] });
+    void save((cur) => ({ ...cur, [key]: cur[key].includes(text) ? cur[key] : [...cur[key], text] }));
   };
 
   const counts: Array<[string, number]> = [
@@ -170,7 +169,7 @@ export const AcademicProfileCard: React.FC = () => {
                           {(tch.start || tch.current) && <span className="text-muted"> · {tch.start ?? ''}–{tch.current ? t('academic.profile.present') : tch.end ?? ''}</span>}
                           {tch.courses.length > 0 && <span className="block text-muted">{tch.courses.join('; ')}</span>}
                         </span>
-                        <button type="button" onClick={() => void save({ ...p, teaching: p.teaching.filter((x) => x.id !== tch.id) })} aria-label={t('academic.profile.remove')} className="p-0.5 text-muted hover:text-danger cursor-pointer">
+                        <button type="button" onClick={() => void save((cur) => ({ ...cur, teaching: cur.teaching.filter((x) => x.id !== tch.id) }))} aria-label={t('academic.profile.remove')} className="p-0.5 text-muted hover:text-danger cursor-pointer">
                           <X className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </li>
@@ -242,7 +241,7 @@ export const AcademicProfileCard: React.FC = () => {
                           <span className="text-text">{r.name}</span>
                           {[r.title, r.institution, r.email, r.phone].filter(Boolean).length > 0 && <span className="text-muted"> · {[r.title, r.institution, r.email, r.phone].filter(Boolean).join(' · ')}</span>}
                         </span>
-                        <button type="button" onClick={() => void save({ ...p, references: p.references.filter((x) => x.id !== r.id) })} aria-label={t('academic.profile.remove')} className="p-0.5 text-muted hover:text-danger cursor-pointer">
+                        <button type="button" onClick={() => void save((cur) => ({ ...cur, references: cur.references.filter((x) => x.id !== r.id) }))} aria-label={t('academic.profile.remove')} className="p-0.5 text-muted hover:text-danger cursor-pointer">
                           <X className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </li>

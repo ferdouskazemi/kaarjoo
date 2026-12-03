@@ -70,6 +70,20 @@ describe('academic documents', () => {
     expect(doc.markdown).toMatch(/\| Course \| Units \| Level \| Grade \|/);
   });
 
+  it('fills the equivalency coursework table from the transcript courses (Phase 4)', () => {
+    const withCourses = AcademicProfileSchema.parse({
+      ...academic,
+      coursework: [
+        { id: 'c1', course: 'Advanced Microbial Physiology', units: 4, level: 'graduate', grade: 'A' },
+        { id: 'c2', course: 'Molecular Genetics', units: 6, unitType: 'quarter', level: 'graduate' },
+      ],
+    });
+    const doc = generateAcademicDocument({ kind: 'equivalency_statement', profile, academic: withCourses, job, today });
+    expect(doc.markdown).toMatch(/coursework in Biological Sciences, 8 graduate semester units in total/);
+    expect(doc.markdown).toMatch(/\| Advanced Microbial Physiology \| 4 semester \| Graduate \| A \|/);
+    expect(doc.markdown).not.toMatch(/\[Course\]/);
+  });
+
   it('leaves the teaching philosophy and diversity statement to the applicant, with prompts', () => {
     const tp = generateAcademicDocument({ kind: 'teaching_philosophy', profile, academic, job, today });
     expect(tp.markdown).toMatch(/I have taught General Microbiology \(BIO 210\) and Introduction to Biology at Example Valley College\./);
