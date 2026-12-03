@@ -65,5 +65,8 @@ describe('suggestions from credentials and work', () => {
     expect(gap({ title: 'Assistant Professor of Biological Sciences', company: 'Example State University', description: 'Tenure-track position.' })).toBe(true);
     expect(gap({ title: 'Assistant Professor, Biology (Tenure Track)', company: 'Example Community College District', description: 'Full-time biology faculty.' })).toBe(false);
     expect(gap({ title: 'Assistant Professor of Biology', company: 'Example State University', description: "Master's degree in biology required; Ph.D. preferred." })).toBe(false);
+    expect(gap({ title: 'Postdoctoral Scholar in Microbiology', company: 'Example University', description: 'Research position.' })).toBe(true);
+    expect(gap({ title: 'Assistant/Associate Teaching Professor - Biology', company: 'Example State University', description: '' })).toBe(true);
+    expect(gap({ title: 'Adjunct Professor of Biology', company: 'Example State University', description: '' })).toBe(false);
   });
 });

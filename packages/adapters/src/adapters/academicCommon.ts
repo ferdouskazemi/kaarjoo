@@ -106,7 +106,8 @@ export function usLocationOk(query: SearchQuery, place: string | undefined, text
   if (have.length > 0) return have.some((s) => wanted.includes(s));
   // A city alone ("Gainesville"): the college directory places the employer when it knows it
   // (ADR 0002, Phase 5B); otherwise it is kept, since the board was already asked for the state.
-  const college = employer && directory ? directory.find(employer) : undefined;
+  // forJob also reads "Miami University" in Oxford as "Miami University-Oxford" and a district's colleges.
+  const college = employer && directory ? directory.forJob({ company: employer, location: place }) : undefined;
   return college ? wanted.includes(college.state) : true;
 }
 

@@ -360,7 +360,12 @@ export function academicJobFit(
   // A tenure-track or assistant/associate professor post at a four-year institution asks for a
   // doctorate almost always, even when the short text a board sends does not say so; a master's is
   // the minimum only when the ad says it (2026-12-03: master's holders saw these at the top).
-  const professorship = /\b(?:assistant|associate|full)\s+professor\b|\btenure[- ]track\b/i.test(job.title) || posting.role.appointments.includes('tenure_track');
+  // "Assistant Professor", "Assistant/Associate Teaching Professor", "Director/Professor of Nursing"
+  // (an adjunct, part-time, visiting or clinical professor is not meant here).
+  const professorship =
+    (/\bprofessor\b/i.test(job.title) && !/\b(?:adjunct|part[- ]time|visiting|clinical|emerit\w*)\b/i.test(job.title)) || /\btenure[- ]track\b/i.test(job.title) || posting.role.appointments.includes('tenure_track');
+  // A postdoctoral position needs a doctorate, wherever it is.
+  if (/\bpost-?doc(?:toral)?\b/i.test(job.title)) wanted = 'doctorate';
   const twoYear = /\b(?:community|junior|technical|city)\s+college\b|\bcollege district\b|\bccd\b/i.test(`${job.company} ${adText.slice(0, 2000)}`);
   const mastersOk = /\bmaster'?s\b[^.]{0,80}\b(?:required|minimum|or higher|acceptable|considered|in hand)\b|\bminimum[^.]{0,40}\bmaster'?s\b/i.test(adText);
   if (professorship && !twoYear && !mastersOk && (!wanted || wanted === 'masters')) wanted = 'doctorate';

@@ -204,5 +204,7 @@ describe('city-only postings placed by the college directory (ADR 0002, Phase 5B
     expect(usLocationOk(georgia, 'Gainesville', '', 'Example Unknown Institute', dir)).toBe(true);
     // A place that names its state decides on its own.
     expect(usLocationOk(georgia, 'Gainesville, GA', '', 'University of Florida', dir)).toBe(true);
+    // "Miami University" in Oxford is Ohio's: not a California posting.
+    expect(usLocationOk({ locations: ['San Jose, CA'] } as never, 'Oxford', '', 'Miami University', dir)).toBe(false);
   });
 });

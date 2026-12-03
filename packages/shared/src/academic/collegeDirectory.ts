@@ -57,6 +57,9 @@ export function nameVariants(name: string): string[] {
     const x = csu[1].trim();
     for (const v of [`California State University ${x}`, `${x} State University`, `California State Polytechnic University ${x}`, `Cal Poly ${x}`, `Cal State ${x}`]) out.add(v);
   }
+  // "CSU Cal Poly - San Luis Obispo Campus", "Cal Poly Pomona": the two polytechnics' official names.
+  const poly = /^(?:CSU\s+)?Cal\s*Poly\b[\s,–—-]*(.*?)(?:\s+campus)?$/i.exec(base);
+  if (poly && poly[1]) for (const v of [`California Polytechnic State University ${poly[1]}`, `California State Polytechnic University ${poly[1]}`]) out.add(v);
   const uc = /^UC\s+(.+)$/i.exec(base);
   if (uc) out.add(`University of California ${uc[1].trim()}`);
   const suny = /^SUNY\s+(.+)$/i.exec(base);

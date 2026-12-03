@@ -30,6 +30,11 @@ import { BrowsePortalsCard } from '../BrowsePortalsCard.js';
 const flush = async () => {
   for (let i = 0; i < 10; i++) await act(async () => await new Promise((r) => setTimeout(r, 0)));
 };
+/** Waits until the page shows `text` (the college list loads on first use, slower under load). */
+const waitForText = async (container: HTMLElement, text: string, ms = 8000) => {
+  const end = Date.now() + ms;
+  while (!(container.textContent ?? '').includes(text) && Date.now() < end) await act(async () => await new Promise((r) => setTimeout(r, 25)));
+};
 function typeInto(el: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
   el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -58,7 +63,7 @@ describe('college directory in the app', () => {
     await render(<HomeDistanceSetting />);
     const zip = container.querySelector('#academic-home-zip') as HTMLInputElement;
     typeInto(zip, '91106');
-    await flush();
+    await waitForText(container, 'Home placed at ZIP 91106');
     expect(container.textContent).toContain('Home placed at ZIP 91106');
     await act(async () => {
       zip.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
@@ -70,7 +75,7 @@ describe('college directory in the app', () => {
   it('finds a college by name and links its own website', async () => {
     await render(<BrowsePortalsCard />);
     typeInto(container.querySelector('input') as HTMLInputElement, 'Pasadena City');
-    await flush();
+    await waitForText(container, 'Pasadena City College');
     expect(container.textContent).toContain('Pasadena City College');
     expect(container.textContent).toContain('Community college');
     expect([...container.querySelectorAll('a')].some((a) => a.getAttribute('href') === 'https://pasadena.edu')).toBe(true);

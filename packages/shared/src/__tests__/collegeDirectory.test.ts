@@ -79,6 +79,11 @@ describe('the full list: short names, districts, territories and tags', () => {
     expect(dir.forJob({ company: 'UC Davis', location: 'Davis, CA' })?.name).toBe('University of California-Davis');
     expect(dir.forJob({ company: 'San José State University', location: 'San José' })?.state).toBe('CA');
     expect(dir.forJob({ company: 'Miami University', location: 'Oxford' })?.state).toBe('OH');
+    expect(dir.find('CSU Cal Poly - San Luis Obispo Campus')?.name).toBe('California Polytechnic State University-San Luis Obispo');
+    expect(dir.find('Austin Community College')?.state).toBe('TX');
+    expect(dir.placeOf('Bakersfield')).not.toBeNull();
+    expect(dir.placeOf('92020')).not.toBeNull();
+    expect(dir.placeOf('Portland')).toBeNull();
   });
 
   it('places a community college district at its college in the posting city, or its office', async () => {
