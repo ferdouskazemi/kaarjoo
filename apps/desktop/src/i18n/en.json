@@ -369,7 +369,9 @@
       "privacy": "Read on this computer. Transcripts, evaluations, letters and statements are offered for the matching upload fields of application forms; you review every form before it is sent.",
       "factsAdded": "What employment letters, articles, awards and recommendation letters say is added once to your experience and academic profile.",
       "factsSkipped": "Written about someone else: nothing was added from it."
-    }
+    },
+    "clearConfirm": "Clear the profile for a fresh start? The résumé, its documents, the jobs found for it and the chosen career track are removed. The AI models and your application answers stay.",
+    "clearConfirmYes": "Clear"
   },
   "jobs": {
     "arriving": {
@@ -955,7 +957,7 @@
       "progressLabel": "Download progress for {{name}}"
     },
     "sounds": "Sounds",
-    "soundsDesc": "Soft sounds when documents are read, while a search runs, and when a job is marked applied.",
+    "soundsDesc": "Soft, short sounds when documents are read, while the search counters count, and when a job is marked applied.",
     "soundsOn": "On",
     "soundsOff": "Off"
   },

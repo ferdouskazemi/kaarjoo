@@ -15,7 +15,7 @@ Everything below was checked on Windows 11 (x64) with the build installed on the
 | Document kinds (14) | Résumé, certificate, license, transcript, credential evaluation, employment letter, publication, award, recommendation, teaching / research / diversity statement, teaching evaluation, photo, other; each read for what it adds to the profile |
 | Holder check | A document about someone else adds nothing; a Persian and a Latin name are "unknown", not a mismatch |
 | Academic profile | Publications, teaching posts and courses, references (with their letters), coursework, credentials |
-| Clear profile / wipe all data | Start over inside the app (AI models kept) |
+| Clear profile / wipe all data | Clear Profile: a fresh start for another résumé (it asks first; the résumé, its documents, the jobs found for it and the chosen career track go; AI models, company boards and typed application answers stay). Wipe all data: everything except the AI models |
 
 ### Preferences
 Career track (industry / academic / both; **chosen automatically from the desired job titles when
@@ -56,8 +56,9 @@ institution tags, college job pages, add a job by link, sources.
 
 ### Sounds
 Soft and short, made by the app (no audio files): a chime when a résumé or documents are read, quiet
-ticks while the search counters count, a very quiet sonar ping while a search runs, a two-note chime
-when a job becomes applied. Settings > Appearance > Sounds turns them off.
+ticks while the search counters count, a two-note chime when a job becomes applied. Settings >
+Appearance > Sounds turns them off. (A ping during searches was tried and removed at the owner's
+request.)
 
 ### Applying and tracking
 Tailored résumé and cover letter (truthfulness check), browser co-pilot (Playwright in the real
@@ -99,15 +100,18 @@ models, installer for Windows (macOS bundle built in CI).
   2026-11-29, a testing-time choice; in production every update would have erased every user's
   profile, documents and applications).
 - Jobs page stage words, slower counters, "Show all jobs" hint, and soft sounds (owner request).
+- **"Clear Profile" is a fresh start.** After clearing and reading another résumé, the jobs found
+  for the earlier person (254 nursing posts) were still listed and the career track stayed
+  "academic". Clearing now removes them too, after asking.
 - `cargo clippy -D warnings` is clean, so CI passes; `pnpm eval:matching` runs again.
 
 ## 3. Test results (2026-12-06)
 
 | Check | Result |
 |---|---|
-| `pnpm test` (Vitest, all packages) | 671 / 671 passed (124 files) |
+| `pnpm test` (Vitest, all packages) | 672 / 672 passed (125 files) |
 | `pnpm lint` (TypeScript, every package) | clean |
-| `cargo test` | 30 / 30 passed |
+| `cargo test` | 31 / 31 passed |
 | `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | clean |
 | `pnpm eval` (résumé reading, 34 résumés) | 100% contact fields, 100% experience items (targets 98% / 92%) |
 | `pnpm eval:ci` | all CI gates pass: extraction F1 0.93–1.00, Precision@10 0.896, NDCG@10 0.937, truthfulness guard 48/48 with 0 false alarms; discovery passes for all 10 profiles (100% top-10 role family, 0% cross-family overlap) |

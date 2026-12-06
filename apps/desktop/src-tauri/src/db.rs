@@ -353,6 +353,12 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
     Ok(())
 }
 
+/// "Clear Profile": a fresh start with another résumé. Everything that belonged to the cleared
+/// person goes: the profile (its scores, applications and documents follow by cascade), the
+/// academic profile, the documents read with it, the jobs earlier searches found for it and the
+/// career track it chose. Kept: the AI models, the company boards and the application answers the
+/// person typed (owner, 2026-12-06: a new résumé still listed 254 nursing jobs found for the
+/// person before, and the track stayed "academic" for a front-end developer).
 pub async fn clear_profile(pool: &DbPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM profiles").execute(pool).await?;
     // The academic profile (ADR 0002) is read from the same résumé: it goes with it.
@@ -361,6 +367,14 @@ pub async fn clear_profile(pool: &DbPool) -> Result<(), sqlx::Error> {
         .await?;
     // Certificates, licenses, transcripts and the photo read with it go too (2026-12-03).
     sqlx::query("DELETE FROM settings WHERE key = 'profile.documents'")
+        .execute(pool)
+        .await?;
+    // The track follows the next résumé's titles unless the person chooses one again.
+    sqlx::query("DELETE FROM settings WHERE key = 'pref.careerTrack'")
+        .execute(pool)
+        .await?;
+    // Jobs found by earlier searches; a job an application still points to stays.
+    sqlx::query("DELETE FROM jobs WHERE id NOT IN (SELECT job_id FROM applications)")
         .execute(pool)
         .await?;
     Ok(())
@@ -1581,5 +1595,65 @@ mod tests {
             app.cover_letter_path.as_deref(),
             Some("/x/cover_letter_j1.pdf")
         );
+    }
+
+    #[tokio::test]
+    async fn clear_profile_is_a_fresh_start_for_the_next_resume() {
+        // 2026-12-06: after "Clear Profile" and another résumé, 254 nursing jobs found for the
+        // person before were still listed, and the career track stayed "academic".
+        let pool = SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO profiles (id, version, full_name, email, phone, location, summary, created_at, updated_at) VALUES ('p1', 1, 'Earlier Person', 'earlier@example.com', '', '', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for (id, title) in [("j1", "Registered Nurse"), ("j2", "Nursing Instructor")] {
+            sqlx::query(
+                "INSERT INTO jobs (id, source_id, canonical_url, apply_url, title, company, remote_type, employment_type, description_markdown, requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status) VALUES (?, 'src1', 'https://example.com/' || ?, 'https://example.com', ?, 'Example College', 'on-site', 'part-time', 'desc', '[]', 'greenhouse', ?, 's1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'active')"
+            )
+            .bind(id)
+            .bind(id)
+            .bind(title)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        set_setting(&pool, "pref.careerTrack", "academic")
+            .await
+            .unwrap();
+        set_setting(&pool, "academic.profile", "{}").await.unwrap();
+        set_setting(&pool, "pref.answers", "{\"relocation\":\"Yes\"}")
+            .await
+            .unwrap();
+
+        clear_profile(&pool).await.unwrap();
+
+        let jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(jobs, 0, "the earlier person's jobs are gone");
+        let fts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs_fts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(fts, 0, "the full-text index follows");
+        let settings = get_all_settings(&pool).await.unwrap();
+        assert!(
+            !settings.contains_key("pref.careerTrack"),
+            "the track follows the next résumé"
+        );
+        assert!(!settings.contains_key("academic.profile"));
+        assert!(
+            settings.contains_key("pref.answers"),
+            "answers the person typed stay"
+        );
+        assert!(get_profile(&pool).await.unwrap().is_none());
     }
 }

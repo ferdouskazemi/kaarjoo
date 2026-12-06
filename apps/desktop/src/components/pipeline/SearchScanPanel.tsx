@@ -7,7 +7,7 @@ import { formatNumber, formatRelativeTime } from '../../utils/formatters.js';
 import { sourcesByKind, type ScanSource } from '../../utils/searchScan.js';
 import { ensureSearchScanListening, useSearchScanStore } from '../../stores/searchScanStore.js';
 import { ScanGlobe } from './ScanGlobe.js';
-import { playTick, startScanSound, stopScanSound } from '../../utils/sound.js';
+import { playTick } from '../../utils/sound.js';
 
 /** How long the finished search stays tall before the bar shrinks. */
 const SHRINK_AFTER_MS = 2500;
@@ -173,13 +173,6 @@ const FullView: React.FC<{ searching: boolean; onHide: () => void }> = ({ search
   const jobsFound = useCountUp(scan.jobs, searching ? 1800 : 600, searching);
   const kinds = sourcesByKind(scan.sources);
   const phase = searching ? scan.phase : 'done';
-
-  // The scan's very quiet sonar while the search asks its sources and scores the jobs.
-  useEffect(() => {
-    if (!searching) return;
-    startScanSound();
-    return () => stopScanSound();
-  }, [searching]);
 
   // The stage word ("Asking", "Scoring") stands out: larger and in the stage's own colour.
   const titleText =

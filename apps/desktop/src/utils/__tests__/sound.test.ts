@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { becameApplied, playApplied, playTick, playUploadSuccess, setSoundsEnabled, soundsEnabled, startScanSound, stopScanSound } from '../sound.js';
+import { becameApplied, playApplied, playTick, playUploadSuccess, setSoundsEnabled, soundsEnabled } from '../sound.js';
 
 describe('interface sounds (2026-12-06)', () => {
   afterEach(() => setSoundsEnabled(true));
@@ -17,8 +17,6 @@ describe('interface sounds (2026-12-06)', () => {
       playUploadSuccess();
       playApplied();
       playTick();
-      startScanSound();
-      stopScanSound();
     }).not.toThrow();
   });
 

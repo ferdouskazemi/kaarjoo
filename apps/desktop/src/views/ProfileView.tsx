@@ -45,6 +45,7 @@ import { PreferencesPanel } from '../components/profile/PreferencesPanel.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatUserFriendlyError } from '../utils/errorMessages.js';
 import { playUploadSuccess } from '../utils/sound.js';
+import { forgetLastSearch } from '../stores/searchScanStore.js';
 
 export const ProfileView: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -286,7 +287,11 @@ export const ProfileView: React.FC = () => {
     </div>
   );
 
+  // "Clear Profile" is a fresh start (2026-12-06): it also removes the jobs found for the profile
+  // and the chosen career track, so it asks first.
+  const [confirmClear, setConfirmClear] = useState(false);
   const handleClearProfile = async () => {
+    setConfirmClear(false);
     try {
       if (dbProfile) {
         await clearMutation.mutateAsync();
@@ -294,6 +299,13 @@ export const ProfileView: React.FC = () => {
     } catch {
       // Ignore Tauri IPC errors in browser/demo mode
     }
+    // Nothing of the earlier search stays on screen: its jobs, its summary, its live list.
+    forgetLastSearch();
+    const pipeline = usePipelineStore.getState();
+    if (pipeline.status !== 'discovering' && pipeline.status !== 'applying') usePipelineStore.setState({ status: 'idle', liveJobs: [], discoveredJobs: [], liveProgress: null });
+    void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+    void queryClient.invalidateQueries({ queryKey: ['settings'] });
+    void queryClient.invalidateQueries({ queryKey: ['applications'] });
     clearProfile();
     useApplicationStore.getState().syncWithProfile(null);
     if (fileInputRef.current) {
@@ -445,14 +457,26 @@ export const ProfileView: React.FC = () => {
         <div className="flex items-center gap-2">
           {profile ? (
             <>
-              <button
-                onClick={handleClearProfile}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#382020] hover:border-rose-700/60 bg-[#221414] hover:bg-[#2b1717] text-[11px] font-medium text-rose-300 transition-colors cursor-pointer"
-                title={t('profile.clear')}
-              >
-                <Trash2 className="w-3 h-3 text-rose-400" />
-                <span>{t('profile.clear')}</span>
-              </button>
+              {confirmClear ? (
+                <div role="alertdialog" aria-label={t('profile.clear')} className="flex flex-wrap items-center gap-2 max-w-md rounded-md border border-rose-700/50 bg-[#221414] px-2.5 py-1.5">
+                  <span className="text-[11px] text-rose-200 leading-snug">{t('profile.clearConfirm')}</span>
+                  <button type="button" onClick={() => void handleClearProfile()} className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[11px] font-semibold text-white cursor-pointer">
+                    {t('profile.clearConfirmYes')}
+                  </button>
+                  <button type="button" onClick={() => setConfirmClear(false)} className="px-2 py-1 rounded border border-border text-[11px] text-text-2 hover:text-text cursor-pointer">
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmClear(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#382020] hover:border-rose-700/60 bg-[#221414] hover:bg-[#2b1717] text-[11px] font-medium text-rose-300 transition-colors cursor-pointer"
+                  title={t('profile.clear')}
+                >
+                  <Trash2 className="w-3 h-3 text-rose-400" />
+                  <span>{t('profile.clear')}</span>
+                </button>
+              )}
 
               <Button
                 variant="secondary"

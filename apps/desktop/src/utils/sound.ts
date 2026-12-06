@@ -1,7 +1,7 @@
 /**
  * Soft interface sounds (owner, 2026-12-06): a short pleasant chime when a résumé or documents
- * are read, quiet ticks while the search counters count, a very quiet sonar ping while the scan
- * runs, and a chime when a job is marked applied. Every sound is made here with the Web Audio
+ * are read, quiet ticks while the search counters count, and a chime when a job is marked
+ * applied. (A ping while the search ran was removed the same day: "remove it, not needed".) Every sound is made here with the Web Audio
  * API: no audio files, nothing downloaded. Low volume; "Sounds" in Settings turns them off.
  */
 
@@ -32,7 +32,6 @@ export function soundsEnabled(): boolean {
 export function setSoundsEnabled(on: boolean): void {
   sessionChoice = on ? 'on' : 'off';
   storage()?.setItem(STORAGE_KEY, sessionChoice);
-  if (!on) stopScanSound();
 }
 
 function audio(): { ctx: AudioContext; out: GainNode } | null {
@@ -122,46 +121,6 @@ export function playTick(): void {
   osc.connect(env).connect(a.out);
   osc.start(now);
   osc.stop(now + 0.05);
-}
-
-let scanTimer: ReturnType<typeof setInterval> | null = null;
-
-/** A very quiet sonar ping: a low note that slides down and fades, with a softer echo. */
-function sonarPing(): void {
-  const a = audio();
-  if (!a) return;
-  const t0 = a.ctx.currentTime;
-  for (const [delay, level] of [
-    [0, 0.07],
-    [0.32, 0.025],
-  ] as const) {
-    const osc = a.ctx.createOscillator();
-    const filter = a.ctx.createBiquadFilter();
-    const env = a.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(740, t0 + delay);
-    osc.frequency.exponentialRampToValueAtTime(520, t0 + delay + 0.9);
-    filter.type = 'lowpass';
-    filter.frequency.value = 1200;
-    env.gain.setValueAtTime(0.0001, t0 + delay);
-    env.gain.exponentialRampToValueAtTime(level, t0 + delay + 0.03);
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + 1.1);
-    osc.connect(filter).connect(env).connect(a.out);
-    osc.start(t0 + delay);
-    osc.stop(t0 + delay + 1.2);
-  }
-}
-
-/** The scan's sound while a search asks its sources: a very quiet ping every few seconds. */
-export function startScanSound(periodMs = 2800): void {
-  if (scanTimer || !soundsEnabled()) return;
-  sonarPing();
-  scanTimer = setInterval(sonarPing, periodMs);
-}
-
-export function stopScanSound(): void {
-  if (scanTimer) clearInterval(scanTimer);
-  scanTimer = null;
 }
 
 /** Statuses that show a job as applied (the tracker's "Applied" column). */

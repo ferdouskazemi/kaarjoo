@@ -180,6 +180,21 @@ export function ensureSearchScanListening(): void {
   })();
 }
 
+/**
+ * Forgets the last search (on screen and on the device), e.g. when the profile is cleared for a
+ * fresh start: its summary described the earlier person's search. Keeps listening for new ones.
+ */
+export function forgetLastSearch(): void {
+  seen = new Set();
+  pendingPlaces.length = 0;
+  useSearchScanStore.setState({ scan: initialScan(), hits: [], collegesFound: 0, arrivals: [], running: false, startedAt: undefined, finishedAt: undefined });
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // the device storage may be unavailable
+  }
+}
+
 /** For tests: back to no search and not listening. */
 export function resetSearchScanStore(): void {
   listening = false;
