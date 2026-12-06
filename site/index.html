@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="meta.title">Kaarjoo: the local AI job application assistant</title>
-  <meta name="description" data-i18n-attr="content:meta.description" content="Kaarjoo reads your résumé, finds and ranks jobs from many reputable boards, writes tailored résumés and cover letters checked against your real experience, and helps fill application forms in your own browser. All AI runs on your computer.">
+  <meta name="description" data-i18n-attr="content:meta.description" content="Kaarjoo reads your résumé, searches university and college openings across the United States and thousands of company job boards, ranks the jobs with local AI, writes tailored résumés and cover letters checked against your real experience, and helps fill application forms in your own browser. All AI runs on your computer.">
   <meta name="theme-color" content="#0e1013">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://ferdouskazemi.github.io/kaarjoo/">
@@ -19,7 +19,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="fa_IR">
   <meta property="og:title" content="Kaarjoo: the local AI job application assistant">
-  <meta property="og:description" content="Find the right jobs, get tailored and truthful résumés, and fill application forms in your own browser. All AI runs on your computer. No account, no API keys.">
+  <meta property="og:description" content="Find academic and industry jobs, get tailored and truthful résumés, and fill application forms in your own browser. All AI runs on your computer. No account, no API keys.">
   <meta property="og:url" content="https://ferdouskazemi.github.io/kaarjoo/">
   <meta property="og:image" content="https://ferdouskazemi.github.io/kaarjoo/assets/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -72,6 +72,8 @@
       <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+      <symbol id="i-school" viewBox="0 0 24 24"><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.34"/><path d="m17 18 4-4-4-4"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.79-1.11"/><rect x="8" y="2" width="8" height="4" rx="1"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
@@ -130,7 +132,7 @@
           <span data-i18n="hero.eyebrow">Version 1.0 · Windows 10 and 11 · No account needed</span>
         </p>
         <h1 id="hero-title" class="reveal" data-i18n="hero.title">Your AI job assistant <span class="grad">that never leaves your computer</span></h1>
-        <p class="lead hero-lead reveal" data-i18n="hero.lead">Kaarjoo reads your résumé, finds jobs across reputable job boards and company career pages, ranks them against your profile, and writes tailored résumés and cover letters that are checked against what you really did. Then it helps fill application forms in your own browser, and waits for your OK.</p>
+        <p class="lead hero-lead reveal" data-i18n="hero.lead">Kaarjoo reads your résumé, searches university and college openings across the United States and thousands of company job boards, ranks them against your profile with local AI, and writes tailored résumés and cover letters that are checked against what you really did. Then it helps fill application forms in your own browser, and waits for your OK.</p>
         <div class="hero-ctas reveal">
           <a class="btn btn-primary btn-lg" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest" rel="noopener">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
@@ -141,7 +143,7 @@
             <svg class="icon flip" aria-hidden="true"><use href="#i-arrow"/></svg>
           </a>
         </div>
-        <p class="hero-meta reveal" data-i18n="hero.meta">Windows 10/11 · 64-bit · macOS coming soon · <a href="#smartscreen">About the Windows warning</a></p>
+        <p class="hero-meta reveal" data-i18n="hero.meta">Windows 10/11 · 64-bit · No Mac version yet · <a href="#smartscreen">About the Windows warning</a></p>
         <ul class="trust-row reveal" role="list">
           <li><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg><span data-i18n="hero.trust1">AI runs on your computer</span></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-key-off"/></svg><span data-i18n="hero.trust2">No account, no API keys</span></li>
@@ -241,11 +243,21 @@
     <section class="sources" aria-labelledby="sources-title">
       <div class="container">
         <h2 id="sources-title" class="sources-title reveal" data-i18n="sources.title">Searches public listings from reputable sources</h2>
-        <ul class="source-list reveal" role="list">
-          <li>ACBAR</li><li>Jobs.af</li><li>ReliefWeb</li><li>UN Jobs</li><li>EURES</li><li>Remotive</li><li>Remote OK</li><li>We Work Remotely</li><li>Himalayas</li><li>Jobicy</li><li>Working Nomads</li><li>Hacker News “Who is hiring?”</li>
-          <li class="more" data-i18n="sources.more">+ company career pages on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday and more</li>
-        </ul>
-        <p class="sources-note reveal" data-i18n="sources.note">Polite by design: Kaarjoo respects each site’s robots.txt and terms, and only reads public listings.</p>
+        <div class="source-group reveal">
+          <h3 class="source-group-title" data-i18n="sources.academic">Academic · the whole United States</h3>
+          <ul class="source-list" role="list">
+            <li>Inside Higher Ed</li><li>HigherEdJobs</li><li>Academic Jobs Online</li><li>MathJobs</li><li>EconJobMarket</li><li>UC Recruit</li><li>CSU Careers</li>
+            <li class="more" data-i18n="sources.academicMore">+ university career sites on Workday and Oracle, and “College job pages” for all 4,059 US colleges</li>
+          </ul>
+        </div>
+        <div class="source-group reveal">
+          <h3 class="source-group-title" data-i18n="sources.industry">Industry · 7,206 company job boards</h3>
+          <ul class="source-list" role="list">
+            <li>Greenhouse</li><li>Lever</li><li>Ashby</li><li>We Work Remotely</li><li>Himalayas</li><li>Remote OK</li><li>Working Nomads</li><li>Jobicy</li><li>Hacker News “Who is hiring?”</li><li>EURES</li><li>ACBAR</li>
+            <li class="more" data-i18n="sources.industryMore">+ any company board you add by its link (Workable, Workday, SmartRecruiters and more)</li>
+          </ul>
+        </div>
+        <p class="sources-note reveal" data-i18n="sources.note">Polite by design: Kaarjoo respects each site’s robots.txt and terms, and only reads public listings. Sites that forbid automated reading, LinkedIn among them, are not read.</p>
       </div>
     </section>
 
@@ -262,28 +274,51 @@
           <article class="card reveal">
             <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg></div>
             <h3 data-i18n="f1.title">Reads any résumé</h3>
-            <p data-i18n="f1.desc">PDF, Word, ODT, RTF, plain text, or even a photo of a printed page, in English or Persian. Kaarjoo shows where each fact came from and only asks about what it couldn’t find.</p>
+            <p data-i18n="f1.desc">PDF, Word, ODT, RTF, plain text, or even a photo of a printed page, in English or Persian. Add the rest of your file too, such as certificates, transcripts and letters. Kaarjoo shows where each fact came from and only asks about what it couldn’t find.</p>
             <ul class="formats" role="list" aria-label="Supported formats" data-i18n-attr="aria-label:f1.formatsLabel">
               <li>PDF</li><li>DOCX</li><li>DOC</li><li>ODT</li><li>RTF</li><li>TXT</li><li>MD</li><li>JPG · PNG</li>
             </ul>
           </article>
 
           <article class="card span-2 reveal">
+            <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-school"/></svg></div>
+            <h3 data-i18n="fac.title">An assistant for academic jobs</h3>
+            <p data-i18n="fac.desc">Searches faculty and staff openings across the whole United States: Inside Higher Ed, HigherEdJobs, Academic Jobs Online, MathJobs, EconJobMarket, UC Recruit, CSU Careers, and university career sites on Workday and Oracle. Each post is judged by its subject’s minimum qualifications, foreign degrees and credential evaluations included.</p>
+            <div class="viz stats">
+              <div class="stat"><b data-i18n="fac.stat1n">4,059</b><span data-i18n="fac.stat1">US colleges in the app’s list</span></div>
+              <div class="stat"><b data-i18n="fac.stat2n">7</b><span data-i18n="fac.stat2">academic job boards</span></div>
+              <div class="stat"><b data-i18n="fac.stat3n">156</b><span data-i18n="fac.stat3">university career sites on Workday and Oracle</span></div>
+              <div class="stat"><b data-i18n="fac.stat4n">1,932</b><span data-i18n="fac.stat4">college job pages found and linked</span></div>
+            </div>
+            <p class="card-note" data-i18n="fac.note">Most colleges’ own hiring sites don’t allow automated reading, so “College job pages” lists every US college with a link to open its job page in your browser. An academic tracker keeps faculty pools and deadlines in one place.</p>
+          </article>
+
+          <article class="card span-2 reveal">
             <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></div>
-            <h3 data-i18n="f2.title">Finds jobs everywhere at once</h3>
-            <p data-i18n="f2.desc">Job boards and company career pages are searched together, duplicates are merged, and new matches appear live while the search is still running.</p>
+            <h3 data-i18n="f2.title">7,206 company job boards, and more</h3>
+            <p data-i18n="f2.desc">Each search picks up to 40 boards for your role from 7,206 companies on Greenhouse, Lever and Ashby, and adds remote job boards, Hacker News for tech roles, EURES in Europe and ACBAR in Afghanistan. You can add any company’s board by its link. New jobs arrive at the top of your list while the search is still running.</p>
             <div class="viz stream" aria-hidden="true">
-              <div class="jrow" style="--i:0"><div class="co co-blue sm">C</div><div class="grow"><b data-i18n="f2.row1">UX Engineer</b><span>Cobalt &amp; Pine · <span data-i18n="sample.remote">Remote</span></span></div><span class="src">Remotive</span><span class="score hi">92</span></div>
+              <div class="jrow" style="--i:0"><div class="co co-blue sm">C</div><div class="grow"><b data-i18n="f2.row1">UX Engineer</b><span>Cobalt &amp; Pine · <span data-i18n="sample.remote">Remote</span></span></div><span class="src">Remote OK</span><span class="score hi">92</span></div>
               <div class="jrow" style="--i:1"><div class="co co-green sm">L</div><div class="grow"><b data-i18n="f2.row2">Product Designer</b><span>Lumen Health · <span data-i18n="sample.hybrid">Hybrid</span></span></div><span class="src">Greenhouse</span><span class="score hi">86</span></div>
               <div class="jrow" style="--i:2"><div class="co co-amber sm">O</div><div class="grow"><b data-i18n="f2.row3">Frontend Developer</b><span>Orbit Freight · <span data-i18n="sample.contract">Contract</span></span></div><span class="src">Lever</span><span class="score mid">78</span></div>
               <div class="jrow ghost" style="--i:3"><span class="spin sm"></span><span class="muted" data-i18n="f2.searching">Reading more listings…</span></div>
             </div>
           </article>
 
+          <article class="card reveal">
+            <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg></div>
+            <h3 data-i18n="fli.title">Works alongside LinkedIn</h3>
+            <p data-i18n="fli.desc">LinkedIn’s robots.txt forbids automated reading, so Kaarjoo does not read LinkedIn. “Search on LinkedIn” opens its job search in your own browser with your titles and place. Found a job there? Add it with “Add a job › Paste the text”, and it’s scored like any other job. You apply to it yourself.</p>
+            <ul class="ui-labels" role="list" aria-label="Buttons in the app" data-i18n-attr="aria-label:fli.labelsLabel">
+              <li data-i18n="fli.btn1">Search on LinkedIn</li>
+              <li data-i18n="fli.btn2">Add a job › Paste the text</li>
+            </ul>
+          </article>
+
           <article class="card span-2 reveal">
             <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></div>
             <h3 data-i18n="f3.title">Ranks with reasons, not magic</h3>
-            <p data-i18n="f3.desc">Every job gets a 0–100 match score with the reasons in plain words: which of your skills fit, what’s missing, and whether location and seniority line up.</p>
+            <p data-i18n="f3.desc">Rules and local AI models give every job a 0–100 match score with the reasons in plain words: which of your skills fit, what’s missing, and whether location and seniority line up.</p>
             <div class="viz match-viz" aria-hidden="true">
               <div class="ring lg" style="--p:86"><span>86</span></div>
               <div class="skill-groups">
@@ -307,7 +342,7 @@
           <article class="card reveal">
             <div class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-window"/></svg></div>
             <h3 data-i18n="f5.title">Fills forms in your own browser</h3>
-            <p data-i18n="f5.desc">Kaarjoo opens the application in Chrome or Edge with a separate profile, fills what it knows, and stops before the final button. Works with Greenhouse, Lever, Ashby, Workable and most simple forms.</p>
+            <p data-i18n="f5.desc">Kaarjoo opens the application in Chrome or Edge with a separate profile, fills what it knows, and stops before the final button. Works with Greenhouse, Lever, Ashby, Workable, academic portals and most simple forms.</p>
           </article>
 
           <article class="card reveal">
@@ -348,7 +383,7 @@
               <span class="num">2</span>
               <span class="step-text">
                 <span class="step-title" data-i18n="how.s2.title">See matching jobs, live</span>
-                <span class="step-desc" data-i18n="how.s2.desc">Tell it the titles, places and kind of work you want. Jobs stream in from many sources and are ranked as they arrive, each with the reasons it fits.</span>
+                <span class="step-desc" data-i18n="how.s2.desc">Tell it the titles, places and kind of work you want, and whether to look at industry jobs, academic jobs or both. If you don’t choose, your job titles decide. Jobs stream in from many sources and are ranked as they arrive, each with the reasons it fits.</span>
               </span>
               <span class="step-timer" aria-hidden="true"></span>
             </button>
@@ -407,7 +442,7 @@
                   <div class="pill static"><span class="spin"></span><span data-i18n="p2.pill">Searching · 4 of 6 sources</span></div>
                 </div>
                 <div class="stream">
-                  <div class="jrow" style="--i:0"><div class="co co-blue sm">C</div><div class="grow"><b data-i18n="f2.row1">UX Engineer</b><span>Cobalt &amp; Pine · <span data-i18n="sample.remote">Remote</span></span></div><span class="src">Remotive</span><span class="score hi">92</span></div>
+                  <div class="jrow" style="--i:0"><div class="co co-blue sm">C</div><div class="grow"><b data-i18n="f2.row1">UX Engineer</b><span>Cobalt &amp; Pine · <span data-i18n="sample.remote">Remote</span></span></div><span class="src">Himalayas</span><span class="score hi">92</span></div>
                   <div class="jrow" style="--i:1"><div class="co co-violet sm">B</div><div class="grow"><b data-i18n="mock.jobTitle">Senior Frontend Engineer</b><span>Brightline Studio · <span data-i18n="sample.remoteEu">Remote (Europe)</span></span></div><span class="src">Greenhouse</span><span class="score hi">91</span></div>
                   <div class="jrow" style="--i:2"><div class="co co-green sm">L</div><div class="grow"><b data-i18n="f2.row2">Product Designer</b><span>Lumen Health · <span data-i18n="sample.hybrid">Hybrid</span></span></div><span class="src">Ashby</span><span class="score hi">86</span></div>
                   <div class="jrow" style="--i:3"><div class="co co-amber sm">O</div><div class="grow"><b data-i18n="f2.row3">Frontend Developer</b><span>Orbit Freight · <span data-i18n="sample.contract">Contract</span></span></div><span class="src">Lever</span><span class="score mid">78</span></div>
@@ -513,7 +548,7 @@
             <li class="trust-item reveal">
               <span class="ti-icon"><svg class="icon" aria-hidden="true"><use href="#i-drive"/></svg></span>
               <h3 data-i18n="privacy.t4.title">Your data stays local</h3>
-              <p data-i18n="privacy.t4.desc">Everything is saved on your own disk. Wipe it all from Settings whenever you like.</p>
+              <p data-i18n="privacy.t4.desc">Everything is saved on your own disk. “Clear Profile” starts fresh for another résumé, and “Wipe All Local Data” in Settings removes everything except the AI models.</p>
             </li>
             <li class="trust-item reveal">
               <span class="ti-icon"><svg class="icon" aria-hidden="true"><use href="#i-ban"/></svg></span>
@@ -549,12 +584,12 @@
               </div>
               <span class="chip ok" data-i18n="download.win.badge">Available</span>
             </div>
-            <p class="dl-file" data-i18n="download.win.file">Version 1.0.0 · installer about 115 MB</p>
+            <p class="dl-file" data-i18n="download.win.file">Version 1.0.0 · installer about 104 MB</p>
             <a class="btn btn-primary btn-lg btn-block" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest" rel="noopener">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
               <span data-i18n="download.win.cta">Download for Windows</span>
             </a>
-            <p class="dl-sub muted small" data-i18n="download.win.sub">Opens the GitHub Releases page. Under <b>Assets</b>, choose <code>Kaarjoo-Setup-1.0.0.exe</code>.</p>
+            <p class="dl-sub muted small" data-i18n="download.win.sub">Opens the GitHub Releases page. Under <b>Assets</b>, choose <code>Kaarjoo_1.0.0_x64-setup.exe</code>.</p>
             <div class="note warn" id="smartscreen">
               <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
               <div>
@@ -571,9 +606,9 @@
                 <h3>macOS</h3>
                 <p class="muted" data-i18n="download.mac.meta">Apple Silicon and Intel</p>
               </div>
-              <span class="chip" data-i18n="download.mac.badge">Coming soon</span>
+              <span class="chip" data-i18n="download.mac.badge">Not available yet</span>
             </div>
-            <p class="dl-text" data-i18n="download.mac.text">A Mac version is planned. There’s no build yet, so there’s nothing to download today. Watch the GitHub repository to hear when it’s ready.</p>
+            <p class="dl-text" data-i18n="download.mac.text">Kaarjoo runs on Windows only for now, and there’s no Mac download yet. Watch the GitHub repository to hear when a Mac version is ready.</p>
             <a class="btn btn-quiet btn-block" href="https://github.com/ferdouskazemi/kaarjoo" rel="noopener">
               <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
               <span data-i18n="download.mac.cta">Watch on GitHub</span>
@@ -596,8 +631,8 @@
           <div class="install reveal">
             <h3 data-i18n="install.title">Install in three steps</h3>
             <ol class="install-steps">
-              <li><span class="num">1</span><p data-i18n="install.s1">Download <code>Kaarjoo-Setup-1.0.0.exe</code> from the <b>Assets</b> list on the release page.</p></li>
-              <li><span class="num">2</span><p data-i18n="install.s2">Run it and follow the installer. Kaarjoo installs for your Windows user, without admin rights.</p></li>
+              <li><span class="num">1</span><p data-i18n="install.s1">Download <code>Kaarjoo_1.0.0_x64-setup.exe</code> from the <b>Assets</b> list on the release page.</p></li>
+              <li><span class="num">2</span><p data-i18n="install.s2">Run it and follow the installer. Kaarjoo installs for your Windows user, without admin rights. Installing a newer version later keeps your profile, documents and applications.</p></li>
               <li><span class="num">3</span><p data-i18n="install.s3">Open Kaarjoo, pick your language and drop in your résumé. When you’re ready, download the local AI models from Settings.</p></li>
             </ol>
           </div>
@@ -635,7 +670,15 @@
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q6">Which job sites does it search?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-            <p data-i18n="faq.a6">Public listings from boards such as ACBAR, Jobs.af, ReliefWeb, UN Jobs, EURES, Remotive, We Work Remotely and Himalayas, plus company career pages on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday and more. You can also follow a company by pasting its careers page.</p>
+            <p data-i18n="faq.a6">For academic jobs: Inside Higher Ed, HigherEdJobs, Academic Jobs Online, MathJobs, EconJobMarket, UC Recruit, CSU Careers and university career sites on Workday and Oracle. For industry jobs: 7,206 company boards on Greenhouse, Lever and Ashby, remote boards such as We Work Remotely, Himalayas, Remote OK, Working Nomads and Jobicy, Hacker News for tech roles, EURES and ACBAR. You can also add a company’s board by pasting its link. Sites whose rules forbid automated reading are not read.</p>
+          </details>
+          <details name="faq" class="reveal">
+            <summary><span data-i18n="faq.q11">Can it find university and college jobs?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p data-i18n="faq.a11">Yes. Choose the academic track, or both, or let your desired job titles decide. Kaarjoo searches the academic job boards and university career sites across the whole United States. “College job pages” lists all 4,059 US colleges, with a link to the job page of the 1,932 whose page was found.</p>
+          </details>
+          <details name="faq" class="reveal">
+            <summary><span data-i18n="faq.q12">Does it search LinkedIn?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <p data-i18n="faq.a12">No. LinkedIn’s robots.txt forbids automated access, so Kaarjoo never reads LinkedIn. Instead, “Search on LinkedIn” on the Jobs page opens LinkedIn’s job search in your own browser with your job titles and place. To add a job you find there, use “Add a job › Paste the text”. Kaarjoo scores it like any other job, and you apply to it yourself where you found it.</p>
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q7">Why does Windows warn me about the installer?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
@@ -643,7 +686,7 @@
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q8">Is there a Mac version?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-            <p data-i18n="faq.a8">It’s planned for Apple Silicon and Intel Macs, but there’s no build yet. Watch the GitHub repository to hear when it’s ready.</p>
+            <p data-i18n="faq.a8">Not yet. Kaarjoo runs on Windows 10 and 11 for now, and there’s no Mac download. Watch the GitHub repository to hear when a Mac version is ready.</p>
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q9">Which languages does it speak?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
@@ -651,7 +694,7 @@
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q10">How do I delete my data or uninstall?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-            <p data-i18n="faq.a10">In Settings you can wipe all local data in one step. To uninstall, use Windows Settings → Apps, like any other program.</p>
+            <p data-i18n="faq.a10">On the Profile page, “Clear Profile” gives you a fresh start for another résumé. In Settings, “Wipe All Local Data” removes everything except the AI models. To uninstall, use Windows Settings → Apps, like any other program.</p>
           </details>
         </div>
       </div>
