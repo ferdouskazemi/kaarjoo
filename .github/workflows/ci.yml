@@ -100,6 +100,20 @@ jobs:
       - name: Build installable desktop bundle
         run: pnpm --filter desktop tauri build ${{ matrix.tauri_args }} --config src-tauri/tauri.no-updater.conf.json
 
+      # Kaarjoo's own setup (apps/installer), which carries the NSIS installer and Microsoft's WebView2
+      # bootstrapper. Built here with the MSVC toolchain it is one self-contained .exe; a build with
+      # the GNU/gnullvm toolchain needs WebView2Loader.dll beside it ("WebView2Loader.dll was not
+      # found" on the owner's test, 2026-12-06).
+      - name: Build Kaarjoo's own Windows setup
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pnpm --filter installer tauri build
+          version=$(node -p "require('./apps/installer/package.json').version")
+          mkdir -p setup-out
+          cp apps/installer/src-tauri/target/release/kaarjoo-installer.exe "setup-out/Kaarjoo-Setup-$version.exe"
+          sha256sum setup-out/*.exe
+
       - name: Upload CI bundles and smoke screenshots
         uses: actions/upload-artifact@v4
         with:
@@ -107,5 +121,6 @@ jobs:
           path: |
             apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
             apps/desktop/src-tauri/target/**/release/bundle/nsis/*-setup.exe
+            setup-out/*.exe
             eval/smoke-artifacts/**/*
           if-no-files-found: warn

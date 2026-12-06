@@ -1,9 +1,9 @@
 name: Kaarjoo Release (Universal macOS DMG + Windows NSIS)
 
+# By hand only (2026-12-06): releases carry only Kaarjoo's own Windows setup, attached by
+# windows-setup.yml when a version tag is pushed. Run this one to build the plain NSIS installer
+# and the macOS bundle into a draft release.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
