@@ -5,8 +5,13 @@ use specta::Type;
 #[serde(rename_all = "camelCase")]
 pub struct SourceSearchStatusDto {
     pub id: String,
+    /// "ok", "partial" (out of time after finding some jobs) or "failed".
     pub status: String,
     pub error: Option<String>,
+    /// The source's own name ("CSU Careers (California State University)"), for messages.
+    pub name: Option<String>,
+    /// It ran out of its time because the site was slow, so some jobs may be missing.
+    pub timed_out: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -166,6 +171,26 @@ pub struct ProfileExtractionResultDto {
     pub pages_count: i32,
     #[serde(rename = "rawText")]
     pub raw_text: String,
+    /// The local AI is improving this reading in the background ("profile:aiRefined" when done).
+    #[serde(rename = "aiPending", default)]
+    pub ai_pending: Option<bool>,
+    /// What the file was: "resume", "certificate", "license", "transcript", "evaluation",
+    /// "photo" or "other" (2026-12-03). Only a résumé changes the profile.
+    #[serde(rename = "documentKind", default)]
+    pub document_kind: Option<String>,
+    /// What was read from a file that is not a résumé, in a few words.
+    #[serde(rename = "documentSummary", default)]
+    pub document_summary: Option<String>,
+}
+
+/// One file of a multi-file upload: what it was and what was read, or why it could not be read.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct DocumentImportResultDto {
+    #[serde(rename = "fileName")]
+    pub file_name: String,
+    pub kind: String,
+    pub summary: Option<String>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -211,6 +236,51 @@ pub struct JobPostingDto {
     pub sim_hash: Option<String>,
     #[serde(rename = "matchScore")]
     pub match_score: Option<f64>,
+    /// The employer's logo when the job board's feed names one.
+    #[serde(rename = "companyLogoUrl", default)]
+    pub company_logo_url: Option<String>,
+    /// When Kaarjoo first saw the job (UTC "YYYY-MM-DD HH:MM:SS"); None outside the database.
+    #[serde(rename = "firstSeen", default)]
+    pub first_seen: Option<String>,
+}
+
+/// A job the person pasted (2026-12-06): for postings the app may not read itself, such as
+/// LinkedIn's. The link, if given, is kept for the person to open and never fetched.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct PastedJobDto {
+    pub text: String,
+    pub title: String,
+    pub company: String,
+    pub location: Option<String>,
+    pub url: Option<String>,
+}
+
+/// One company whose logo the job list wants.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct CompanyLogoRequestDto {
+    pub company: String,
+    #[serde(rename = "canonicalUrl")]
+    pub canonical_url: Option<String>,
+    #[serde(rename = "applyUrl")]
+    pub apply_url: Option<String>,
+    #[serde(rename = "atsType")]
+    pub ats_type: Option<String>,
+    #[serde(rename = "logoUrl")]
+    pub logo_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct CompanyLogoDto {
+    pub company: String,
+    /// A data: URL of the image, or None when no logo was found.
+    #[serde(rename = "dataUrl")]
+    pub data_url: Option<String>,
+    /// Still being looked up; ask again later.
+    #[serde(default)]
+    pub pending: Option<bool>,
+    /// A small icon: show it at its own size.
+    #[serde(default)]
+    pub small: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -227,6 +297,12 @@ pub struct JobsSearchQueryDto {
     #[serde(rename = "atsType")]
     pub ats_type: Option<String>,
     pub limit: Option<u32>,
+    /// "industry", "academic" or "both" (the pref.careerTrack setting when not given).
+    #[serde(default, rename = "careerTrack")]
+    pub career_track: Option<String>,
+    /// The profile's degrees as "degree | field of study", for the academic search plan.
+    #[serde(default)]
+    pub degrees: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -383,6 +459,9 @@ pub struct ApplicationRecordDto {
     pub tailored_resume_path: Option<String>,
     #[serde(rename = "coverLetterText")]
     pub cover_letter_text: Option<String>,
+    /// Cover letter as a PDF, for forms that ask for a file ("Additional Attachments").
+    #[serde(rename = "coverLetterPath", default)]
+    pub cover_letter_path: Option<String>,
     pub notes: Option<String>,
     #[serde(rename = "interviewDate")]
     pub interview_date: Option<String>,

@@ -71,6 +71,32 @@ function parseArgs() {
   return triples.length > 0 ? triples : detectHostTriple();
 }
 
+/**
+ * Unzips the Windows Node archive. Windows' own tar.exe (bsdtar, in Windows 10 1803 and later)
+ * reads ZIP files and is tried first. PowerShell's Expand-Archive failed on GitHub's Windows
+ * runner (2026-12-06): the step runs under PowerShell 7, whose module path leaked into the
+ * Windows PowerShell started here ("Cannot find an overload for ExtractToDirectory"). The
+ * fallback starts it with the module path cleared, so it loads its own Archive module.
+ */
+function extractZip(archivePath, destDir) {
+  const systemTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  if (process.platform === 'win32' && fs.existsSync(systemTar)) {
+    try {
+      execFileSync(systemTar, ['-xf', archivePath, '-C', destDir], { stdio: 'inherit' });
+      return;
+    } catch (err) {
+      console.warn(`[prepare-sidecar] tar.exe could not unzip (${err.message}); trying PowerShell.`);
+    }
+  }
+  const env = { ...process.env };
+  delete env.PSModulePath;
+  execFileSync(
+    'powershell',
+    ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${archivePath}' -DestinationPath '${destDir}' -Force`],
+    { env, stdio: 'inherit' }
+  );
+}
+
 async function prepareTriple(triple, shasumsText) {
   const cfg = TRIPLE_CONFIG[triple];
   if (!cfg) {
@@ -107,11 +133,7 @@ async function prepareTriple(triple, shasumsText) {
     console.log(`[prepare-sidecar] Verified SHA-256 for ${cfg.archive}`);
 
     if (cfg.isZip) {
-      execFileSync('powershell', [
-        '-NoProfile',
-        '-Command',
-        `Expand-Archive -Path '${archivePath}' -DestinationPath '${tmpDir}' -Force`,
-      ]);
+      extractZip(archivePath, tmpDir);
     } else {
       execFileSync('tar', ['-xzf', archivePath, '-C', tmpDir]);
     }
@@ -145,16 +167,38 @@ async function main() {
 
   if (missing.length === 0) {
     console.log('[prepare-sidecar] All sidecar binaries already present.');
+  } else {
+    const shasumsUrl = `https://nodejs.org/dist/${NODE_VERSION}/SHASUMS256.txt`;
+    console.log(`[prepare-sidecar] Fetching ${shasumsUrl}...`);
+    const shasumsText = await fetchText(shasumsUrl);
+
+    for (const triple of missing) {
+      await prepareTriple(triple, shasumsText);
+    }
+  }
+
+  makeUniversalMac(triples);
+}
+
+/**
+ * `tauri build --target universal-apple-darwin` looks for one sidecar for both chips,
+ * `node-universal-apple-darwin`. CI stopped at "Failed to copy external binaries: resource path
+ * binaries/node-universal-apple-darwin doesn't exist" (2026-12-06). With both Mac binaries
+ * prepared, they are joined with Apple's lipo, which exists only on macOS, where a universal
+ * build runs.
+ */
+function makeUniversalMac(triples) {
+  if (!triples.includes('aarch64-apple-darwin') || !triples.includes('x86_64-apple-darwin')) return;
+  const arm = path.join(BINARIES_DIR, TRIPLE_CONFIG['aarch64-apple-darwin'].outFile);
+  const intel = path.join(BINARIES_DIR, TRIPLE_CONFIG['x86_64-apple-darwin'].outFile);
+  const universal = path.join(BINARIES_DIR, 'node-universal-apple-darwin');
+  if (process.platform !== 'darwin') {
+    console.log('[prepare-sidecar] Not on macOS: the universal Mac sidecar is made on a Mac (lipo).');
     return;
   }
-
-  const shasumsUrl = `https://nodejs.org/dist/${NODE_VERSION}/SHASUMS256.txt`;
-  console.log(`[prepare-sidecar] Fetching ${shasumsUrl}...`);
-  const shasumsText = await fetchText(shasumsUrl);
-
-  for (const triple of missing) {
-    await prepareTriple(triple, shasumsText);
-  }
+  execFileSync('lipo', ['-create', '-output', universal, arm, intel], { stdio: 'inherit' });
+  fs.chmodSync(universal, 0o755);
+  console.log(`[prepare-sidecar] Staged ${universal} (arm64 + x86_64)`);
 }
 
 main().catch((err) => {

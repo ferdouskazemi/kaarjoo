@@ -213,6 +213,84 @@ export class PoliteHttpClient {
     return result;
   }
 
+  /**
+   * A small binary-safe GET for pages and images (company logos): robots.txt is checked for
+   * every hop, redirects are followed by hand (at most `maxRedirects`), the body stops at
+   * `maxBytes`, and the per-host queue is the same one the job searches use. Nothing is cached
+   * here; callers keep their own copy.
+   */
+  public async fetchLimited(
+    url: string,
+    options: {
+      maxBytes: number;
+      timeoutMs?: number;
+      accept?: string;
+      rateLimitPerMinute?: number;
+      maxRedirects?: number;
+      signal?: AbortSignal;
+    }
+  ): Promise<{ status: number; url: string; contentType: string; body: Buffer; truncated: boolean }> {
+    let current = new URL(url);
+    const maxRedirects = options.maxRedirects ?? 3;
+    for (let hop = 0; ; hop++) {
+      if (current.protocol !== 'https:' && current.protocol !== 'http:') {
+        throw new Error(`PoliteCrawler: unsupported URL ${current.toString()}`);
+      }
+      await this.ensureRobotsAllowed(current);
+      const target = current;
+      const queue = this.getQueueForDomain(target.hostname, options.rateLimitPerMinute ?? 30, 2);
+      const res = await queue.add(async () => {
+        const timeout = AbortSignal.timeout(options.timeoutMs ?? 8000);
+        const response = await fetch(target, {
+          redirect: 'manual',
+          headers: {
+            'User-Agent': this.defaultUserAgent,
+            Accept: options.accept ?? 'text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5',
+          },
+          signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
+        });
+        const location = response.headers.get('location');
+        if (response.status >= 300 && response.status < 400 && location) {
+          await response.body?.cancel();
+          return { kind: 'redirect' as const, to: new URL(location, target) };
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let truncated = false;
+        if (response.body) {
+          const reader = response.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > options.maxBytes) {
+              truncated = true;
+              chunks.push(Buffer.from(value.subarray(0, value.byteLength - (size - options.maxBytes))));
+              await reader.cancel();
+              break;
+            }
+            chunks.push(Buffer.from(value));
+          }
+        }
+        return {
+          kind: 'done' as const,
+          status: response.status,
+          url: target.toString(),
+          contentType: (response.headers.get('content-type') || '').toLowerCase(),
+          body: Buffer.concat(chunks) as Buffer,
+          truncated,
+        };
+      });
+      if (!res) throw new Error(`PoliteCrawler: Request was aborted or cancelled for ${target.toString()}`);
+      if (res.kind === 'done') {
+        const { kind: _kind, ...done } = res;
+        return done;
+      }
+      if (hop >= maxRedirects) throw new Error(`PoliteCrawler: too many redirects for ${url}`);
+      current = res.to;
+    }
+  }
+
   public clearCache(): void {
     this.cache.clear();
   }

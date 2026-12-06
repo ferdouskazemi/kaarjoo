@@ -60,3 +60,15 @@ describe('Deterministic Contact Extractor', () => {
     expect(contact?.phone).toBeUndefined();
   });
 });
+
+describe('labelled location', () => {
+  it('reads "Location:" in English and Persian, inline, after a bar, or on the next line', async () => {
+    // Regression for 2026-12-01: the location was never read (0 of 34 golden résumés).
+    const { extractLabelledLocation } = await import('../contact.js');
+    expect(extractLabelledLocation('Jane Doe\nLocation: Kabul, Afghanistan\nEmail: jane@example.com')).toBe('Kabul, Afghanistan');
+    expect(extractLabelledLocation('QA Lead | Email: m@example.com | Location:\nDubai, UAE')).toBe('Dubai, UAE');
+    expect(extractLabelledLocation('آدرس: تهران، ایران')).toBe('تهران، ایران');
+    expect(extractLabelledLocation('Location: Berlin, Germany | Phone: +49 1')).toBe('Berlin, Germany');
+    expect(extractLabelledLocation('Jane Doe\nSenior Engineer at Kabul Bank')).toBeUndefined();
+  });
+});

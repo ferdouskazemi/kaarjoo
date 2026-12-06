@@ -108,6 +108,15 @@ export function formatStopReason(
   if (stopReason === 'browser_error') {
     return t('queue.stopReasons.browser_error');
   }
+  if (stopReason === 'job_closed') {
+    return t('queue.stopReasons.job_closed');
+  }
+  if (stopReason === 'submit_unverified') {
+    const shown = stopMessage?.split('The form shows:')[1]?.trim();
+    return shown
+      ? `${t('queue.stopReasons.submit_unverified')} ${t('queue.formShows', { errors: shown })}`
+      : t('queue.stopReasons.submit_unverified');
+  }
   if (stopMessage) {
     const friendly = formatUserFriendlyError(stopMessage, t);
     if (friendly !== stripTechnicalNoise(stopMessage)) {

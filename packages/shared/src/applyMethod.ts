@@ -32,7 +32,8 @@ const DEDICATED_FILLER_ATS = new Set(['greenhouse', 'lever', 'ashby', 'workable'
  * Aggregators whose listing links to the employer's form (followed by packages/ats applyLink).
  * Not yet sampled live by the fillability audit; reclassify if it shows otherwise.
  */
-const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf']);
+// Inside Higher Ed's job page links to the institution's own application (ADR 0002).
+const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'hackernews', 'eures', 'insidehighered']);
 
 /**
  * Sources where automation is not allowed, needs the user's own account, or never reached an
@@ -42,6 +43,8 @@ const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf']);
 const MANUAL_SOURCES = new Set([
   'workday',
   'linkedin',
+  // A job the person pasted (2026-12-06): applied to where they found it.
+  'pasted',
   'indeed',
   'assist',
   'himalayas',
@@ -49,8 +52,22 @@ const MANUAL_SOURCES = new Set([
   'remotive',
   'workingnomads',
   'weworkremotely',
+  // Its terms ask that every apply button goes to the Jobicy job URL.
+  'jobicy',
+  // Academic boards with their own application accounts (ADR 0002).
+  'academicjobsonline',
+  'mathjobs',
+  'econjobmarket',
+  // University portals with their own applicant accounts (ADR 0002, Phase 5).
+  'ucrecruit',
+  'csucareers',
+  'academicworkday',
+  // Feeds only: its pages sit behind bot detection, so the person opens the posting (2026-12-05).
+  'higheredjobs',
+  // Universities' own career sites with their own applicant accounts (2026-12-05).
+  'academicoracle',
 ]);
-const MANUAL_HOSTS = [/(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
+const MANUAL_HOSTS = [/(^|\.)ycombinator\.com$/, /(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
 
 function hostOf(url?: string | null): string | null {
   if (!url) return null;

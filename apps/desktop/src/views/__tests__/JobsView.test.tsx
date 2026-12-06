@@ -9,6 +9,7 @@ const applicationsPrepareMock = vi.fn();
 const applicationsFillMock = vi.fn();
 const jobsSearchMock = vi.fn();
 const jobsGetAllMock = vi.fn();
+const jobsCompanyLogosMock = vi.fn();
 
 const { SAVED_JOBS } = vi.hoisted(() => {
   const job = (id: string, title: string, score: number, atsType: string, applyUrl: string) => ({
@@ -57,6 +58,7 @@ vi.mock('../../bindings.js', () => ({
     settingsGetAll: vi.fn().mockResolvedValue({ status: 'ok', data: {} }),
     jobsGetAll: (...args: unknown[]) => jobsGetAllMock(...args),
     jobsSearch: (...args: unknown[]) => jobsSearchMock(...args),
+    jobsCompanyLogos: (...args: unknown[]) => jobsCompanyLogosMock(...args),
     applicationsPrepare: (...args: unknown[]) => applicationsPrepareMock(...args),
     applicationsFill: (...args: unknown[]) => applicationsFillMock(...args),
     applicationsGetAll: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
@@ -81,7 +83,14 @@ vi.mock('react-i18next', async () => {
 });
 
 import { JobsView } from '../JobsView.js';
+import { resetSearchScanStore, useSearchScanStore } from '../../stores/searchScanStore.js';
+
+// The page always shows the search bar, which reads the list of 4,000 US colleges once: on a busy
+// computer (the whole suite at once) the first test that renders it takes more than 5 s.
+vi.setConfig({ testTimeout: 20_000 });
 import { useBatchStore } from '../../stores/batchStore.js';
+import { resetLogoStore } from '../../stores/logoStore.js';
+import { commands } from '../../bindings.js';
 
 async function flush() {
   await act(async () => {
@@ -102,6 +111,13 @@ describe('JobsView: choose jobs and start a batch', () => {
     jobsSearchMock.mockReset();
     jobsGetAllMock.mockReset();
     jobsGetAllMock.mockResolvedValue({ status: 'ok', data: SAVED_JOBS });
+    jobsCompanyLogosMock.mockReset();
+    jobsCompanyLogosMock.mockImplementation(async (items: Array<{ company: string }>) => ({
+      status: 'ok',
+      data: items.map((i) => ({ company: i.company, dataUrl: null })),
+    }));
+    resetLogoStore();
+    resetSearchScanStore();
     useBatchStore.getState().dismiss();
   });
 
@@ -184,6 +200,31 @@ describe('JobsView: choose jobs and start a batch', () => {
     expect(dialog.textContent).not.toContain('Review Mode Apply');
   });
 
+  it('lists a role posted in several cities once and applies to that one posting only', async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    jobsGetAllMock.mockResolvedValueOnce({
+      status: 'ok',
+      data: [
+        { ...base, id: 'clera_sf', company: 'Clera', title: 'Founding Engineer', location: 'San Francisco', matchScore: 80 },
+        { ...base, id: 'clera_nyc', company: 'Clera', title: 'Founding Engineer', location: 'New York', matchScore: 86 },
+        { ...base, id: 'clera_sea', company: 'Clera', title: 'Founding Engineer', location: 'Seattle', matchScore: 82 },
+      ],
+    });
+    applicationsPrepareMock.mockResolvedValue({ status: 'ok', data: [{ id: 'a1', jobId: 'clera_nyc' }] });
+    applicationsFillMock.mockResolvedValue({ status: 'ok', data: [] });
+    await render();
+    expect(rowTitles()).toHaveLength(1);
+    expect(tabCount('Good matches')).toBe(1);
+    expect(container.textContent).toContain('Also in 2 other locations');
+
+    const selectAll = container.querySelector('input[aria-label="Select all jobs in this list"]') as HTMLInputElement;
+    await act(async () => selectAll.click());
+    const startBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Prepare & apply (1)'));
+    await act(async () => startBtn!.click());
+    await flush();
+    expect(applicationsPrepareMock).toHaveBeenCalledWith(['clera_nyc']); // the best match, once
+  });
+
   const setTabAll = () => {
     const allTab = Array.from(container.querySelectorAll('[role="tab"], button')).find((b) => b.textContent?.startsWith('All jobs')) as HTMLElement;
     allTab.click();
@@ -211,5 +252,181 @@ describe('JobsView: choose jobs and start a batch', () => {
     expect(applicationsPrepareMock).toHaveBeenCalledWith(['j_top', 'j_low']);
     expect(applicationsFillMock).toHaveBeenCalledWith(['a_top', 'a_low']);
     expect(useBatchStore.getState().phase).toBe('filling');
+  });
+
+  it("shows the board's posting date, labels old postings, filters by age and sorts newest first", async () => {
+    // Regression for 2026-12-01: the date shown was the day Kaarjoo first saw the job.
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'old', company: 'Old Co', title: 'Frontend Engineer A', postedAt: daysAgo(120), matchScore: 95 },
+        { ...base, id: 'fresh', company: 'Fresh Co', title: 'Frontend Engineer B', postedAt: daysAgo(3), matchScore: 80 },
+        { ...base, id: 'nodate', company: 'Nodate Co', title: 'Frontend Engineer C', postedAt: null, matchScore: 85 },
+      ],
+    });
+    await render();
+    const rows = () => rowTitles();
+    // Newest posting first by default (owner's request), undated last.
+    expect(rows().map((r) => r.match(/(Old|Fresh|Nodate) Co/)?.[1])).toEqual(['Fresh', 'Old', 'Nodate']);
+    const old = rows().find((r) => r.includes('Old Co'))!;
+    expect(old).toContain('Old posting');
+    expect(old).toMatch(/Posted .*months? ago/);
+    expect(rows().find((r) => r.includes('Fresh Co'))).not.toContain('Old posting');
+    expect(rows().find((r) => r.includes('Nodate Co'))).toContain('No posting date');
+
+    const sort = container.querySelector('select[aria-label="Sort"]') as HTMLSelectElement;
+    await act(async () => {
+      sort.value = 'match';
+      sort.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(rows()[0]).toContain('Old Co'); // best match first
+
+    const posted = container.querySelector('select[aria-label="Posted"]') as HTMLSelectElement;
+    await act(async () => {
+      posted.value = '30';
+      posted.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain('Fresh Co');
+  });
+
+  it('puts the newest posting first and breaks ties by match score', async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    const day = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'lower', company: 'Lower Co', title: 'Frontend Engineer A', postedAt: day, matchScore: 70 },
+        { ...base, id: 'higher', company: 'Higher Co', title: 'Frontend Engineer B', postedAt: day, matchScore: 90 },
+        { ...base, id: 'older', company: 'Older Co', title: 'Frontend Engineer C', postedAt: new Date(Date.now() - 9 * 86_400_000).toISOString(), matchScore: 99 },
+      ],
+    });
+    await render();
+    expect(rowTitles().map((r) => r.match(/(Lower|Higher|Older) Co/)?.[1])).toEqual(['Higher', 'Lower', 'Older']);
+  });
+
+  it("shows each company's logo, and initials when it has none", async () => {
+    const pixel = 'data:image/png;base64,iVBORw0KGgo=';
+    jobsCompanyLogosMock.mockImplementation(async (items: Array<{ company: string }>) => ({
+      status: 'ok',
+      data: items.map((i) => ({ company: i.company, dataUrl: i.company === 'Company j_top' ? pixel : null, small: false })),
+    }));
+    await render();
+    await flush();
+    const requested = jobsCompanyLogosMock.mock.calls.flatMap((c) => c[0] as Array<{ company: string; canonicalUrl: string }>);
+    expect(requested.map((r) => r.company).sort()).toEqual(['Company j_low', 'Company j_manual', 'Company j_top']);
+    expect(requested.find((r) => r.company === 'Company j_top')?.canonicalUrl).toBe('https://boards.greenhouse.io/acme/jobs/2');
+    const topRow = Array.from(container.querySelectorAll('ul[role="list"] li')).find((li) => li.textContent?.includes('Senior Frontend Engineer'))!;
+    expect(topRow.querySelector('[data-testid="company-logo"] img')?.getAttribute('src')).toBe(pixel);
+    const lowRow = Array.from(container.querySelectorAll('ul[role="list"] li')).find((li) => li.textContent?.includes('Frontend Engineer (low)'))!;
+    expect(lowRow.querySelector('[data-testid="company-logo"]')).toBeNull();
+    expect(lowRow.textContent).toContain('C'); // the initial instead
+  });
+
+  it('marks the jobs the latest search found for the first time and filters to them', async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'seen', company: 'Seen Co', title: 'Frontend Engineer A', firstSeen: '2026-11-20 10:00:00' },
+        { ...base, id: 'new1', company: 'New Co', title: 'Frontend Engineer B', firstSeen: '2026-12-02 08:00:00' },
+        { ...base, id: 'new2', company: 'Newer Co', title: 'Frontend Engineer C', firstSeen: '2026-12-02 08:00:20' },
+      ],
+    });
+    await render();
+    const rows = () => rowTitles();
+    expect(rows().find((r) => r.includes('New Co'))).toContain('New');
+    expect(rows().find((r) => r.includes('Seen Co'))).not.toMatch(/\bNew\b/);
+    const newChip = Array.from(container.querySelectorAll('button[aria-pressed]')).find((b) => b.textContent?.startsWith('New'))!;
+    expect(newChip.textContent).toContain('2');
+    await act(async () => (newChip as HTMLButtonElement).click());
+    expect(rows()).toHaveLength(2);
+    expect(rows().join(' ')).not.toContain('Seen Co');
+  });
+
+  it('shows the jobs a running search finds at the top of the one list, not in a second panel', async () => {
+    // 2026-12-05: the jobs appeared twice, in a "Found N jobs" panel and in the list.
+    let finish: (v: unknown) => void = () => {};
+    jobsSearchMock.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    await render();
+    const find = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Find new jobs'))!;
+    await act(async () => find.click());
+    await flush();
+    await act(async () => useSearchScanStore.getState().addJobs([{ id: 'arr1', title: 'Chemistry Lecturer', company: 'Example College', location: 'Example City, CA', arrivedAt: Date.now() }]));
+    await flush();
+    const list = container.querySelector('ul[aria-label="Jobs arriving now"]');
+    expect(list?.textContent).toContain('Chemistry Lecturer');
+    expect(list?.textContent).toContain('scoring…');
+    expect(container.textContent).not.toMatch(/Found d+ jobs ·/); // no second panel
+    await act(async () => finish({ status: 'ok', data: { jobs: [], sources: [] } }));
+    await flush();
+    expect(container.querySelector('ul[aria-label="Jobs arriving now"]')).toBeNull();
+  });
+
+  it('says how many new jobs a search found', async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    const before = [{ ...base, id: 'old1', company: 'Old Co', title: 'Frontend Engineer A' }];
+    const after = [...before, { ...base, id: 'n1', company: 'N1', title: 'Frontend Engineer B', matchScore: 90 }, { ...base, id: 'n2', company: 'N2', title: 'Frontend Engineer C', matchScore: 30 }];
+    jobsGetAllMock.mockResolvedValue({ status: 'ok', data: before });
+    jobsSearchMock.mockResolvedValue({ status: 'ok', data: { jobs: [], sources: [] } });
+    await render();
+    jobsGetAllMock.mockResolvedValue({ status: 'ok', data: after });
+    const find = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Find new jobs'))!;
+    await act(async () => find.click());
+    await flush();
+    await flush();
+    expect(jobsSearchMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 300 }));
+    expect(container.textContent).toContain('Found 2 new jobs; 1 of them good matches.');
+  });
+
+  it('names a site that was too slow to finish instead of treating it as fine', async () => {
+    // 2026-12-05: a slow board ran out of time with no jobs and the search said nothing.
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    jobsGetAllMock.mockResolvedValue({ status: 'ok', data: [{ ...base, id: 'old1', company: 'Old Co', title: 'Frontend Engineer A' }] });
+    jobsSearchMock.mockResolvedValue({
+      status: 'ok',
+      data: {
+        jobs: [],
+        sources: [
+          { id: 'greenhouse:acme', status: 'ok', error: null, name: 'Acme', timedOut: null },
+          { id: 'csucareers', status: 'failed', error: 'CSU Careers did not finish within 45 s', name: 'CSU Careers', timedOut: true },
+        ],
+      },
+    });
+    await render();
+    const find = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Find new jobs'))!;
+    await act(async () => find.click());
+    await flush();
+    await flush();
+    expect(container.textContent).toContain('CSU Careers was slow and did not finish, so some of its jobs may be missing.');
+    expect(container.textContent).not.toMatch(/job source failed/); // a slow site is not counted as an error too
+  });
+
+  it("marks a job whose conditions the profile does not meet, using the Application answers", async () => {
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    // Every reader of the settings (the list and the search bar) gets the same answers.
+    const settingsMock = commands.settingsGetAll as unknown as { mockResolvedValue: (v: unknown) => void };
+    settingsMock.mockResolvedValue({
+      status: 'ok',
+      data: { 'pref.answers': JSON.stringify({ visa_sponsorship: 'Yes' }) },
+    });
+    jobsGetAllMock.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { ...base, id: 'novisa', company: 'NoVisa Co', title: 'Frontend Engineer A', descriptionMarkdown: `Requirements:
+- React
+
+We are unable to provide visa sponsorship.` },
+        { ...base, id: 'fine', company: 'Fine Co', title: 'Frontend Engineer B', descriptionMarkdown: `Requirements:
+- React` },
+      ],
+    });
+    await render();
+    await flush();
+    expect(rowTitles().find((r) => r.includes('NoVisa Co'))).toContain('No visa sponsorship');
+    expect(rowTitles().find((r) => r.includes('Fine Co'))).not.toContain('visa');
+    settingsMock.mockResolvedValue({ status: 'ok', data: {} });
   });
 });

@@ -115,6 +115,7 @@ export class RemotiveAdapter implements SourceAdapter {
             jobType: item.job_type,
             salaryText: item.salary,
             cachedDescription: item.description,
+            companyLogoUrl: item.company_logo || undefined,
           },
         };
 

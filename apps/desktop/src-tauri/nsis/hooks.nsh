@@ -10,17 +10,9 @@
   SetOutPath "$INSTDIR"
   File /nonfatal "..\..\WebView2Loader.dll"
 
-  ; Start fresh on install/reinstall: wipe local DB and runtime state while preserving downloaded AI models
-  Delete "$APPDATA\com.kaarjoo.desktop\kaarjoo.db"
-  Delete "$APPDATA\com.kaarjoo.desktop\kaarjoo.db-wal"
-  Delete "$APPDATA\com.kaarjoo.desktop\kaarjoo.db-shm"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\sources"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\exports"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\screenshots"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\browser-sessions"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\browser_sessions"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\embeddings"
-  RMDir /r "$APPDATA\com.kaarjoo.desktop\logs"
+  ; The person's data (profile, documents, jobs, applications, models) is kept on install and on
+  ; every update (2026-12-05, before production: the 2026-11-29 "start fresh" wipe would erase each
+  ; user's data at every update). Starting over is the app's own "Clear profile" / reset.
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

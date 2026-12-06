@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { htmlToMarkdown } from '@kaarjoo/adapters';
+import { htmlToMarkdown, normalizePostingDate } from '@kaarjoo/adapters';
 
 export function extractDescriptionMarkdownFromRaw(raw: any): string {
   const existing = typeof raw.descriptionMarkdown === 'string' ? raw.descriptionMarkdown.trim() : '';
@@ -61,7 +61,8 @@ export function toJobPostingDto(raw: any) {
     sourceId: raw.sourceId || 'directory',
     sourceName: raw.sourceName || raw.company || 'Company Board',
     canonicalUrl,
-    applyUrl: raw.applyUrl || canonicalUrl,
+    // Hacker News posts link to the employer's own page; the post itself stays the listing.
+    applyUrl: raw.applyUrl || raw.extra?.employerApplyUrl || canonicalUrl,
     title: raw.title,
     company: raw.company,
     location: raw.location ?? null,
@@ -70,13 +71,24 @@ export function toJobPostingDto(raw: any) {
     salary: raw.salary ?? null,
     descriptionMarkdown,
     requirements: Array.isArray(raw.requirements) ? raw.requirements : [],
-    postedAt: raw.postedAt ?? null,
-    expiresAt: raw.expiresAt ?? null,
+    postedAt: normalizePostingDate(raw.postedAt),
+    expiresAt: normalizePostingDate(raw.expiresAt ?? raw.extra?.expiresAt),
     atsType: raw.atsType || raw.sourceId || 'generic',
     contentHash:
       raw.contentHash ||
       createHash('sha256').update(`${raw.company || ''}|${raw.title || ''}|${canonicalUrl}`).digest('hex'),
     simHash: raw.simHash ?? null,
     matchScore: raw.matchScore ?? null,
+    // The employer's logo when the job board's own feed names one (only https images).
+    companyLogoUrl: httpsUrl(raw.companyLogoUrl ?? raw.extra?.companyLogoUrl),
   };
+}
+
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    return new URL(value).protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
 }

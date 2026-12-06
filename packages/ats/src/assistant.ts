@@ -42,6 +42,14 @@ export const SAVED_ANSWER_QUESTIONS: Record<string, string> = {
   years_of_experience: 'How many years of relevant work experience do you have?',
   experience_years: 'How many years of relevant work experience do you have?',
   pronouns: 'What are your pronouns?',
+  travel: 'Are you willing to travel for work?',
+  preferred_name: 'What name do you prefer to be called?',
+  current_company: 'Who is your current or most recent employer?',
+  current_title: 'What is your current or most recent job title?',
+  education_school: 'Which school or university did you attend?',
+  education_degree: 'What is the highest degree you have earned?',
+  education_field: 'What was your field of study or major?',
+  education_end_year: 'What year did you graduate?',
 };
 
 const NEVER_ASSISTED = /^(consent|eeo_|resume$|cover_letter$)/;

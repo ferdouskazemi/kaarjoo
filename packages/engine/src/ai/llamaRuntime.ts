@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   getLlama,
   LlamaChatSession,
@@ -34,8 +36,104 @@ export interface StructuredGenerationOutput<T> {
   tokensPerSec: number;
 }
 
+// Defined before the class: `defaultLlamaRuntime` below is created while this module loads, and
+// its `gpuFailed` initializer used to read GPU_FAILURE_MEMORY_MS before that const existed, so
+// the remembered GPU failure was silently ignored in the app (2026-12-01).
+/**
+ * Where a GPU model-load failure is remembered, so later launches go straight to the CPU instead
+ * of crashing the graphics driver again (Vulkan "device lost" seen on 2026-12-01).
+ */
+function gpuFailureFlagPath(): string | null {
+  const dir = process.env.KAARJOO_APP_DATA_DIR?.trim();
+  return dir ? path.join(dir, 'ai-gpu-failed.json') : null;
+}
+
+/** The GPU is tried again after this long, in case a driver update fixed it. */
+const GPU_FAILURE_MEMORY_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Starting the GPU backend (Vulkan, CUDA, Metal) longer than this counts as a GPU failure. */
+const GPU_START_TIMEOUT_MS = 30_000;
+/** Loading a model and its context on the GPU longer than this counts as a GPU failure. */
+const GPU_LOAD_TIMEOUT_MS = 120_000;
+
+/** The promise's value, or a rejection with `message` after `ms` (the promise itself is left to finish). */
+export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+function gpuFailureRemembered(): boolean {
+  const file = gpuFailureFlagPath();
+  if (!file || !fs.existsSync(file)) return false;
+  try {
+    const at = Date.parse(String((JSON.parse(fs.readFileSync(file, 'utf8')) as { at?: unknown }).at));
+    return Number.isFinite(at) && Date.now() - at < GPU_FAILURE_MEMORY_MS;
+  } catch (err) {
+    console.warn(`[ai] Could not read the remembered GPU failure; trying the GPU again: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
+function rememberGpuFailure(err: unknown): void {
+  const file = gpuFailureFlagPath();
+  if (!file) return;
+  try {
+    fs.writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), error: err instanceof Error ? err.message : String(err) }));
+  } catch (writeErr) {
+    console.warn('[ai] Could not remember the GPU failure:', writeErr instanceof Error ? writeErr.message : String(writeErr));
+  }
+}
+
+/**
+ * JSON cut off mid-way ('{"experiences":[{...},{...},{"title":"Eng'): cut after the last finished
+ * element and close what is still open. undefined when nothing complete is left.
+ */
+export function repairTruncatedJson(text: string): unknown | undefined {
+  const cuts: Array<{ at: number; open: string[] }> = [];
+  const open: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === String.fromCharCode(92)) escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') open.push('}');
+    else if (ch === '[') open.push(']');
+    else if (ch === '}' || ch === ']') {
+      open.pop();
+      cuts.push({ at: i + 1, open: [...open] });
+    }
+  }
+  for (let k = cuts.length - 1; k >= 0; k--) {
+    const candidate = text.slice(0, cuts[k].at) + [...cuts[k].open].reverse().join('');
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Try an earlier cut.
+    }
+  }
+  return undefined;
+}
+
 export class LocalLlamaRuntime {
   private llama: Llama | null = null;
+  /** A llama.cpp instance without GPU, used once the GPU failed to load a model. */
+  private cpuLlama: Llama | null = null;
+  /** Set once the GPU failed to load a model; remembered across launches (gpuFailureFlagPath). */
+  private gpuFailed = gpuFailureRemembered();
+  /** A model call did not answer in time this session: the models are not used again until restart. */
+  private hung = false;
+  /** The instance that loaded the current instruct model (grammars must be created with it). */
+  private instructLlama: Llama | null = null;
   private instructModel: LlamaModel | null = null;
   private instructContext: LlamaContext | null = null;
   private activeInstructMeta: ModelRuntimeStatus | null = null;
@@ -45,6 +143,31 @@ export class LocalLlamaRuntime {
   private activeEmbeddingMeta: ModelRuntimeStatus | null = null;
 
   private idleTimer: NodeJS.Timeout | null = null;
+  /**
+   * One model call at a time per model: the context has a single sequence, so a second call
+   * while one runs failed with "No sequences left" (2026-12-01: résumé reading during job
+   * ranking fell back to the rules). Calls now wait their turn.
+   */
+  private instructQueue: Promise<unknown> = Promise.resolve();
+  private embeddingQueue: Promise<unknown> = Promise.resolve();
+
+  /** Model calls running or waiting; the idle unload waits until this is 0. */
+  private activeCalls = 0;
+
+  private inTurn<T>(queue: 'instruct' | 'embedding', fn: () => Promise<T>): Promise<T> {
+    const prev = queue === 'instruct' ? this.instructQueue : this.embeddingQueue;
+    this.activeCalls++;
+    const tracked = () =>
+      fn().finally(() => {
+        this.activeCalls--;
+        this.resetIdleTimer();
+      });
+    const run = prev.then(tracked, tracked);
+    const settled = run.catch(() => undefined);
+    if (queue === 'instruct') this.instructQueue = settled;
+    else this.embeddingQueue = settled;
+    return run;
+  }
   private idleTimeoutMs = 5 * 60 * 1000; // 5 minutes idle auto-unload
   private lastMetrics: { modelId: string; tokensPerSec: number; durationMs: number; updatedAt: string } | null = null;
 
@@ -60,6 +183,12 @@ export class LocalLlamaRuntime {
     }
     if (this.idleTimeoutMs > 0 && (this.instructModel || this.embeddingModel)) {
       this.idleTimer = setTimeout(() => {
+        // A long answer on the CPU can outlast the idle time: unloading then disposed the model
+        // mid-answer ("Object is disposed", 2026-12-02, reading the owner's résumé).
+        if (this.activeCalls > 0) {
+          this.resetIdleTimer();
+          return;
+        }
         void this.unloadAll();
       }, this.idleTimeoutMs);
       this.idleTimer.unref?.();
@@ -67,18 +196,107 @@ export class LocalLlamaRuntime {
   }
 
   private async ensureLlama(): Promise<Llama> {
+    // A GPU remembered as failed is not touched at all (starting it again could hang the driver).
+    if (this.gpuFailed) return this.ensureCpuLlama();
     if (!this.llama) {
-      this.llama = await getLlama();
+      try {
+        this.llama = await withTimeout(getLlama(), GPU_START_TIMEOUT_MS, `Starting the GPU took longer than ${GPU_START_TIMEOUT_MS / 1000} s`);
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.startsWith('Starting the GPU')) throw err;
+        this.gpuFailed = true;
+        rememberGpuFailure(err);
+        console.warn(`[ai] ${err.message}; running models on the CPU instead.`);
+        return this.ensureCpuLlama();
+      }
     }
     return this.llama;
   }
 
+  private async ensureCpuLlama(): Promise<Llama> {
+    if (!this.cpuLlama) this.cpuLlama = await getLlama({ gpu: false });
+    return this.cpuLlama;
+  }
+
   public isInstructModelAvailable(preferredTier?: ModelTier): boolean {
+    if (this.hung) return false;
     return Boolean(findInstalledModel('instruct', preferredTier));
   }
 
+  /**
+   * A model call that did not answer in time (a GPU driver that hangs): the models are left alone
+   * for the rest of this session, so rankings use the rules at once, and the GPU is remembered as
+   * failed, so the next start runs the models on the CPU.
+   */
+  public markHung(reason: string): void {
+    if (this.hung) return;
+    this.hung = true;
+    if (!this.gpuFailed) {
+      this.gpuFailed = true;
+      rememberGpuFailure(new Error(reason));
+    }
+    console.warn(`[ai] ${reason}; the local models are not used again until the app restarts.`);
+  }
+
+  /**
+   * True when models run on the CPU (no usable GPU, or the GPU failed and is remembered as
+   * failed). A model call then takes seconds, so callers skip optional uses of the model.
+   */
+  public async usesCpuOnly(): Promise<boolean> {
+    if (this.gpuFailed) return true;
+    try {
+      return (await this.ensureLlama()).gpu === false;
+    } catch {
+      return true;
+    }
+  }
+
+  public instructModelInfo(): { id: string; sizeBytes: number } | undefined {
+    const meta = findInstalledModel('instruct');
+    return meta ? { id: meta.id, sizeBytes: meta.sizeBytes } : undefined;
+  }
+
   public isEmbeddingModelAvailable(): boolean {
+    if (this.hung) return false;
     return Boolean(findInstalledModel('embedding'));
+  }
+
+  /**
+   * Loads a model and creates its context on the GPU. If that fails for any reason (not enough
+   * video memory, or a driver error such as Vulkan "device lost", whose message is only "Failed
+   * to load model"), it loads the model on the CPU with a separate GPU-free instance and keeps
+   * using the CPU for the rest of the session. A CPU failure is reported as is.
+   */
+  private async loadWithCpuFallback<C>(
+    llama: Llama,
+    modelPath: string,
+    createContext: (model: LlamaModel) => Promise<C>
+  ): Promise<{ model: LlamaModel; context: C; llama: Llama }> {
+    if (!this.gpuFailed) {
+      let model: LlamaModel | null = null;
+      try {
+        // A GPU that hangs instead of failing (seen 2026-12-05: the ranking waited over ten
+        // minutes) counts as failed after GPU_LOAD_TIMEOUT_MS; the late load, if any, is dropped.
+        return await withTimeout(
+          (async () => {
+            model = await llama.loadModel({ modelPath });
+            return { model, context: await createContext(model), llama };
+          })(),
+          GPU_LOAD_TIMEOUT_MS,
+          `Loading on the GPU took longer than ${GPU_LOAD_TIMEOUT_MS / 1000} s`
+        );
+      } catch (err) {
+        // The model, if it loaded before the failure (TypeScript cannot see the assignment above).
+        await (model as LlamaModel | null)?.dispose().catch(() => {});
+        this.gpuFailed = true;
+        rememberGpuFailure(err);
+        console.warn(
+          `[ai] Loading on the GPU failed (${err instanceof Error ? err.message : String(err)}); running models on the CPU instead.`
+        );
+      }
+    }
+    if (!this.cpuLlama) this.cpuLlama = await getLlama({ gpu: false });
+    const cpuModel = await this.cpuLlama.loadModel({ modelPath, gpuLayers: 0 });
+    return { model: cpuModel, context: await createContext(cpuModel), llama: this.cpuLlama };
   }
 
   public async getHardwareReport(): Promise<AiHardwareReport> {
@@ -96,7 +314,24 @@ export class LocalLlamaRuntime {
     };
   }
 
-  private async ensureInstructSession(preferredTier?: ModelTier): Promise<{
+  /** In-flight loads, so requests arriving together share one model load. */
+  private instructLoading: Promise<{ llama: Llama; context: LlamaContext; meta: ModelRuntimeStatus }> | null = null;
+  private embeddingLoading: Promise<{ embeddingContext: LlamaEmbeddingContext; meta: ModelRuntimeStatus }> | null = null;
+
+  private ensureInstructSession(preferredTier?: ModelTier): Promise<{
+    llama: Llama;
+    context: LlamaContext;
+    meta: ModelRuntimeStatus;
+  }> {
+    if (!this.instructLoading) {
+      this.instructLoading = this.loadInstructSession(preferredTier).finally(() => {
+        this.instructLoading = null;
+      });
+    }
+    return this.instructLoading;
+  }
+
+  private async loadInstructSession(preferredTier?: ModelTier): Promise<{
     llama: Llama;
     context: LlamaContext;
     meta: ModelRuntimeStatus;
@@ -110,24 +345,37 @@ export class LocalLlamaRuntime {
 
     if (this.instructModel && this.instructContext && this.activeInstructMeta?.id === meta.id) {
       this.resetIdleTimer();
-      return { llama, context: this.instructContext, meta };
+      // Grammars must come from the instance that loaded the model (GPU or the CPU fallback).
+      return { llama: this.instructLlama ?? llama, context: this.instructContext, meta };
     }
 
     await this.unloadInstruct();
 
-    this.instructModel = await llama.loadModel({
-      modelPath: meta.localPath,
-    });
-    this.instructContext = await this.instructModel.createContext({
-      contextSize: Math.min(meta.contextSize, 8192),
-    });
+    const loaded = await this.loadWithCpuFallback(llama, meta.localPath, (model) =>
+      model.createContext({ contextSize: Math.min(meta.contextSize, 8192) })
+    );
+    this.instructModel = loaded.model;
+    this.instructContext = loaded.context;
+    this.instructLlama = loaded.llama;
     this.activeInstructMeta = meta;
     this.resetIdleTimer();
 
-    return { llama, context: this.instructContext, meta };
+    return { llama: loaded.llama, context: this.instructContext, meta };
   }
 
-  private async ensureEmbeddingContext(): Promise<{
+  private ensureEmbeddingContext(): Promise<{
+    embeddingContext: LlamaEmbeddingContext;
+    meta: ModelRuntimeStatus;
+  }> {
+    if (!this.embeddingLoading) {
+      this.embeddingLoading = this.loadEmbeddingContext().finally(() => {
+        this.embeddingLoading = null;
+      });
+    }
+    return this.embeddingLoading;
+  }
+
+  private async loadEmbeddingContext(): Promise<{
     embeddingContext: LlamaEmbeddingContext;
     meta: ModelRuntimeStatus;
   }> {
@@ -144,17 +392,20 @@ export class LocalLlamaRuntime {
 
     await this.unloadEmbedding();
 
-    this.embeddingModel = await llama.loadModel({
-      modelPath: meta.localPath,
-    });
-    this.embeddingContext = await this.embeddingModel.createEmbeddingContext();
+    const loaded = await this.loadWithCpuFallback(llama, meta.localPath, (model) => model.createEmbeddingContext());
+    this.embeddingModel = loaded.model;
+    this.embeddingContext = loaded.context;
     this.activeEmbeddingMeta = meta;
     this.resetIdleTimer();
 
     return { embeddingContext: this.embeddingContext, meta };
   }
 
-  public async generateStructured<T>(options: StructuredGenerationOptions<T>): Promise<StructuredGenerationOutput<T>> {
+  public generateStructured<T>(options: StructuredGenerationOptions<T>): Promise<StructuredGenerationOutput<T>> {
+    return this.inTurn('instruct', () => this.generateStructuredNow(options));
+  }
+
+  private async generateStructuredNow<T>(options: StructuredGenerationOptions<T>): Promise<StructuredGenerationOutput<T>> {
     const { llama, context, meta } = await this.ensureInstructSession(options.preferredTier);
     const grammar = await llama.createGrammarForJsonSchema(options.jsonSchema as any);
     const sequence = context.getSequence();
@@ -177,7 +428,16 @@ export class LocalLlamaRuntime {
     }
 
     const durationMs = Math.max(1, performance.now() - start);
-    const parsedJson = grammar.parse(rawResponse);
+    let parsedJson: unknown;
+    try {
+      parsedJson = grammar.parse(rawResponse);
+    } catch (err) {
+      // An answer cut off at maxTokens: keep every entry that was finished (2026-12-02: a table
+      // résumé lost its whole AI reading this way).
+      const repaired = repairTruncatedJson(rawResponse);
+      if (repaired === undefined) throw err;
+      parsedJson = repaired;
+    }
     const data = options.parseResult ? options.parseResult(parsedJson) : (parsedJson as T);
 
     // Approximate token count cleanly using ~4 chars/token if exact tokenizer count isn't requested
@@ -201,7 +461,11 @@ export class LocalLlamaRuntime {
     };
   }
 
-  public async embedText(text: string): Promise<{ vector: Float32Array; modelId: string }> {
+  public embedText(text: string): Promise<{ vector: Float32Array; modelId: string }> {
+    return this.inTurn('embedding', () => this.embedTextNow(text));
+  }
+
+  private async embedTextNow(text: string): Promise<{ vector: Float32Array; modelId: string }> {
     const { embeddingContext, meta } = await this.ensureEmbeddingContext();
     try {
       const embedding = await embeddingContext.getEmbeddingFor(text);
@@ -221,6 +485,7 @@ export class LocalLlamaRuntime {
       await this.instructModel.dispose().catch(() => {});
       this.instructModel = null;
     }
+    this.instructLlama = null;
     this.activeInstructMeta = null;
   }
 
@@ -246,6 +511,10 @@ export class LocalLlamaRuntime {
     if (this.llama) {
       await this.llama.dispose().catch(() => {});
       this.llama = null;
+    }
+    if (this.cpuLlama) {
+      await this.cpuLlama.dispose().catch(() => {});
+      this.cpuLlama = null;
     }
   }
 }

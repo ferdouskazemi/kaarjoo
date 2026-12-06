@@ -30,7 +30,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { classifyRoleFamily, type CompanyBoard, type DirectoryManifest } from '../../packages/shared/src/index.js';
 import { US_COMPANY_CANDIDATES } from './us-companies.js';
 import { isUsLocation, isRemoteLocation, nonUsCountry } from './locations.js';
@@ -69,6 +69,8 @@ interface VerifyResult {
   name?: string;
   postings?: Posting[];
   error?: string;
+  /** A Lever board on Lever's EU servers (jobs.eu.lever.co). */
+  eu?: boolean;
 }
 
 // ---------------------------------------------------------------- args & cache
@@ -82,6 +84,18 @@ const CACHE_DIR = resolve(argValue('--cache') ?? join(tmpdir(), 'kaarjoo-directo
 const SKIP_CC = args.includes('--skip-cc');
 const WITH_WORKABLE = args.includes('--with-workable');
 const LIMIT = argValue('--limit') ? Number(argValue('--limit')) : Infinity;
+/**
+ * --extend: keep the current directory and add only the boards from EXTEND_LISTS it does not
+ * have yet, verified the same way. Much faster than a full rebuild, and every board found before
+ * (Common Crawl, GitHub lists) stays.
+ */
+const EXTEND = args.includes('--extend');
+/**
+ * --refresh-facts: check every board already in the directory again and recount its openings,
+ * remote share and role families (after the role-family classifier learns new families), dropping
+ * boards that no longer have MIN_OPENINGS open postings.
+ */
+const REFRESH = args.includes('--refresh-facts');
 mkdirSync(CACHE_DIR, { recursive: true });
 
 const VERIFY_CACHE_PATH = join(CACHE_DIR, 'verify-cache.json');
@@ -261,7 +275,87 @@ const GITHUB_LISTS = [
 ];
 const CC_HOSTS = ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co', 'jobs.ashbyhq.com', 'apply.workable.com'];
 
+/** MIT-licensed public board lists read by --extend (both checked on 2026-12-02). */
+const EXTEND_LISTS: Array<{ source: string; ats: DirAts; url: string; format: 'jobsync' | 'csv' }> = [
+  ...(['greenhouse', 'lever', 'ashby'] as DirAts[]).map((ats) => ({
+    source: 'jobsync',
+    ats,
+    url: `https://raw.githubusercontent.com/Gsync/jobsync/main/src/lib/scraper/${ats}/companies.json`,
+    format: 'jobsync' as const,
+  })),
+  ...(['greenhouse', 'lever', 'ashby'] as DirAts[]).map((ats) => ({
+    source: 'ats-scrapers',
+    ats,
+    url: `https://raw.githubusercontent.com/kalil0321/ats-scrapers/HEAD/ats-companies/${ats}.csv`,
+    format: 'csv' as const,
+  })),
+];
+
+/** Rows of a simple CSV file (quoted cells may hold commas and doubled quotes). */
+export function csvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const cells: string[] = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quoted) {
+        if (ch === '"' && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else if (ch === '"') quoted = false;
+        else cur += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') {
+        cells.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    cells.push(cur);
+    rows.push(cells);
+  }
+  return rows;
+}
+
+async function collectExtendCandidates(): Promise<Record<string, number>> {
+  const perSource: Record<string, number> = {};
+  for (const list of EXTEND_LISTS) {
+    const before = candidates.size;
+    const text = await getText(list.url);
+    if (!text) {
+      console.warn(`  ! ${list.url} unavailable`);
+      continue;
+    }
+    if (list.format === 'jobsync') {
+      try {
+        for (const b of JSON.parse(text) as { name?: string; token?: string }[]) if (b.token) addCandidate(list.ats, b.token, list.source, b.name);
+      } catch {
+        console.warn(`  ! ${list.url} is not valid JSON`);
+      }
+    } else {
+      const [header = [], ...rows] = csvRows(text);
+      const iName = header.indexOf('name');
+      const iSlug = header.indexOf('slug');
+      if (iSlug < 0) continue;
+      for (const r of rows) if (r[iSlug]) addCandidate(list.ats, r[iSlug], list.source, iName >= 0 ? r[iName] || undefined : undefined);
+    }
+    perSource[list.source] = (perSource[list.source] ?? 0) + candidates.size - before;
+  }
+  return perSource;
+}
+
+function loadExistingDirectory(): CompanyBoard[] {
+  return JSON.parse(gunzipSync(readFileSync(join(OUT_DIR, 'directory.json.gz'))).toString('utf-8')) as CompanyBoard[];
+}
+
 async function collectCandidates(): Promise<Record<string, number>> {
+  if (EXTEND) return collectExtendCandidates();
+  if (REFRESH) {
+    for (const b of loadExistingDirectory()) addCandidate(b.atsType as DirAts, b.boardSlug, 'existing', b.name);
+    return { existing: candidates.size };
+  }
   const perSource: Record<string, number> = {};
   const count = (source: string, before: number) => (perSource[source] = candidates.size - before);
 
@@ -381,11 +475,21 @@ async function fetchBoard(ats: DirAts, slug: string): Promise<VerifyResult> {
     };
   }
   if (ats === 'lever') {
-    const res = await getJson(`https://api.lever.co/v0/postings/${s}?mode=json`);
+    let res = await getJson(`https://api.lever.co/v0/postings/${s}?mode=json`);
+    let eu = false;
+    // Boards hosted in the EU answer 404 on the US servers.
+    if (res.status === 404) {
+      const euRes = await getJson(`https://api.eu.lever.co/v0/postings/${s}?mode=json`);
+      if (Array.isArray(euRes.body)) {
+        res = euRes;
+        eu = true;
+      }
+    }
     if (!Array.isArray(res.body)) return { ok: false, status: res.status };
     return {
       ok: true,
       status: res.status,
+      eu: eu || undefined,
       postings: (res.body as Record<string, unknown>[]).map((j) => {
         const cat = (j.categories ?? {}) as Record<string, unknown>;
         const all = Array.isArray(cat.allLocations) ? (cat.allLocations as string[]).join('; ') : '';
@@ -519,6 +623,12 @@ async function main() {
   console.log('1/4 Collecting candidate boards…');
   const perSource = await collectCandidates();
   console.log(`  ${candidates.size} candidates`, perSource);
+  const existing = EXTEND ? loadExistingDirectory() : [];
+  if (EXTEND) {
+    const have = new Set(existing.map((b) => `${b.atsType}:${b.boardSlug}`.toLowerCase()));
+    for (const [key, c] of candidates) if (have.has(`${c.ats}:${c.slug}`)) candidates.delete(key);
+    console.log(`  ${candidates.size} not in the current directory (${existing.length} boards)`);
+  }
 
   console.log('2/4 Verifying boards against the ATS APIs…');
   const list = Array.from(candidates.values()).slice(0, LIMIT);
@@ -557,7 +667,7 @@ async function main() {
       domain: employerDomain(postings),
       atsType: c.ats,
       boardSlug: c.slug,
-      boardUrl: BOARD_URL[c.ats](c.slug),
+      boardUrl: c.ats === 'lever' && r.eu ? `https://jobs.eu.lever.co/${c.slug}` : BOARD_URL[c.ats](c.slug),
       country: facts.topCountry,
       active: true,
       lastSyncedAt: verifiedAt,
@@ -580,11 +690,31 @@ async function main() {
     if (!prev || b.jobCount > prev.jobCount) byEmployer.set(key, b);
   }
   const unique = Array.from(byEmployer.values()).sort((a, b) => b.jobCount - a.jobCount || a.id.localeCompare(b.id));
-  const us = unique.filter((b) => b.country === 'US');
-  const nonUsCap = Math.floor((us.length * (1 - US_TARGET_SHARE)) / US_TARGET_SHARE);
-  const nonUs = unique.filter((b) => b.country !== 'US').slice(0, nonUsCap);
-  const selected = [...us, ...nonUs].sort((a, b) => b.jobCount - a.jobCount || a.id.localeCompare(b.id));
-  console.log(`  ${unique.length} verified employers → ${us.length} US + ${nonUs.length} non-US kept`);
+  const byJobs = (a: { jobCount: number; id: string }, b: { jobCount: number; id: string }) => b.jobCount - a.jobCount || a.id.localeCompare(b.id);
+  let selected: (typeof boards)[number][];
+  if (REFRESH) {
+    // Same boards, fresh facts: every board that still answers with enough openings stays.
+    selected = [...boards].sort(byJobs);
+    console.log(`  ${selected.length} boards still open (of ${candidates.size})`);
+  } else if (EXTEND) {
+    // New employers only. US boards and remote-friendly boards anywhere are kept (remote seekers
+    // outside the US apply to them); other non-US boards stay capped as in a full build.
+    const known = new Set(existing.map((b) => b.name.toLowerCase().replace(/[^a-z0-9]/g, '')));
+    const fresh = unique.filter((b) => !known.has(b.name.toLowerCase().replace(/[^a-z0-9]/g, '') || b.id));
+    const newUs = fresh.filter((b) => b.country === 'US');
+    const remoteFriendly = fresh.filter((b) => b.country !== 'US' && (b.remoteShare ?? 0) >= 0.15);
+    const onsiteCap = Math.floor((newUs.length * (1 - US_TARGET_SHARE)) / US_TARGET_SHARE);
+    const onsite = fresh.filter((b) => b.country !== 'US' && (b.remoteShare ?? 0) < 0.15).slice(0, onsiteCap);
+    console.log(`  ${fresh.length} new employers → ${newUs.length} US + ${remoteFriendly.length} remote-friendly non-US + ${onsite.length} other non-US added`);
+    selected = [...existing.map((b) => ({ ...b, _sources: ['existing'] })), ...newUs, ...remoteFriendly, ...onsite].sort(byJobs);
+  } else {
+    const us = unique.filter((b) => b.country === 'US');
+    const nonUsCap = Math.floor((us.length * (1 - US_TARGET_SHARE)) / US_TARGET_SHARE);
+    const nonUs = unique.filter((b) => b.country !== 'US').slice(0, nonUsCap);
+    selected = [...us, ...nonUs].sort(byJobs);
+    console.log(`  ${unique.length} verified employers → ${us.length} US + ${nonUs.length} non-US kept`);
+  }
+  const us = selected.filter((b) => b.country === 'US');
 
   console.log('4/4 Writing directory…');
   const directory: CompanyBoard[] = selected.map(({ _sources, ...b }) => b);
@@ -601,7 +731,8 @@ async function main() {
       'Well-known US employers (scripts/directory/us-companies.ts), slugs verified on the ATS APIs',
       'Public GitHub job lists: SimplifyJobs, vanshb03, poteto/hiring-without-whiteboards',
       'Common Crawl URL index (keyless CDX API) for Greenhouse, Lever, Ashby and Workable hosts',
-      'Verified live against the keyless public APIs of Greenhouse, Lever, Ashby and Workable',
+      'Verified live against the keyless public APIs of Greenhouse, Lever (US and EU servers), Ashby and Workable',
+      ...(EXTEND || REFRESH ? ['MIT-licensed public board lists Gsync/jobsync and kalil0321/ats-scrapers (added with --extend)'] : []),
     ],
     stats: {
       byAts: tally((b) => b.atsType),

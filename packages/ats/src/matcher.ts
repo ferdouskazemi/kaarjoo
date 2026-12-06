@@ -70,6 +70,14 @@ export function matchOption(options: FormFieldOption[], target: string, isEeo: b
     return prefixed.length === 1 ? prefixed[0] : null;
   }
 
+  // 2b. A number ("6" years) against ranges ("0-2", "3-5 years", "5+ years", "More than 10")
+  if (/^\d+(\.\d+)?$/.test(normalizedTarget)) {
+    const n = Number(normalizedTarget);
+    const inRange = validOptions.filter((opt) => numberFitsOption(n, opt.label));
+    if (inRange.length === 1) return inRange[0];
+    if (inRange.length > 1) return null; // overlapping ranges ("3-5", "5-7"): the user decides
+  }
+
   // 3. Whole-word containment, only for targets long enough to be meaningful
   if (normalizedTarget.length >= 3) {
     const contained = validOptions.filter((opt) => {
@@ -94,6 +102,24 @@ export function matchOption(options: FormFieldOption[], target: string, isEeo: b
     }
   }
   return bestOpt;
+}
+
+/** Whether a number falls in an option such as "3-5 years", "5+", "10 or more", "Less than 1 year" or "6". */
+export function numberFitsOption(n: number, label: string): boolean {
+  const t = label.toLowerCase().replace(/,/g, '').trim();
+  let m = /(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n >= Number(m[1]) && n <= Number(m[2]);
+  m = /(\d+(?:\.\d+)?)\s*(?:\+|or more|and (?:above|up|over)|plus)/.exec(t);
+  if (m) return n >= Number(m[1]);
+  m = /(?:more than|over|greater than|above)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n > Number(m[1]);
+  m = /(?:at least|minimum of)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n >= Number(m[1]);
+  m = /(?:less than|under|fewer than|below)\s*(\d+(?:\.\d+)?)/.exec(t);
+  if (m) return n < Number(m[1]);
+  m = /^(\d+(?:\.\d+)?)(?:\s*(?:years?|yrs?))?$/.exec(t);
+  if (m) return n === Number(m[1]);
+  return false;
 }
 
 const QUESTION_START =
@@ -136,6 +162,7 @@ export const SCREENING_CANONICAL_FIELDS = new Set([
   'us_person',
   'security_clearance',
   'employee_relative',
+  'travel',
 ]);
 
 /**
@@ -159,7 +186,29 @@ export function identifyCanonicalField(field: FormField): string | undefined {
 
   // Files
   if (field.type === 'file') {
-    if (/\b(cover letter|letter|motivation)\b/.test(text)) return 'cover_letter';
+    // Labels are often just "Attach" (Greenhouse: ids resume / cover_letter), so ids count too.
+    const fileHint = `${text} ${normalizeText(`${field.id || ''} ${field.name || ''}`.replace(/[_-]+/g, ' '))}`;
+    // Academic documents (ADR 0002, Phase 7): each its own kind, so a "Transcripts" field never
+    // receives the résumé (it did before: every other upload field was taken for the résumé).
+    if (/\b(teaching (philosophy|statement)|statement of teaching|philosophy of teaching)\b/.test(fileHint)) return 'teaching_philosophy';
+    if (/\b(research (statement|plan|agenda)|statement of research)\b/.test(fileHint)) return 'research_statement';
+    if (/\b(diversity|equity|inclusion|dei)\b/.test(fileHint) && /\b(statement|essay)\b/.test(fileHint)) return 'diversity_statement';
+    if (/\bequivalen(cy|t)\b/.test(fileHint)) return 'equivalency_document';
+    if (/\b(credential|degree|foreign|transcript) evaluation\b|\bnaces\b|\bevaluation report\b/.test(fileHint)) return 'evaluation_document';
+    if (/\btranscripts?\b/.test(fileHint)) return 'transcripts';
+    // A letter someone wrote (uploaded by the user) is not the list of referees (written in the app).
+    if (/\b(letters? of (recommendation|reference)|recommendation letters?|reference letters?)\b/.test(fileHint) && !/\blist of\b/.test(fileHint)) return 'recommendation_letters';
+    if (/\b(list of references|references|referees|recommendation)\b/.test(fileHint)) return 'references_document';
+    // The user's own uploaded photo, license or certificate (2026-12-03), each its own kind.
+    if (/\b(photo(graph)?|picture|headshot|portrait)\b/.test(fileHint)) return 'photo';
+    if (/\blicen[cs]e\b/.test(fileHint)) return 'license_document';
+    if (/\bcertificat\w*\b/.test(fileHint)) return 'certificate_document';
+    // Student evaluations of teaching: the applicant's own summary, uploaded in the app (2026-12-05).
+    if (/\b((student|course|teaching) evaluations?|evaluations? of (teaching|instruction)|student ratings)\b/.test(fileHint)) return 'teaching_evaluations';
+    if (/\b(syllabus|syllabi|writing sample|teaching portfolio)\b/.test(fileHint)) return 'other_document';
+    if (/\b(cover ?letter|letter|motivation)\b/.test(fileHint)) return 'cover_letter';
+    // "Additional attachments (cover letter, portfolio…)": the cover letter is the document to add.
+    if (/\b(additional|other|supporting|optional) (attachments?|documents?|files?)\b|^attachments?$/.test(text)) return 'cover_letter';
     return 'resume';
   }
 
@@ -196,6 +245,9 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   if (has(/\b(us|u s) (citizen|person|national)\b|\bpermanent resident\b|\bgreen card\b|\bexport control(s|led)?\b|\bitar\b|\bear\b/)) return 'us_person';
   if (has(/\b(referred|referral)\b/)) return 'referral';
   if (has(/\brelocat/)) return 'relocation';
+  if (has(/\b(willing|able|open|available|comfortable|prepared) to travel\b|\btravel up to\b|\btravel requirements?\b|\bamount of travel\b|\btravel (for work|for business|as needed|as required)\b/)) {
+    return 'travel';
+  }
   if (has(/\b(in (the )?office|on ?site|in person|hybrid|commut(e|ing))\b/) && question) return 'onsite';
   if (has(/\b(salary|compensation|pay expectations?|desired pay|expected pay|pay range|rate expectations?)\b/)) return 'salary';
   if (has(/\byears of (professional |relevant |related |industry )?experience\b|\bhow many years\b|\b(number|total) of years\b/)) return 'years_of_experience';
@@ -210,8 +262,18 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   if (has(/\bgit ?hub\b/)) return 'github';
   if (has(/\b(portfolio|personal (site|website|page)|website|blog)\b/) && !question) return 'portfolio';
 
+  if (has(/\bhighest (level of )?(education|degree)\b|\b(education|degree) level\b|\blevel of education\b/)) return 'education_degree';
+  // The current employer / title, also when asked as a question ("Where have you most recently worked?")
+  if (has(/\bwhere (have|did|do) you (most recently |currently |last )?work(ed)?\b|\b(who|what) is your (current|most recent) (employer|company)\b|\bcurrent (or most recent )?(company|employer)\b/)) {
+    return 'current_company';
+  }
+  if (has(/\bwhat is your (current|most recent) (job )?(title|role|position)\b/)) return 'current_title';
   // Where the applicant lives, also when asked as a question ("Which US state do you reside in?")
   if (has(/^(state|province|state province|state region|state of residence)$|\bwhich (us |u s )?state\b|\bstate (do|of) (you )?resid/)) return 'state';
+  // "Preferred name" / "Nickname" (not "Preferred last name", which is the last name)
+  if (has(/\bpreferred (first )?name\b|\bnick ?name\b|\bname (you|do you) (go by|prefer)\b|\bprefer(red)? to be called\b/) && !has(/\blegal\b/)) {
+    return 'preferred_name';
+  }
   if (question) return undefined;
 
   // Names
@@ -231,8 +293,13 @@ export function identifyCanonicalField(field: FormField): string | undefined {
   }
 
 
-  // Greenhouse's employment and education blocks use stable ids (company-name-0, title-0, school--0).
+  // Greenhouse's employment and education blocks use stable ids (company-name-0, title-0, school--0,
+  // start-date-month-0 for a job, start-month--0 for a degree).
   const rawId = `${field.id || ''} ${field.name || ''}`.toLowerCase();
+  const eduDate = /(^|\s)(start|end)-(month|year)--\d+\b/.exec(rawId);
+  if (eduDate) return `education_${eduDate[2]}_${eduDate[3]}`;
+  const jobDate = /(^|\s)(start|end)-date-(month|year)-\d+\b/.exec(rawId);
+  if (jobDate) return `experience_${jobDate[2]}_${jobDate[3]}`;
   if (/(^|\s)company-name-\d+\b/.test(rawId)) return 'current_company';
   if (/(^|\s)title-\d+\b/.test(rawId)) return 'current_title';
 

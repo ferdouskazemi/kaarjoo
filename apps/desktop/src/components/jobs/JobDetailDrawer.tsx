@@ -16,6 +16,15 @@ import {
   ThumbsDown,
 } from 'lucide-react';
 import type { DisplayJob } from './JobCard.js';
+import { CompanyAvatar } from './CompanyAvatar.js';
+import { MarkdownText } from '../ui/MarkdownText.js';
+import { JobConditions } from './JobConditions.js';
+import { AcademicPanel, type AcademicFacts } from './AcademicPanel.js';
+import type { UserProfileDto } from '../../bindings.js';
+import { institutionTag, readAcademicPosting, type JobCondition } from '@kaarjoo/shared';
+import { useCollegeDirectory } from '../../utils/academic.js';
+import { InstitutionTag } from '../academic/InstitutionTag.js';
+import type { CompanyLogo } from '../../stores/logoStore.js';
 import { formatNumber } from '../../utils/formatters.js';
 
 interface JobDetailDrawerProps {
@@ -25,11 +34,24 @@ interface JobDetailDrawerProps {
   onFeedback?: (jobId: string, feedback: 'relevant' | 'irrelevant') => void;
   /** 'manual' when Kaarjoo cannot fill this job's form: the main action opens the posting instead. */
   applyMode?: 'auto' | 'manual';
+  /** The company's logo, when the job list has it. */
+  logo?: CompanyLogo | null;
+  /** The ad's conditions judged against the profile (visa, years, degree ...). */
+  conditions?: JobCondition[];
+  /** For the academic panel (ADR 0002): the profile's degrees and the pref.academic answers. */
+  profile?: UserProfileDto | null;
+  academicFacts?: AcademicFacts;
 }
 
-export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto' }) => {
+export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, onApply, onFeedback, applyMode = 'auto', logo, conditions = [], profile, academicFacts }) => {
   const { t, i18n } = useTranslation();
+  const { data: directory } = useCollegeDirectory();
   if (!job) return null;
+
+  // The kind of institution of an academic posting, always shown in the header (owner, 2026-12-03).
+  const institution = readAcademicPosting(job.title, job.descriptionMarkdown ?? '', job.company).role.isAcademic
+    ? institutionTag(job.company, directory?.forJob({ company: job.company, location: job.location, urls: [job.applyUrl, job.canonicalUrl] }))
+    : null;
 
   // Only real match data is shown; a job that has not been scored yet says so instead of a made-up number.
   const score = typeof job.matchScore === 'number' ? job.matchScore : null;
@@ -39,6 +61,8 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
   const breakdown = job.breakdown ?? null;
   const manualOnly = applyMode === 'manual';
   const postingUrl = job.canonicalUrl || job.applyUrl;
+  // A job pasted without its link has an address the app keeps for itself (kaarjoo://pasted/…).
+  const hasPostingLink = /^https?:\/\//i.test(postingUrl ?? '');
 
   return (
     <div
@@ -53,7 +77,9 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
       <div className="w-full max-w-2xl bg-slate-900 border-s border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden animate-slide-left">
         {/* Header */}
         <div className="p-6 border-b border-slate-800 flex items-start justify-between gap-4 bg-slate-900/80 sticky top-0 z-10 backdrop-blur-md">
-          <div className="min-w-0">
+          <div className="min-w-0 flex items-start gap-4">
+            <CompanyAvatar name={job.company} size="lg" logo={logo} />
+            <div className="min-w-0">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-800/50">
                 {job.remoteType === 'remote' ? t('jobs.remoteOnly') : job.remoteType === 'hybrid' ? t('jobs.hybrid') : t('jobs.onSite')}
@@ -61,6 +87,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
               <span className="text-xs px-2 py-0.5 rounded font-mono uppercase text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
                 {t('jobs.atsFilterLabel')} {job.atsType}
               </span>
+              {institution && <InstitutionTag tag={institution} />}
             </div>
             <h2 className="text-xl font-bold text-slate-100 leading-snug">{job.title}</h2>
             <div className="flex items-center gap-3 text-xs text-slate-400 mt-2 flex-wrap">
@@ -73,6 +100,7 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
                 <MapPin className="w-4 h-4 text-slate-400" />
                 {job.location || t('jobs.worldwide')}
               </span>
+            </div>
             </div>
           </div>
 
@@ -87,6 +115,8 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
+          <JobConditions conditions={conditions} />
+          <AcademicPanel job={job} profile={profile} facts={academicFacts} />
           {/* Match Score Card with Breakdown */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between">
@@ -256,25 +286,31 @@ export const JobDetailDrawer: React.FC<JobDetailDrawerProps> = ({ job, onClose, 
               <FileText className="w-4 h-4 text-slate-400" />
               {t('jobs.description')}
             </h4>
-            <div className="prose prose-invert prose-sm max-w-none text-slate-300 text-xs leading-relaxed space-y-4 whitespace-pre-line rounded-xl border border-slate-800/60 bg-slate-950/30 p-5 font-sans">
-              {job.descriptionMarkdown || t('common.loading')}
+            <div className="rounded-xl border border-slate-800/60 bg-slate-950/30 p-5">
+              {job.descriptionMarkdown ? <MarkdownText markdown={job.descriptionMarkdown} /> : <span className="text-xs text-muted">{t('common.loading')}</span>}
             </div>
           </div>
         </div>
 
         {/* Footer CTAs */}
         <div className="p-4 border-t border-slate-800 bg-slate-900/90 flex items-center justify-between gap-3">
-          <a
-            href={postingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/80 text-xs font-medium text-slate-200 transition-colors"
-          >
-            <span>{t('jobs.viewPosting')}</span>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-          </a>
+          {hasPostingLink ? (
+            <a
+              href={postingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/80 text-xs font-medium text-slate-200 transition-colors"
+            >
+              <span>{t('jobs.viewPosting')}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+            </a>
+          ) : (
+            <span />
+          )}
 
-          {manualOnly ? (
+          {!hasPostingLink ? (
+            <span className="text-xs text-slate-400 max-w-xs text-end">{t('jobs.pasted.applyWhereFound')}</span>
+          ) : manualOnly ? (
             <a
               href={postingUrl}
               target="_blank"

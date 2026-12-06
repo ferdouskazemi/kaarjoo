@@ -1,4 +1,5 @@
 import { SkillItem } from '@kaarjoo/shared';
+import { joinWrappedLines } from './wrappedLines.js';
 
 export interface CanonicalSkill {
   escoId: string;
@@ -103,6 +104,12 @@ export const CANONICAL_SKILLS_TAXONOMY: CanonicalSkill[] = [
   { escoId: 'esco_b2b_sales', canonicalName: 'Account Management', category: 'Sales & Marketing', aliases: ['account management', 'lead generation', 'business development', 'فروش'] },
   { escoId: 'esco_adobe_creative', canonicalName: 'Adobe Creative Suite', category: 'Design', aliases: ['photoshop', 'illustrator', 'indesign', 'adobe xd', 'فتوشاپ', 'ایلاستریتور'] },
   { escoId: 'esco_ui_ux', canonicalName: 'UI/UX Design', category: 'Design', aliases: ['ui/ux', 'ui/ux design', 'ux research', 'wireframing', 'prototyping', 'طراحی رابط کاربری'] },
+  // Web marketing tools (the owner's résumé, 2026-12-02: "SEO Improvement", "GTM", "Google Analytics")
+  { escoId: 'esco_seo', canonicalName: 'SEO', category: 'Sales & Marketing', aliases: ['seo', 'search engine optimization', 'search engine optimisation', 'سئو'] },
+  { escoId: 'esco_gtm', canonicalName: 'Google Tag Manager', category: 'Sales & Marketing', aliases: ['google tag manager', 'gtm'] },
+  { escoId: 'esco_google_analytics', canonicalName: 'Google Analytics', category: 'Sales & Marketing', aliases: ['google analytics', 'ga4'] },
+  { escoId: 'esco_ms_teams', canonicalName: 'Microsoft Teams', category: 'Administration', aliases: ['microsoft teams', 'ms teams', 'ms team'] },
+  { escoId: 'esco_chrome_ext', canonicalName: 'Chrome Extensions', category: 'Frontend Frameworks', aliases: ['chrome extension', 'chrome extensions', 'chrome extension development', 'browser extension', 'browser extensions'] },
   { escoId: 'esco_curriculum', canonicalName: 'Curriculum Development', category: 'Education', aliases: ['curriculum development', 'lesson planning', 'classroom management', 'آموزش و تدریس', 'طراحی برنامه درسی'] },
 ];
 
@@ -143,8 +150,10 @@ function splitExplicitSkillLine(line: string): string[] {
     });
 }
 
-export function extractSkills(text: string, explicitSkillsLines?: string[]): SkillItem[] {
-  if (!text.trim() && (!explicitSkillsLines || explicitSkillsLines.length === 0)) return [];
+export function extractSkills(rawText: string, explicitSkillsLines?: string[]): SkillItem[] {
+  if (!rawText.trim() && (!explicitSkillsLines || explicitSkillsLines.length === 0)) return [];
+  // "…, Git, Google" / "Tag Manager, Microsoft Teams, …" is one list with "Google Tag Manager" in it.
+  const text = joinWrappedLines(rawText.split(/\r?\n/)).join('\n');
 
   const lowerText = normalizeForLookup(text);
   const matchedSkills: SkillItem[] = [];
@@ -153,9 +162,12 @@ export function extractSkills(text: string, explicitSkillsLines?: string[]): Ski
 
   const addSkill = (item: SkillItem) => {
     const normName = normalizeForLookup(item.name);
-    if (seenIds.has(item.escoId || item.id) || seenNames.has(normName)) return;
+    // "Map Box" and "MapBox", "Next JS" and "Next.js" are one skill.
+    const compact = normName.replace(/[\s.\-_]+/g, '');
+    if (seenIds.has(item.escoId || item.id) || seenNames.has(normName) || seenNames.has(compact)) return;
     if (item.escoId) seenIds.add(item.escoId);
     seenNames.add(normName);
+    seenNames.add(compact);
     matchedSkills.push(item);
   };
 
@@ -213,5 +225,73 @@ export function extractSkills(text: string, explicitSkillsLines?: string[]): Ski
     }
   }
 
-  return matchedSkills;
+  // 3. A skill list outside the skills section ("Platform: HubSpot, Hotjar, GTM, Map Box, Chart.js"):
+  // when at least two of its items are known skills, the rest are skills too (resume-matcher's
+  // restore_skills_from_markdown). The owner's r\u00e9sum\u00e9 lost Hotjar, GTM and Mapbox this way.
+  const explicit = new Set((explicitSkillsLines ?? []).map((l) => l.trim()));
+  for (const line of text.split(/\r?\n/)) {
+    if (explicit.has(line.trim())) continue;
+    // "Web Design: Tailwind Css, Shadcn UI, Motions" in a r\u00e9sum\u00e9 without a SKILLS heading: a line
+    // labelled as a kind of skill is a skill list however few of its items are known.
+    const labelled = SKILL_LIST_LABEL.test(line.trim()) && !listsSpokenLanguages(line);
+    const tokens = skillListTokens(line, labelled ? 1 : 3)?.flatMap(splitKnownPair);
+    if (!tokens || tokens.length === 0) continue;
+    const known = tokens.map((t) => canonicalFor(t));
+    if (!labelled && known.filter(Boolean).length < 2) continue;
+    tokens.forEach((token, i) => {
+      const canonical = known[i];
+      if (canonical) {
+        addSkill({ id: `skill_${canonical.escoId}`, name: canonical.canonicalName, escoId: canonical.escoId, category: canonical.category });
+        return;
+      }
+      const slug = normalizeForLookup(token).replace(/[^a-z0-9\u0600-\u06ff]+/g, '_').replace(/^_|_$/g, '');
+      if (slug) addSkill({ id: `skill_custom_${slug}`, name: token, category: 'Domain Skill' });
+    });
+  }
+
+  // A one-word item the dictionary does not know, inside a longer skill ("Analytics" next to
+  // "Google Analytics"), is that skill written short.
+  const names = matchedSkills.map((s) => normalizeForLookup(s.name));
+  return matchedSkills.filter((s, i) => {
+    if (s.escoId || /\s/.test(names[i])) return true;
+    return !names.some((other, j) => j !== i && other.split(/\s+/).length > 1 && other.split(/\s+/).includes(names[i]));
+  });
+}
+
+function canonicalFor(token: string): CanonicalSkill | undefined {
+  const norm = normalizeForLookup(token);
+  return CANONICAL_SKILLS_TAXONOMY.find((sk) => normalizeForLookup(sk.canonicalName) === norm || sk.aliases.some((a) => normalizeForLookup(a) === norm));
+}
+
+/** "Frameworks:", "Cloud Technologies:", "Tools:", "Platform:": a line naming a kind of skill. */
+const SKILL_LIST_LABEL =
+  /^(?:(?:programming\s+|coding\s+)?languages|frameworks?(?:\s*(?:&|and)\s*libraries)?|libraries|databases?|cloud(?:\s+(?:technologies|platforms|services))?|platforms?|web\s+(?:design|development)|front[- ]?end|back[- ]?end|sdlc|methodolog(?:y|ies)|tools?(?:\s*(?:&|and)\s*technologies)?|technologies|tech(?:nical)?\s+stack|stack|devops|testing|design\s+tools|cms|version\s+control)\s*[:\uff1a]/i;
+
+const SPOKEN_LANGUAGES =
+  /\b(?:english|persian|farsi|dari|pashto|pashtu|arabic|french|german|spanish|urdu|turkish|russian|chinese|mandarin|hindi|italian|japanese|korean|portuguese|uzbek|tajik|dutch|swedish)\b|\u0627\u0646\u06af\u0644\u06cc\u0633\u06cc|\u0641\u0627\u0631\u0633\u06cc|\u062f\u0631\u06cc|\u067e\u0634\u062a\u0648|\u0639\u0631\u0628\u06cc/i;
+
+/** "Languages: English, Dari" lists spoken languages, not programming languages. */
+function listsSpokenLanguages(line: string): boolean {
+  return /^languages\s*[:\uff1a]/i.test(line.trim()) && SPOKEN_LANGUAGES.test(line);
+}
+
+/** "Typescript/JavaScript" is two known skills; "CI/CD" and "UI/UX" stay one. */
+function splitKnownPair(token: string): string[] {
+  if (!token.includes('/') || canonicalFor(token)) return [token];
+  const parts = token.split('/').map((p) => p.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((p) => canonicalFor(p)) ? parts : [token];
+}
+
+/** The items of a line that reads as a list of short names (3+ items, none a sentence), or null. */
+function skillListTokens(line: string, minItems = 3): string[] | null {
+  const trimmed = line.trim();
+  if (minItems > 1 && !/[,\u060c;|\u2022\u00b7]/.test(trimmed)) return null;
+  const tokens = splitExplicitSkillLine(trimmed)
+    .flatMap((t) => t.split(/\s+&\s+/))
+    .map((t) => t.replace(/[.]+$/, '').trim())
+    .filter(Boolean);
+  // A long item ("Shopify Admin and Theme Editor") is left out; too many of them and it is prose.
+  const short = tokens.filter((t) => t.length <= 30 && t.split(/\s+/).length <= 4);
+  if (short.length < minItems || short.length < tokens.length * (2 / 3)) return null;
+  return short;
 }

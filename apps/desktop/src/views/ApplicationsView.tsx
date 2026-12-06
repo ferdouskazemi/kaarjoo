@@ -16,6 +16,7 @@ import { ApplicationDetailDrawer } from '../components/tracker/ApplicationDetail
 import { DashboardKpisWidget } from '../components/tracker/DashboardKpisWidget.js';
 import { formatNumber } from '../utils/formatters.js';
 import type { ApplicationRecord, ApplicationStatus, AtsType } from '@kaarjoo/shared';
+import { AcademicTrackerPanel } from '../components/academic/AcademicTrackerPanel.js';
 
 export const ApplicationsView: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -99,12 +100,19 @@ export const ApplicationsView: React.FC = () => {
     };
   }, [applications]);
 
+  // A status change the app refuses is shown, not swallowed.
+  const [statusError, setStatusError] = useState<string | null>(null);
   const handleMoveStatus = async (id: string, status: ApplicationStatus) => {
-    if (isUsingDb) {
-      await updateStatusMutation.mutateAsync({ id, status });
-      await refetchApps();
-    } else {
-      updateApplicationStatus(id, status);
+    setStatusError(null);
+    try {
+      if (isUsingDb) {
+        await updateStatusMutation.mutateAsync({ id, status });
+        await refetchApps();
+      } else {
+        updateApplicationStatus(id, status);
+      }
+    } catch (err) {
+      setStatusError(t('tracker.statusChangeFailed', { error: err instanceof Error ? err.message : String(err) }));
     }
   };
 
@@ -218,6 +226,15 @@ export const ApplicationsView: React.FC = () => {
 
       {/* Top Dashboard KPIs Widget */}
       <DashboardKpisWidget kpis={kpis} />
+
+      {/* Faculty pools, academic stages and reminders (ADR 0002, Phase 6) */}
+      <AcademicTrackerPanel applications={dbApplications} />
+
+      {statusError && (
+        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
+          {statusError}
+        </div>
+      )}
 
       {/* Main View Area (Kanban or Table) */}
       {viewMode === 'kanban' ? (

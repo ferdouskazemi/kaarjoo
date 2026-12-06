@@ -24,11 +24,14 @@ import { useApplications, useExecuteReview, useSubmitApplication, useUpdateAppli
 import { useApplicationStore } from '../stores/applicationStore.js';
 import { useProfileStore } from '../stores/profileStore.js';
 import { useAppStore } from '../stores/appStore.js';
+import { usePipelineStore } from '../stores/pipelineStore.js';
+import { LiveDiscoveryBanner } from '../components/pipeline/LiveDiscoveryBanner.js';
 import { commands } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatStopReason, formatUserFriendlyError } from '../utils/errorMessages.js';
 import { resolveSnapshotSrc } from '../utils/media.js';
 import { describeApplication, findReviewWindowHolder } from '../utils/reviewWindow.js';
+import { isInQueue } from '../utils/applicationStatus.js';
 import { Badge } from '../components/ui/Badge.js';
 import { NeedsAnswersCard } from '../components/review/NeedsAnswersCard.js';
 import { Button } from '../components/ui/Button.js';
@@ -39,6 +42,20 @@ export const QueueView: React.FC = () => {
 
   const { demoMode } = useAppStore();
   const { data: dbApplications = [], refetch: refetchApps } = useApplications();
+  const pipelineStatus = usePipelineStore((st) => st.status);
+  const liveCount = usePipelineStore((st) => st.liveJobs.length);
+  // While a search runs (or just ran), its jobs appear here one by one instead of an empty queue.
+  const showLive = pipelineStatus === 'discovering' || pipelineStatus === 'discovered' || (liveCount > 0 && dbApplications.length === 0);
+
+  // The user finished the form themselves (an "Action needed" item): record it as sent.
+  const handleMarkSent = async (id: string) => {
+    const res = await commands.applicationsUpdateStatus(id, 'applied');
+    if (res.status === 'error') {
+      console.error('[queue] Could not mark the application as sent:', res.error);
+      return;
+    }
+    await refetchApps();
+  };
   const { data: dbProfile } = useProfile();
   const { profile: demoProfile } = useProfileStore();
   const profile = dbProfile ?? (demoMode ? demoProfile : null);
@@ -97,7 +114,7 @@ export const QueueView: React.FC = () => {
   }, [refetchApps]);
 
   // Single source of truth: SQLite DB in production; storeApps only when demoMode is explicitly ON
-  const applications: ApplicationRecord[] = (demoMode
+  const applications: ApplicationRecord[] = ((demoMode
     ? storeApps
     : dbApplications.map((a) => ({
         id: a.id,
@@ -126,7 +143,7 @@ export const QueueView: React.FC = () => {
         missingRequiredFields: a.missingRequiredFields ?? [],
         createdAt: a.createdAt,
         updatedAt: a.updatedAt,
-      }))) as ApplicationRecord[];
+      }))) as ApplicationRecord[]).filter((a) => isInQueue(a.status));
 
   const activeAppRaw: ApplicationRecord | undefined =
     applications.find((a) => a.id === activeApplicationId) || applications[0];
@@ -207,6 +224,12 @@ export const QueueView: React.FC = () => {
     setActionError(null);
     try {
       if (isUsingDb) {
+        // Already withdrawn or closed: it only has to leave the queue.
+        const current = dbApplications.find((a) => a.id === id);
+        if (current && !isInQueue(current.status)) {
+          await refetchApps();
+          return;
+        }
         await updateStatusMutation.mutateAsync({ id, status: 'withdrawn' });
         await refetchApps();
       } else {
@@ -349,7 +372,9 @@ export const QueueView: React.FC = () => {
         </div>
       </div>
 
-      {applications.length === 0 ? (
+      {showLive && <LiveDiscoveryBanner />}
+
+      {applications.length === 0 && showLive ? null : applications.length === 0 ? (
         /* Empty State */
         <div className="rounded-2xl border border-[#282828] bg-[#161616] p-16 text-center flex flex-col items-center justify-center max-w-lg mx-auto">
           <Clock className="w-12 h-12 text-[#52525b] mb-4" />
@@ -484,6 +509,17 @@ export const QueueView: React.FC = () => {
                     <Button variant="primary" size="sm" onClick={() => void handleResume(activeApp.id)}>
                       <Play className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{t('queue.resumeInBrowser')}</span>
+                    </Button>
+                  )}
+                  {(activeApp.status === 'needs_user' || activeApp.status === 'failed' || activeApp.status === 'needs_review') && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      title={t('queue.markSentHint')}
+                      onClick={() => void handleMarkSent(activeApp.id)}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('queue.markSent')}</span>
                     </Button>
                   )}
                   <a
@@ -656,7 +692,9 @@ export const QueueView: React.FC = () => {
                               <span>
                                 {activeApp.tailoredResumePath
                                   ? t('queue.resumeAttached')
-                                  : t('queue.noResumeAttached')}
+                                  : (activeApp.reviewChecklist ?? []).some((i) => i.id === 'fallback_original_cv')
+                                    ? t('queue.originalResumeAttached')
+                                    : t('queue.noResumeAttached')}
                               </span>
                             </span>
                             {activeApp.tailoredResumePath && (

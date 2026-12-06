@@ -204,13 +204,16 @@ export class LocalSemanticEmbedder {
 
       const titleSim = Math.max(0, cosineSimilarity(vecCandTitle, vecJobTitle));
       const contentSim = Math.max(0, cosineSimilarity(vecProfileContent, vecJobContent));
-      const rawBlend = titleSim * 0.45 + contentSim * 0.55;
-      const scaledScore = Math.min(100, Math.round(rawBlend * 115));
+      // bge-m3 puts unrelated texts around 0.45-0.55 (measured 2026-12-01, eval/scripts/
+      // measure-ranking-models.ts), so a plain *100 scale pushed unrelated jobs over the "good
+      // match" line. Rescale so ~0.45 reads as unrelated and ~0.85 as a very close match.
+      const titleScore = rescaleNeuralSimilarity(titleSim);
+      const contentScore = rescaleNeuralSimilarity(contentSim);
 
       return {
-        overallSemanticScore: Math.max(0, scaledScore),
-        titleSimilarity: Math.round(titleSim * 100),
-        contentSimilarity: Math.round(contentSim * 100),
+        overallSemanticScore: Math.round(titleScore * 0.45 + contentScore * 0.55),
+        titleSimilarity: titleScore,
+        contentSimilarity: contentScore,
         mode: 'neural',
       };
     } catch {
@@ -218,6 +221,16 @@ export class LocalSemanticEmbedder {
       return { ...fallback, mode: 'tfidf-fallback' };
     }
   }
+}
+
+/** bge-m3 cosine similarity of unrelated vs very close texts (see computeSemanticMatchAsync). */
+export const NEURAL_SIMILARITY_FLOOR = 0.45;
+export const NEURAL_SIMILARITY_CEILING = 0.85;
+
+/** Maps a bge-m3 cosine similarity onto the 0-100 scale the match weights were tuned on. */
+export function rescaleNeuralSimilarity(sim: number): number {
+  const t = (sim - NEURAL_SIMILARITY_FLOOR) / (NEURAL_SIMILARITY_CEILING - NEURAL_SIMILARITY_FLOOR);
+  return Math.round(Math.min(1, Math.max(0, t)) * 100);
 }
 
 export const defaultSemanticEmbedder = new LocalSemanticEmbedder();

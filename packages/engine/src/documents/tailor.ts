@@ -1,3 +1,4 @@
+import { yearsOfExperience } from '@kaarjoo/shared';
 import type {
   CoverLetter,
   JobPosting,
@@ -109,6 +110,20 @@ export function tailorSkillCategories(
  * Tailors a user profile for a specific job posting.
  * Reorders relevant skills and achievements while preserving all original factual facts.
  */
+/** A summary built from résumé facts only: the title, whole years (overlap-aware) and matched skills. */
+export function factualSummary(language: string, title: string, years: number, skills: string[]): string {
+  if (language === 'fa') {
+    const role = title || 'متخصص';
+    const exp = years >= 1 ? ` با ${years} سال سابقهٔ کاری` : '';
+    const sk = skills.length > 0 ? ` مهارت‌های اصلی: ${skills.join('، ')}.` : '';
+    return `${role}${exp}.${sk}`.trim();
+  }
+  const role = title || 'Professional';
+  const exp = years >= 1 ? ` with ${years}+ year${years === 1 ? '' : 's'} of experience` : '';
+  const sk = skills.length > 0 ? ` Key skills: ${skills.join(', ')}.` : '';
+  return `${role}${exp}.${sk}`.trim();
+}
+
 export function tailorResume(
   profile: UserProfile,
   job: JobPosting,
@@ -149,9 +164,12 @@ export function tailorResume(
   // Tailor skill categories
   const skillCategories = tailorSkillCategories(profile, jobKeywords);
 
-  // Tailored Summary
-  const years = Math.max(1, profile.experiences?.length ? profile.experiences.length * 2 : 3);
-  const primaryTitle = profile.targetTitles[0] || (profile.experiences?.[0]?.title) || 'Software Engineer';
+  // Tailored Summary: only facts from the résumé. Before 2026-12-02 the years were "number of
+  // jobs x 2" (the owner's four overlapping jobs became "8+ years" against ~4 real ones) and every
+  // summary said "architecting resilient software systems", whatever the job.
+  const yearsFact = yearsOfExperience(profile.experiences ?? []);
+  const years = yearsFact ? yearsFact.years : 0;
+  const primaryTitle = profile.targetTitles[0] || profile.experiences?.[0]?.title || '';
   const topMatchedSkills = canonicalSkills
     .map((s) => s.canonicalName)
     .filter((name) =>
@@ -159,15 +177,7 @@ export function tailorResume(
     )
     .slice(0, 4);
 
-  const summary = profile.summary
-    ? profile.summary
-    : language === 'fa'
-      ? `مهندس نرم‌افزار با بیش از ${years} سال سابقه در طراحی و پیاده‌سازی سیستم‌های مقیاس‌پذیر. متخصص در ${topMatchedSkills.join(
-          ' و '
-        )} با تمرکز بر تحویل کدهای پایدار و بهینه‌سازی عملکرد.`
-      : `Results-driven ${primaryTitle} with ${years}+ years of experience architecting resilient software systems. Specializing in ${topMatchedSkills.join(
-          ', '
-        )} with a proven track record of shipping scalable, high-availability solutions.`;
+  const summary = profile.summary ? profile.summary : factualSummary(language, primaryTitle, years, topMatchedSkills);
 
   return {
     id: `tailored_${profile.id}_${job.id}`,

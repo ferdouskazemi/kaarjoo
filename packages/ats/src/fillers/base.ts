@@ -1,6 +1,8 @@
 import { Page } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { createHash } from 'node:crypto';
 import {
   AtsType,
   FormField,
@@ -219,8 +221,10 @@ export abstract class BaseAtsFiller {
     if (field.type === 'file') {
       const filePath = String(mapping.value);
       if (!filePath || !fs.existsSync(filePath)) throw new Error(`Resume file not found: ${filePath}`);
-      await target.setInputFiles(filePath);
-      this.lastUploadedFiles.set(field.selector, path.basename(filePath));
+      // The employer sees the uploaded file's name: use "Jane Doe - Resume.pdf", not the stored name.
+      const uploadPath = mapping.uploadName ? copyForUpload(filePath, mapping.uploadName) : filePath;
+      await target.setInputFiles(uploadPath);
+      this.lastUploadedFiles.set(field.selector, path.basename(uploadPath));
       return;
     }
 
@@ -235,8 +239,21 @@ export abstract class BaseAtsFiller {
       if (!option?.selector) throw new Error(`No option of "${field.label}" matches "${String(mapping.value)}"`);
       const optionEl = page.locator(option.selector).first();
       const tag = await optionEl.evaluate((el) => el.tagName.toLowerCase());
-      if (tag === 'input') await optionEl.check({ force: true });
-      else await optionEl.click();
+      if (tag !== 'input') {
+        await optionEl.click();
+        return;
+      }
+      try {
+        await optionEl.check({ force: true });
+      } catch {
+        // Styled checkboxes (Lever's multi-select) ignore a direct check: click the label instead.
+        await optionEl.evaluate((el) => {
+          const input = el as HTMLInputElement;
+          const label = input.id ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`) : input.closest('label');
+          ((label as HTMLElement | null) ?? input).click();
+        });
+        if (!(await optionEl.isChecked())) throw new Error(`Could not tick "${option.label}" for "${field.label}"`);
+      }
       return;
     }
 
@@ -259,10 +276,16 @@ export abstract class BaseAtsFiller {
     const input = page.locator(field.selector).first();
     const wanted = mapping.option?.label ?? String(mapping.value);
     const candidates = [wanted, ...(mapping.alternatives ?? [])];
-    await input.click({ timeout: 4000 });
+    try {
+      await input.click({ timeout: 2500 });
+    } catch {
+      // Something (another menu) covers it: open it from the keyboard instead.
+      await input.focus();
+      await page.keyboard.press('ArrowDown').catch(() => {});
+    }
     const isTextInput = await input.evaluate((el) => el.tagName === 'INPUT');
     // Typing filters long lists (schools, countries); yes/no lists are short enough to read directly.
-    if (isTextInput && !mapping.eeo && (field.options?.length ?? 0) !== 2) await input.fill(wanted);
+    if (isTextInput && !mapping.eeo && (field.options?.length ?? 0) !== 2) await input.fill(mapping.searchText ?? wanted);
 
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(attempt === 0 ? 300 : 700);
@@ -276,6 +299,8 @@ export abstract class BaseAtsFiller {
       if (pick) {
         await page.locator(`${scope} [role="option"]`).nth(Number(pick.value)).click();
         await page.waitForTimeout(150);
+        // What the form now shows is the option picked ("Austin, Texas, United States").
+        mapping.option = { label: pick.label, value: pick.label };
         return;
       }
     }
@@ -340,13 +365,22 @@ export abstract class BaseAtsFiller {
     return { value: await el.inputValue() };
   }
 
-  /** When the file input is gone after an upload, the file's name shown in its place. */
-  private async uploadedFileNameOnPage(page: Page, field: FormField): Promise<string> {
-    const text = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+  /**
+   * When the file input is gone after an upload, the file's name shown in its place. Greenhouse
+   * uploads the file first and shows the name only when done, so this waits up to 10 s
+   * (2026-12-01: a résumé read back right after attaching was reported as failed).
+   */
+  private async uploadedFileNameOnPage(page: Page, field: FormField, waitMs = 10_000): Promise<string> {
     const names = [path.basename(field.placeholder || ''), ...(this.lastUploadedFiles.get(field.selector) ? [this.lastUploadedFiles.get(field.selector)!] : [])].filter(Boolean);
-    const found = names.find((n) => text.includes(n));
-    if (found) return found;
-    throw new Error(`Element not found for selector: ${field.selector}`);
+    const deadline = Date.now() + (names.length ? waitMs : 0);
+    for (;;) {
+      const text = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
+      const found = names.find((n) => text.includes(n));
+      if (found) return found;
+      if (Date.now() >= deadline) break;
+      await page.waitForTimeout(500);
+    }
+    throw new Error(`The uploaded file did not appear on the form (looked for ${names.join(', ') || field.selector})`);
   }
 
   /**
@@ -386,7 +420,7 @@ export abstract class BaseAtsFiller {
         ? mapping.option
           ? mapping.option.label
           : field.type === 'file'
-          ? path.basename(String(mapping.value))
+          ? mapping.uploadName ?? path.basename(String(mapping.value))
           : String(mapping.value)
         : undefined;
 
@@ -556,6 +590,35 @@ export abstract class BaseAtsFiller {
     return { success: false };
   }
 
+  /**
+   * Error messages the form shows (a required field left empty, a file still uploading, "Please
+   * complete the CAPTCHA"...), so the user is told why a submit did not go through.
+   */
+  async readFormErrors(page: Page): Promise<string[]> {
+    try {
+      return await page.evaluate(() => {
+        const visible = (el: Element) => {
+          const box = (el as HTMLElement).getBoundingClientRect();
+          const style = getComputedStyle(el as HTMLElement);
+          return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+        };
+        const nodes = Array.from(
+          document.querySelectorAll('[role="alert"], [aria-live="assertive"], .error, .errors, .field-error, .error-message, [class*="error" i], [id*="error" i]')
+        );
+        const texts: string[] = [];
+        for (const el of nodes) {
+          if (!visible(el)) continue;
+          const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t.length >= 3 && t.length <= 200 && !texts.includes(t) && !texts.some((x) => x.includes(t))) texts.push(t);
+          if (texts.length >= 5) break;
+        }
+        return texts;
+      });
+    } catch {
+      return [];
+    }
+  }
+
   async captureScreenshot(page: Page): Promise<string> {
     try {
       const buffer = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 75 });
@@ -574,4 +637,13 @@ function isEmptyValue(field: FormField, value: string): boolean {
 
 function normalizeLoose(v: string): string {
   return v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** A copy of `filePath` named `uploadName` in a private temp folder, for uploading. */
+export function copyForUpload(filePath: string, uploadName: string): string {
+  const dir = path.join(os.tmpdir(), 'kaarjoo-uploads', createHash('sha1').update(filePath).digest('hex').slice(0, 12));
+  fs.mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, uploadName);
+  fs.copyFileSync(filePath, target);
+  return target;
 }

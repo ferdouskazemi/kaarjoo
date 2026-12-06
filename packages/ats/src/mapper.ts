@@ -1,4 +1,6 @@
-import { FormField, FormFieldOption, FilledFieldValue, ReviewChecklistItem, ExperienceItem } from '@kaarjoo/shared';
+import { FormField, FormFieldOption, FilledFieldValue, ReviewChecklistItem, ExperienceItem, yearsOfExperience, degreeLevel, academicQuestionOf, academicAnswerKey } from '@kaarjoo/shared';
+
+export { degreeLevel };
 import { FormFillerContext } from './types.js';
 import { matchOption } from './matcher.js';
 
@@ -12,6 +14,10 @@ export interface MappedFieldInfo {
   alternatives?: string[];
   /** Demographic question: only the decline / prefer-not-to-say option may be chosen. */
   eeo?: boolean;
+  /** File fields: the name the employer sees (e.g. "Jane Doe - Resume.pdf"), not the stored name. */
+  uploadName?: string;
+  /** Dropdowns with a search box: what to type to get suggestions (e.g. just the city). */
+  searchText?: string;
 }
 
 export interface FieldMappingResult {
@@ -39,7 +45,14 @@ export const ANSWER_KEYS: Record<string, string[]> = {
   us_person: ['us_person'],
   security_clearance: ['security_clearance'],
   employee_relative: ['employee_relative'],
+  travel: ['travel'],
 };
+
+/**
+ * Résumé facts the applicant can correct in "Application answers". A value saved under one of
+ * these keys is what forms receive instead of the value read from the résumé.
+ */
+export const CV_OVERRIDE_KEYS = ['current_company', 'current_title', 'education_school', 'education_degree', 'education_field', 'education_end_year'] as const;
 
 const US_STATES: Record<string, string> = {
   AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware',
@@ -77,7 +90,7 @@ function normalizeQuestion(text: string): string {
 export function findAnswerBankMatch(label: string, answers: Record<string, string>): { value: string; confidence: number } | null {
   const normLabel = normalizeQuestion(label);
   if (!normLabel) return null;
-  const entries = Object.entries(answers).filter(([q, a]) => a && !KNOWN_ANSWER_KEYS.has(q));
+  const entries = Object.entries(answers).filter(([q, a]) => a && !KNOWN_ANSWER_KEYS.has(q) && !q.startsWith('academic:'));
 
   for (const [qKey, aVal] of entries) {
     if (normalizeQuestion(qKey) === normLabel) return { value: aVal, confidence: 0.98 };
@@ -102,6 +115,17 @@ export function findAnswerBankMatch(label: string, answers: Record<string, strin
     }
   }
   return bestVal ? { value: bestVal, confidence: Math.min(0.85, 0.6 + bestScore * 0.25) } : null;
+}
+
+/** "Jane Doe - Resume.pdf": a readable upload name built from the applicant's name. */
+export function uploadFileName(fullName: string, kind: string, storedPath?: string): string | undefined {
+  if (!storedPath) return undefined;
+  const ext = (/\.[a-z0-9]{2,5}$/i.exec(storedPath)?.[0] ?? '.pdf').toLowerCase();
+  const name = fullName
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${name ? `${name} - ` : ''}${kind}${ext}`;
 }
 
 /** "Austin, TX, United States" -> "United States"; "Kabul, Afghanistan" -> "Afghanistan". */
@@ -188,7 +212,9 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
   const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
   const location = profile.contact.location || '';
   const currentExp = profile.experiences.find((e: ExperienceItem) => e.isCurrent) || profile.experiences[0];
-  const education = profile.education?.[0] as { institution?: string; degree?: string; field?: string; endDate?: string } | undefined;
+  const education = profile.education?.[0] as
+    | { institution?: string; degree?: string; fieldOfStudy?: string; field?: string; startDate?: string; endDate?: string }
+    | undefined;
   const start = splitDate(currentExp?.startDate);
   const end = splitDate(currentExp?.endDate);
 
@@ -199,7 +225,12 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
     let category: MappedFieldInfo['category'] = 'custom';
     let source: MappedFieldInfo['source'] = 'profile';
     let eeo = false;
+    let uploadName: string | undefined;
+    let searchText: string | undefined;
     const canonical = field.canonicalField;
+    const override =
+      canonical && (CV_OVERRIDE_KEYS as readonly string[]).includes(canonical) ? String(answers[canonical] ?? '').trim() : '';
+    if (override) source = 'preferences';
 
     switch (canonical) {
       case 'first_name':
@@ -214,6 +245,13 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = fullName;
         category = 'contact';
         break;
+      case 'preferred_name': {
+        const preferred = String(answers['preferred_name'] ?? '').trim();
+        value = preferred || firstName || undefined;
+        source = preferred ? 'preferences' : 'profile';
+        category = 'contact';
+        break;
+      }
       case 'email':
         value = profile.contact.email || '';
         category = 'contact';
@@ -222,10 +260,18 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = profile.contact.phone || '';
         category = 'contact';
         break;
-      case 'location':
+      case 'location': {
         value = location;
         category = 'contact';
+        // Place-search dropdowns (Google suggestions on Greenhouse) find "Austin", not the full line.
+        const city = location.split(',')[0]?.trim();
+        const st = usStateFromLocation(location);
+        if (city && city !== location) {
+          searchText = city;
+          alternatives = [st ? `${city}, ${st.name}` : '', st ? `${city}, ${st.code}` : '', city].filter(Boolean);
+        }
         break;
+      }
       case 'country':
         value = countryFromLocation(location);
         category = 'contact';
@@ -249,21 +295,52 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = profile.contact.portfolioUrl || '';
         category = 'contact';
         break;
-      case 'resume':
-        value = tailoredResumePath || undefined;
+      case 'resume': {
+        // For a faculty post the academic CV (when written) is the résumé to send.
+        const cv = context.academicDocuments?.cv;
+        value = cv || tailoredResumePath || undefined;
+        uploadName = uploadFileName(fullName, cv ? 'CV' : 'Resume', cv || tailoredResumePath);
         category = 'documents';
         break;
-      case 'cover_letter':
-        value = coverLetterText || answers['cover_letter'] || undefined;
+      }
+      case 'teaching_philosophy':
+      case 'research_statement':
+      case 'diversity_statement':
+      case 'equivalency_document':
+      case 'references_document':
+      case 'recommendation_letters':
+      case 'other_document':
+      case 'teaching_evaluations':
+      case 'evaluation_document':
+      case 'transcripts':
+      case 'photo':
+      case 'license_document':
+      case 'certificate_document': {
+        // Only a document Kaarjoo has: one the user finished in the app, or their own uploaded
+        // transcript, evaluation, license, certificate or photo; otherwise left for the user.
+        const path = context.academicDocuments?.[canonical];
+        value = path || undefined;
+        uploadName = path ? uploadFileName(fullName, canonical.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), path) : undefined;
         category = 'documents';
-        source = coverLetterText ? 'profile' : 'answer_bank';
+        break;
+      }
+      case 'cover_letter':
+        if (field.type === 'file') {
+          // "Cover letter" / "Additional attachments (cover letter, portfolio…)" upload fields.
+          value = context.coverLetterPath || undefined;
+          uploadName = uploadFileName(fullName, 'Cover Letter', context.coverLetterPath);
+        } else {
+          value = coverLetterText || answers['cover_letter'] || undefined;
+          source = coverLetterText ? 'profile' : 'answer_bank';
+        }
+        category = 'documents';
         break;
       case 'current_company':
-        value = currentExp?.company || undefined;
+        value = override || currentExp?.company || undefined;
         category = 'contact';
         break;
       case 'current_title':
-        value = currentExp?.title || undefined;
+        value = override || currentExp?.title || undefined;
         category = 'contact';
         break;
       case 'experience_start_month':
@@ -284,16 +361,38 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = currentExp ? Boolean(currentExp.isCurrent) : undefined;
         break;
       case 'education_school':
-        value = education?.institution || undefined;
+        value = override || education?.institution || undefined;
         break;
-      case 'education_degree':
-        value = education?.degree || undefined;
+      case 'education_degree': {
+        if (override) {
+          value = override;
+          alternatives = degreeLevel(override)?.names;
+          break;
+        }
+        // The highest degree on the résumé, in the spellings forms use ("Bachelor's Degree").
+        const degrees = (profile.education ?? []) as Array<{ degree?: string }>;
+        const best = degrees
+          .map((d) => ({ raw: d.degree, lvl: degreeLevel(d.degree) }))
+          .sort((a, b) => (b.lvl?.level ?? 0) - (a.lvl?.level ?? 0))[0];
+        value = best?.raw || education?.degree || undefined;
+        alternatives = best?.lvl?.names;
         break;
+      }
       case 'education_field':
-        value = education?.field || undefined;
+        value = override || education?.fieldOfStudy || education?.field || undefined;
         break;
       case 'education_end_year':
-        value = splitDate(education?.endDate).year;
+        value = override || splitDate(education?.endDate).year;
+        break;
+      case 'education_start_month':
+      case 'education_end_month': {
+        const d = splitDate(canonical === 'education_start_month' ? education?.startDate : education?.endDate);
+        value = d.month;
+        alternatives = d.monthNumber ? [d.monthNumber, String(Number(d.monthNumber))] : undefined;
+        break;
+      }
+      case 'education_start_year':
+        value = splitDate(education?.startDate).year;
         break;
       case 'previously_employed':
         value = previouslyEmployedAnswer(field, context);
@@ -316,10 +415,33 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
         value = 'Decline to self-identify';
         break;
       default: {
+        // A faculty-form question (ADR 0002, Phase 7): the user's own answer to it first, then the
+        // answer from the academic check; never the total work years for "years of college teaching".
+        const academicQ = academicQuestionOf(field.label);
+        if (academicQ) {
+          const own = findAnswerBankMatch(field.label, answers);
+          const fromCheck = answers[academicAnswerKey(academicQ)];
+          if (own || fromCheck || academicQ === 'teaching_years') {
+            value = own?.value ?? fromCheck;
+            confidence = own?.confidence ?? 0.8;
+            category = 'screening';
+            source = 'answer_bank';
+            break;
+          }
+        }
         if (canonical && ANSWER_KEYS[canonical]) {
           value = answerFor(canonical, answers);
           category = 'screening';
           source = 'answer_bank';
+          if (value === undefined && canonical === 'years_of_experience') {
+            // Not saved: worked out from the dated jobs on the résumé (overlaps counted once).
+            const computed = yearsOfExperience(profile.experiences);
+            if (computed) {
+              value = String(computed.years);
+              source = 'profile';
+              confidence = 0.85;
+            }
+          }
           break;
         }
         const match = findAnswerBankMatch(field.label, answers);
@@ -333,7 +455,7 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
       }
     }
 
-    const mapping = resolveMapping(field, { value, alternatives, confidence, source, category, eeo });
+    const mapping = resolveMapping(field, { value, alternatives, confidence, source, category, eeo, uploadName, searchText });
     if (mapping) {
       mappedValues.set(field.selector, mapping);
       const displayVal = mapping.option ? mapping.option.label : String(mapping.value);
@@ -397,11 +519,13 @@ export function resolveMapping(
     source: MappedFieldInfo['source'];
     category: MappedFieldInfo['category'];
     eeo?: boolean;
+    uploadName?: string;
+    searchText?: string;
   }
 ): MappedFieldInfo | null {
-  const { value, alternatives, confidence, source, category, eeo } = raw;
+  const { value, alternatives, confidence, source, category, eeo, uploadName, searchText } = raw;
   if (value === undefined || value === '') return null;
-  const base = { confidence, source, category, alternatives, eeo: eeo || undefined };
+  const base = { confidence, source, category, alternatives, eeo: eeo || undefined, uploadName, searchText };
 
   // A single checkbox: tick for yes/true, leave unticked otherwise. Consents never reach here.
   if (field.type === 'checkbox' && !(field.options && field.options.length > 1)) {

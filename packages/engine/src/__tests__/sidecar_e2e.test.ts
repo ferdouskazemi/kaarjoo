@@ -164,3 +164,18 @@ describe('Prompt 9 Real Sidecar End-to-End Flow', () => {
     }
   }, 25000);
 });
+
+describe('real sidecar framing (2026-12-06)', () => {
+  it('answers a request whose text contains U+2028 (one such job had stopped a whole ranking)', async () => {
+    if (!fs.existsSync(bundlePath)) return;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kaarjoo_ls_'));
+    const rpc = new RpcHarness(dir);
+    try {
+      const ping = await rpc.request('system.ping', { note: 'Biology\u2028Laboratory' });
+      expect(ping.status).toBe('ok');
+    } finally {
+      rpc.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

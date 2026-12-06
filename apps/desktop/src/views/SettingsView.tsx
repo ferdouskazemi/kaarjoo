@@ -7,6 +7,7 @@ import { ModelDownloadRow } from '../components/settings/ModelDownloadRow.js';
 import { LANGUAGE_NAMES } from '../i18n/constants.js';
 import { commands, type AiHardwareReportDto, type ModelStatusDto } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
+import { playApplied, setSoundsEnabled, soundsEnabled } from '../utils/sound.js';
 import {
   Cpu,
   Globe,
@@ -36,6 +37,7 @@ export const SettingsView: React.FC = () => {
   const wipeMutation = useWipeAllData();
   const [browserPreference, setBrowserPreference] = useState<'chrome' | 'edge' | 'system'>('system');
   const [isHeadless, setIsHeadless] = useState(true);
+  const [sounds, setSounds] = useState(soundsEnabled);
   const [backupSuccess, setBackupSuccess] = useState(false);
   const [wipeSuccess, setWipeSuccess] = useState(false);
   const [wipeSummary, setWipeSummary] = useState<{
@@ -237,6 +239,25 @@ export const SettingsView: React.FC = () => {
                 <option value="light">{t('common.light')}</option>
                 <option value="system">{t('common.system')}</option>
               </select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-sounds" className="text-xs text-slate-400">{t('settings.sounds')}</label>
+              <select
+                id="settings-sounds"
+                value={sounds ? 'on' : 'off'}
+                onChange={(e) => {
+                  const on = e.target.value === 'on';
+                  setSoundsEnabled(on);
+                  setSounds(on);
+                  if (on) playApplied(); // a sample of how soft they are
+                }}
+                className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+              >
+                <option value="on">{t('settings.soundsOn')}</option>
+                <option value="off">{t('settings.soundsOff')}</option>
+              </select>
+              <p className="text-[11px] text-slate-500">{t('settings.soundsDesc')}</p>
             </div>
           </div>
         </div>

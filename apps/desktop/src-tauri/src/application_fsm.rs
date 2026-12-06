@@ -15,6 +15,9 @@ pub enum AppTransitionEvent {
     SubmitVerified,
     SubmitUnverified,
     SubmitFailed,
+    /// The user applied themselves (an "Action needed" form they finished in the browser, a
+    /// manual-only job): the application counts as sent.
+    MarkSentByUser,
     MarkInterview,
     MarkOffer,
     MarkRejected,
@@ -39,6 +42,19 @@ pub fn next_state(current: &str, event: AppTransitionEvent) -> Result<&'static s
         ("submitting", SubmitVerified) => Ok("submitted_verified"),
         ("submitting", SubmitUnverified) => Ok("submitted_unverified"),
         ("submitting", SubmitFailed) => Ok("failed"),
+        (
+            "draft"
+            | "saved"
+            | "kit_ready"
+            | "queued"
+            | "ready_to_fill"
+            | "needs_user"
+            | "needs_review"
+            | "failed"
+            | "submitted_unverified"
+            | "cancelled",
+            MarkSentByUser,
+        ) => Ok("applied"),
         ("submitted_verified" | "submitted_unverified" | "applied", MarkInterview) => {
             Ok("interview")
         }
@@ -77,6 +93,7 @@ pub fn next_state(current: &str, event: AppTransitionEvent) -> Result<&'static s
 
 pub fn user_event_from_status(target_status: &str) -> Result<AppTransitionEvent, String> {
     match target_status {
+        "applied" | "sent" => Ok(AppTransitionEvent::MarkSentByUser),
         "interview" | "interviewing" => Ok(AppTransitionEvent::MarkInterview),
         "offer" => Ok(AppTransitionEvent::MarkOffer),
         "rejected" => Ok(AppTransitionEvent::MarkRejected),
@@ -116,6 +133,7 @@ pub async fn transition_application(
             | "cancelled"
             | "submitted_verified"
             | "submitted_unverified"
+            | "applied"
     );
     if clears_stop {
         sqlx::query("UPDATE applications SET status = ?, stop_reason = NULL, stop_message = NULL, updated_at = datetime('now') WHERE id = ?")
@@ -133,6 +151,15 @@ pub async fn transition_application(
         .execute(&mut *tx)
         .await
         .map_err(|e| format!("DB update error: {}", e))?;
+    }
+
+    if next == "applied" {
+        // Sent by the user: the date it was sent is now, unless one was already recorded.
+        sqlx::query("UPDATE applications SET submitted_at = COALESCE(submitted_at, datetime('now')) WHERE id = ?")
+            .bind(app_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| format!("DB update error: {}", e))?;
     }
 
     tx.commit()
@@ -178,6 +205,30 @@ mod tests {
             "interview"
         );
         assert_eq!(next_state("interview", MarkOffer).unwrap(), "offer");
+    }
+
+    #[test]
+    fn the_user_can_mark_an_application_they_finished_themselves_as_sent() {
+        // 2026-12-01: "Action needed" forms the owner finished in the browser had no way to be
+        // recorded as sent.
+        for from in [
+            "needs_user",
+            "needs_review",
+            "failed",
+            "queued",
+            "submitted_unverified",
+            "cancelled",
+        ] {
+            assert_eq!(
+                next_state(from, MarkSentByUser).unwrap(),
+                "applied",
+                "from {from}"
+            );
+        }
+        assert_eq!(user_event_from_status("applied").unwrap(), MarkSentByUser);
+        assert_eq!(next_state("applied", MarkInterview).unwrap(), "interview");
+        assert!(next_state("filling", MarkSentByUser).is_err());
+        assert!(next_state("offer", MarkSentByUser).is_err());
     }
 
     #[test]

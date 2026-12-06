@@ -41,6 +41,17 @@ specta-typescript = "=0.0.7"
 [target."cfg(not(any(target_os = \"android\", target_os = \"ios\")))".dependencies]
 tauri-plugin-updater = "2.2.0"
 
+[features]
+# The TypeScript bindings generator is built only with this feature (`cargo run --features
+# export-bindings --bin export_bindings`, or `pnpm bindings`), so the app bundle leaves it out: the
+# universal macOS bundle stopped on it, and Windows installs carried export_bindings.exe (2026-12-06).
+export-bindings = []
+
+[[bin]]
+name = "export_bindings"
+path = "src/bin/export_bindings.rs"
+required-features = ["export-bindings"]
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

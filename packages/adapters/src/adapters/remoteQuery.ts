@@ -27,6 +27,13 @@ const FAMILY_SEARCH_TERMS: Partial<Record<RoleFamily, string[]>> = {
   operations: ['operations manager'],
   education: ['teacher'],
   health: ['nurse'],
+  admin: ['administrative assistant', 'virtual assistant'],
+  customer_service: ['customer support', 'customer service representative'],
+  public_sector: ['policy officer', 'public sector'],
+  hospitality_retail: ['retail associate'],
+  trades: ['technician'],
+  security: ['security officer'],
+  ngo_programme: ['program officer'],
 };
 
 /**
@@ -104,4 +111,27 @@ export function remotiveCategoryFor(query: SearchQuery): string | undefined {
     if (slug) return slug;
   }
   return undefined;
+}
+
+const GENERIC_TITLE_WORDS = new Set(['senior', 'junior', 'lead', 'staff', 'principal', 'developer', 'engineer', 'designer', 'manager', 'specialist', 'remote', 'sr', 'jr', 'mid', 'level']);
+
+/**
+ * One keyword per search term for boards that search by keyword (Jobicy tags, the Hacker News
+ * search): "Senior React developer" -> "react", "Front-End Developer" -> "frontend".
+ */
+export function remoteSearchKeywords(query: SearchQuery, max: number): string[] {
+  const out: string[] = [];
+  for (const term of remoteSearchTerms(query, max + 2)) {
+    const words = term
+      .toLowerCase()
+      .replace(/\bfront[- ]end\b/g, 'frontend')
+      .replace(/\bback[- ]end\b/g, 'backend')
+      .replace(/[^a-z0-9+#. -]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const keyword = words.find((w) => !GENERIC_TITLE_WORDS.has(w)) ?? words[0];
+    if (keyword && !out.includes(keyword)) out.push(keyword);
+    if (out.length >= max) break;
+  }
+  return out;
 }

@@ -135,6 +135,24 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
     let target_titles: Vec<String> = serde_json::from_str(&target_titles_json).unwrap_or_default();
 
     let links = get_profile_links(pool).await;
+    let education: Vec<EducationItemDto> = sqlx::query(
+        "SELECT id, institution, degree, field_of_study, start_date, end_date, grade FROM education WHERE profile_id = ? ORDER BY position",
+    )
+    .bind(&profile_id)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| EducationItemDto {
+        id: r.get("id"),
+        institution: r.get("institution"),
+        degree: r.get("degree"),
+        field_of_study: r.try_get("field_of_study").ok().flatten(),
+        start_date: r.try_get("start_date").ok().flatten(),
+        end_date: r.try_get("end_date").ok().flatten(),
+        grade: r.try_get("grade").ok().flatten(),
+        provenance: None,
+    })
+    .collect();
     Ok(Some(UserProfileDto {
         id: profile_id,
         version,
@@ -150,7 +168,7 @@ pub async fn get_profile(pool: &DbPool) -> Result<Option<UserProfileDto>, sqlx::
         },
         summary,
         experiences,
-        education: Vec::new(),
+        education,
         skills,
         target_titles,
         field_provenance,
@@ -248,6 +266,27 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
         .execute(&mut *tx)
         .await?;
 
+    sqlx::query("DELETE FROM education WHERE profile_id = ?")
+        .bind(&p.id)
+        .execute(&mut *tx)
+        .await?;
+    for (position, edu) in p.education.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO education (id, profile_id, institution, degree, field_of_study, start_date, end_date, grade, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&edu.id)
+        .bind(&p.id)
+        .bind(&edu.institution)
+        .bind(&edu.degree)
+        .bind(&edu.field_of_study)
+        .bind(&edu.start_date)
+        .bind(&edu.end_date)
+        .bind(&edu.grade)
+        .bind(position as i64)
+        .execute(&mut *tx)
+        .await?;
+    }
+
     for exp in &p.experiences {
         let ach_json =
             serde_json::to_string(&exp.achievements).unwrap_or_else(|_| "[]".to_string());
@@ -314,15 +353,46 @@ pub async fn save_profile(pool: &DbPool, p: &UserProfileDto) -> Result<(), sqlx:
     Ok(())
 }
 
+/// "Clear Profile": a fresh start with another résumé. Everything that belonged to the cleared
+/// person goes: the profile (its scores, applications and documents follow by cascade), the
+/// academic profile, the documents read with it, the jobs earlier searches found for it and the
+/// career track it chose. Kept: the AI models, the company boards and the application answers the
+/// person typed (owner, 2026-12-06: a new résumé still listed 254 nursing jobs found for the
+/// person before, and the track stayed "academic" for a front-end developer).
 pub async fn clear_profile(pool: &DbPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM profiles").execute(pool).await?;
+    // The academic profile (ADR 0002) is read from the same résumé: it goes with it.
+    sqlx::query("DELETE FROM settings WHERE key = 'academic.profile'")
+        .execute(pool)
+        .await?;
+    // Certificates, licenses, transcripts and the photo read with it go too (2026-12-03).
+    sqlx::query("DELETE FROM settings WHERE key = 'profile.documents'")
+        .execute(pool)
+        .await?;
+    // The track follows the next résumé's titles unless the person chooses one again.
+    sqlx::query("DELETE FROM settings WHERE key = 'pref.careerTrack'")
+        .execute(pool)
+        .await?;
+    // Jobs found by earlier searches; a job an application still points to stays.
+    sqlx::query("DELETE FROM jobs WHERE id NOT IN (SELECT job_id FROM applications)")
+        .execute(pool)
+        .await?;
     Ok(())
+}
+
+/// The file path of the résumé read most recently, if any.
+pub async fn get_latest_source_file_path(pool: &DbPool) -> Result<Option<String>, sqlx::Error> {
+    let row = sqlx::query("SELECT file_path FROM source_files ORDER BY created_at DESC LIMIT 1")
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|r| r.get::<String, _>("file_path")))
 }
 
 // -----------------------------------------------------------------------------
 // Source Files
 // -----------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)] // one argument per column of the source_files row
 pub async fn save_source_file(
     pool: &DbPool,
     id: &str,
@@ -360,6 +430,16 @@ pub async fn save_source_file(
 // Jobs
 // -----------------------------------------------------------------------------
 
+/// Sets a job's status, e.g. "closed" when the employer's board no longer lists it.
+pub async fn set_job_status(pool: &DbPool, id: &str, status: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE jobs SET status = ? WHERE id = ?")
+        .bind(status)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn mark_stale_jobs(pool: &DbPool, max_age_days: i64) -> Result<u64, sqlx::Error> {
     let modifier = format!("-{} days", max_age_days.max(1));
     let res = sqlx::query(
@@ -391,12 +471,16 @@ pub async fn save_jobs_batch(
             INSERT INTO jobs (
                 id, source_id, canonical_url, apply_url, title, company, location,
                 remote_type, employment_type, salary_json, description_markdown,
-                requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status
+                requirements_json, ats_type, content_hash, sim_hash, posted_at, expires_at,
+                company_logo_url, first_seen, last_seen, status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'active')
             ON CONFLICT(canonical_url) DO UPDATE SET
                 last_seen = datetime('now'),
                 status = 'active',
+                posted_at = COALESCE(excluded.posted_at, jobs.posted_at),
+                expires_at = COALESCE(excluded.expires_at, jobs.expires_at),
+                company_logo_url = COALESCE(excluded.company_logo_url, jobs.company_logo_url),
                 apply_url = excluded.apply_url,
                 title = excluded.title,
                 location = excluded.location,
@@ -419,6 +503,9 @@ pub async fn save_jobs_batch(
         .bind(&job.ats_type)
         .bind(&job.content_hash)
         .bind(&job.sim_hash)
+        .bind(&job.posted_at)
+        .bind(&job.expires_at)
+        .bind(&job.company_logo_url)
         .execute(&mut *tx)
         .await?;
 
@@ -462,12 +549,18 @@ fn map_job_row(r: &SqliteRow) -> JobPostingDto {
         salary,
         description_markdown: r.get("description_markdown"),
         requirements,
-        posted_at: r.get("first_seen"),
-        expires_at: None,
+        // The board's own date; None when it gives none (never the day Kaarjoo found the job).
+        posted_at: r.try_get::<Option<String>, _>("posted_at").ok().flatten(),
+        expires_at: r.try_get::<Option<String>, _>("expires_at").ok().flatten(),
         ats_type: r.get("ats_type"),
         content_hash: r.get("content_hash"),
         sim_hash: r.get("sim_hash"),
         match_score,
+        company_logo_url: r
+            .try_get::<Option<String>, _>("company_logo_url")
+            .ok()
+            .flatten(),
+        first_seen: r.try_get::<Option<String>, _>("first_seen").ok().flatten(),
     }
 }
 
@@ -482,12 +575,13 @@ pub async fn get_jobs(
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at, j.company_logo_url,
                m.overall_score as match_score
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
         WHERE j.status = 'active'
           AND j.last_seen >= datetime('now', '-14 days')
+          AND (j.expires_at IS NULL OR j.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         "#,
     );
 
@@ -531,7 +625,7 @@ pub async fn get_job_by_id(pool: &DbPool, id: &str) -> Result<Option<JobPostingD
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at, j.company_logo_url,
                m.overall_score as match_score
         FROM jobs j
         LEFT JOIN matches m ON j.id = m.job_id AND m.profile_id = (SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1)
@@ -550,7 +644,7 @@ pub async fn search_jobs_fts(
     query: &str,
     limit: i64,
 ) -> Result<Vec<JobPostingDto>, sqlx::Error> {
-    let clean_query = query.trim().replace('"', "").replace('\'', "");
+    let clean_query = query.trim().replace(['"', '\''], "");
     if clean_query.is_empty() {
         return get_jobs(pool, None, None, None, limit).await;
     }
@@ -565,7 +659,7 @@ pub async fn search_jobs_fts(
         r#"
         SELECT j.id, j.source_id, j.canonical_url, j.apply_url, j.title, j.company, j.location,
                j.remote_type, j.employment_type, j.salary_json, j.description_markdown,
-               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen,
+               j.requirements_json, j.ats_type, j.content_hash, j.sim_hash, j.first_seen, j.posted_at, j.expires_at, j.company_logo_url,
                CAST(coalesce(m.overall_score, 0.0) AS REAL) as match_score
         FROM jobs_fts
         JOIN jobs j ON j.rowid = jobs_fts.rowid
@@ -851,6 +945,7 @@ pub async fn get_all_applications(pool: &DbPool) -> Result<Vec<ApplicationRecord
         SELECT a.id, a.job_id, a.profile_id, a.status, a.mode, a.submitted_at,
                a.confirmation_text, a.screenshot_path, a.created_at, a.updated_at,
                a.stop_reason, a.stop_message, a.missing_required_fields_json, a.submit_attempt_id,
+               a.tailored_resume_path, a.cover_letter_text, a.cover_letter_path,
                j.title as job_title, j.company, j.location, j.apply_url, j.ats_type,
                CAST(m.overall_score AS REAL) as match_score
         FROM applications a
@@ -927,8 +1022,9 @@ pub async fn get_all_applications(pool: &DbPool) -> Result<Vec<ApplicationRecord
             status,
             match_score: r.try_get::<Option<f64>, _>("match_score").ok().flatten(),
             profile_id: r.get("profile_id"),
-            tailored_resume_path: None,
-            cover_letter_text: None,
+            tailored_resume_path: r.try_get("tailored_resume_path").ok().flatten(),
+            cover_letter_text: r.try_get("cover_letter_text").ok().flatten(),
+            cover_letter_path: r.try_get("cover_letter_path").ok().flatten(),
             notes: r.get("confirmation_text"),
             interview_date: None,
             submitted_at,
@@ -976,9 +1072,12 @@ pub async fn create_or_update_application(
         serde_json::to_string(&app.missing_required_fields).unwrap_or_else(|_| "[]".to_string());
     sqlx::query(
         r#"
-        INSERT INTO applications (id, job_id, profile_id, status, mode, submitted_at, confirmation_text, screenshot_path, stop_reason, stop_message, missing_required_fields_json, submit_attempt_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO applications (id, job_id, profile_id, status, mode, submitted_at, confirmation_text, screenshot_path, stop_reason, stop_message, missing_required_fields_json, submit_attempt_id, created_at, updated_at, tailored_resume_path, cover_letter_text, cover_letter_path)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
+            tailored_resume_path = COALESCE(excluded.tailored_resume_path, applications.tailored_resume_path),
+            cover_letter_text = COALESCE(excluded.cover_letter_text, applications.cover_letter_text),
+            cover_letter_path = COALESCE(excluded.cover_letter_path, applications.cover_letter_path),
             status = excluded.status,
             mode = excluded.mode,
             submitted_at = excluded.submitted_at,
@@ -1005,9 +1104,39 @@ pub async fn create_or_update_application(
     .bind(&app.submit_attempt_id)
     .bind(&app.created_at)
     .bind(&app.updated_at)
+    .bind(&app.tailored_resume_path)
+    .bind(&app.cover_letter_text)
+    .bind(&app.cover_letter_path)
     .execute(pool)
     .await?;
 
+    Ok(())
+}
+
+/// Stores documents prepared for an application; `None` keeps what is already stored.
+pub async fn set_application_documents(
+    pool: &DbPool,
+    id: &str,
+    tailored_resume_path: Option<&str>,
+    cover_letter_text: Option<&str>,
+    cover_letter_path: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        UPDATE applications SET
+            tailored_resume_path = COALESCE(?, tailored_resume_path),
+            cover_letter_text = COALESCE(?, cover_letter_text),
+            cover_letter_path = COALESCE(?, cover_letter_path),
+            updated_at = datetime('now')
+        WHERE id = ?
+        "#,
+    )
+    .bind(tailored_resume_path)
+    .bind(cover_letter_text)
+    .bind(cover_letter_path)
+    .bind(id)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -1274,6 +1403,7 @@ pub async fn wipe_all_data(pool: &DbPool) -> Result<i64, sqlx::Error> {
         "DELETE FROM matches",
         "DELETE FROM jobs",
         "DELETE FROM experiences",
+        "DELETE FROM education",
         "DELETE FROM skills",
         "DELETE FROM source_files",
         "DELETE FROM profiles",
@@ -1376,5 +1506,154 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(found.unwrap().id, "a1");
+    }
+
+    #[tokio::test]
+    async fn test_profile_keeps_education_and_links_and_applications_keep_documents() {
+        let pool = SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let profile = UserProfileDto {
+            id: "p1".into(),
+            version: 1,
+            contact: ContactInfoDto {
+                full_name: Some("Jane Doe".into()),
+                email: Some("jane@example.com".into()),
+                phone: None,
+                location: None,
+                linkedin_url: Some("https://www.linkedin.com/in/jane-doe-example".into()),
+                github_url: None,
+                portfolio_url: None,
+                provenance: None,
+            },
+            summary: None,
+            experiences: Vec::new(),
+            education: vec![EducationItemDto {
+                id: "ed1".into(),
+                institution: "Example State University".into(),
+                degree: "BSc".into(),
+                field_of_study: Some("Computer Science".into()),
+                start_date: Some("2016-09".into()),
+                end_date: Some("2020-06".into()),
+                grade: None,
+                provenance: None,
+            }],
+            skills: Vec::new(),
+            target_titles: Vec::new(),
+            field_provenance: std::collections::HashMap::new(),
+            issues: Vec::new(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+        };
+        save_profile(&pool, &profile).await.unwrap();
+        let loaded = get_profile(&pool).await.unwrap().unwrap();
+        assert_eq!(loaded.education.len(), 1);
+        assert_eq!(
+            loaded.education[0].field_of_study.as_deref(),
+            Some("Computer Science")
+        );
+        assert_eq!(
+            loaded.contact.linkedin_url.as_deref(),
+            Some("https://www.linkedin.com/in/jane-doe-example")
+        );
+
+        sqlx::query(
+            "INSERT INTO jobs (id, source_id, canonical_url, apply_url, title, company, remote_type, employment_type, description_markdown, requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status) VALUES ('j1', 'src1', 'https://example.com', 'https://example.com', 'Engineer', 'Acme', 'remote', 'full-time', 'desc', '[]', 'greenhouse', 'h1', 's1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'active')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO applications (id, job_id, profile_id, status, mode, created_at, updated_at) VALUES ('a1', 'j1', 'p1', 'saved', 'review', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        set_application_documents(
+            &pool,
+            "a1",
+            Some("/x/tailored_j1.pdf"),
+            Some("Dear team"),
+            Some("/x/cover_letter_j1.pdf"),
+        )
+        .await
+        .unwrap();
+        // None keeps what is stored.
+        set_application_documents(&pool, "a1", None, None, None)
+            .await
+            .unwrap();
+        let app = get_application_by_id(&pool, "a1").await.unwrap().unwrap();
+        assert_eq!(
+            app.tailored_resume_path.as_deref(),
+            Some("/x/tailored_j1.pdf")
+        );
+        assert_eq!(app.cover_letter_text.as_deref(), Some("Dear team"));
+        assert_eq!(
+            app.cover_letter_path.as_deref(),
+            Some("/x/cover_letter_j1.pdf")
+        );
+    }
+
+    #[tokio::test]
+    async fn clear_profile_is_a_fresh_start_for_the_next_resume() {
+        // 2026-12-06: after "Clear Profile" and another résumé, 254 nursing jobs found for the
+        // person before were still listed, and the career track stayed "academic".
+        let pool = SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO profiles (id, version, full_name, email, phone, location, summary, created_at, updated_at) VALUES ('p1', 1, 'Earlier Person', 'earlier@example.com', '', '', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        for (id, title) in [("j1", "Registered Nurse"), ("j2", "Nursing Instructor")] {
+            sqlx::query(
+                "INSERT INTO jobs (id, source_id, canonical_url, apply_url, title, company, remote_type, employment_type, description_markdown, requirements_json, ats_type, content_hash, sim_hash, first_seen, last_seen, status) VALUES (?, 'src1', 'https://example.com/' || ?, 'https://example.com', ?, 'Example College', 'on-site', 'part-time', 'desc', '[]', 'greenhouse', ?, 's1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'active')"
+            )
+            .bind(id)
+            .bind(id)
+            .bind(title)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        set_setting(&pool, "pref.careerTrack", "academic")
+            .await
+            .unwrap();
+        set_setting(&pool, "academic.profile", "{}").await.unwrap();
+        set_setting(&pool, "pref.answers", "{\"relocation\":\"Yes\"}")
+            .await
+            .unwrap();
+
+        clear_profile(&pool).await.unwrap();
+
+        let jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(jobs, 0, "the earlier person's jobs are gone");
+        let fts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs_fts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(fts, 0, "the full-text index follows");
+        let settings = get_all_settings(&pool).await.unwrap();
+        assert!(
+            !settings.contains_key("pref.careerTrack"),
+            "the track follows the next résumé"
+        );
+        assert!(!settings.contains_key("academic.profile"));
+        assert!(
+            settings.contains_key("pref.answers"),
+            "answers the person typed stay"
+        );
+        assert!(get_profile(&pool).await.unwrap().is_none());
     }
 }

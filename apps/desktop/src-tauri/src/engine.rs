@@ -22,7 +22,23 @@ pub struct RequestOptions {
 pub fn timeout_for_method(method: &str) -> Duration {
     match method {
         "system.ping" => Duration::from_secs(5),
-        "profile.parseAndExtract" => Duration::from_secs(180),
+        "jobs.checkOpen" => Duration::from_secs(20),
+        // With a working GPU the cover letter is written by the local model (CPU: template).
+        "documents.tailor" => Duration::from_secs(180),
+        // A live search asks ~40 employer boards (15 s each at most, in parallel) and reads the
+        // best postings: 48-73 s measured on 2026-12-01, so 60 s often cut it off.
+        "jobs.search" => Duration::from_secs(150),
+        // Ranking embeds each new posting on the CPU: 40 s for 200 jobs measured on 2026-12-02,
+        // so the 60 s default left larger searches unranked.
+        "matching.rankAllJobs" => Duration::from_secs(180),
+        // One batch of logos answers within 20 s in the engine; the rest come back pending.
+        "companies.logos" => Duration::from_secs(40),
+        // One job page or board API call (plus robots.txt).
+        "jobs.importFromUrl" => Duration::from_secs(40),
+        // Reading a résumé with the local AI takes 1-3 minutes on a CPU (three model calls).
+        "profile.parseAndExtract" => Duration::from_secs(600),
+        // The AI step after the first reading (three model calls on a CPU: 1-3 minutes).
+        "profile.refineWithAi" => Duration::from_secs(600),
         "application.execute" => Duration::from_secs(180),
         "application.submitReviewed" => Duration::from_secs(120),
         "models.download" => Duration::from_secs(3600),
@@ -34,6 +50,12 @@ pub fn timeout_for_method(method: &str) -> Duration {
 /// multi-byte Persian/Arabic characters split across stdout chunks never corrupt.
 pub struct ByteLineFramer {
     buf: Vec<u8>,
+}
+
+impl Default for ByteLineFramer {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ByteLineFramer {
@@ -369,6 +391,7 @@ fn kill_child_process_tree(child: CommandChild) {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // the actor owns these handles for its whole life
 async fn run_supervisor_actor(
     app_handle: AppHandle,
     app_data_dir: PathBuf,
@@ -817,9 +840,10 @@ mod tests {
     #[test]
     fn test_per_method_timeouts_are_configured() {
         assert_eq!(timeout_for_method("system.ping"), Duration::from_secs(5));
+        assert_eq!(timeout_for_method("jobs.search"), Duration::from_secs(150));
         assert_eq!(
             timeout_for_method("profile.parseAndExtract"),
-            Duration::from_secs(180)
+            Duration::from_secs(600)
         );
         assert_eq!(
             timeout_for_method("application.execute"),

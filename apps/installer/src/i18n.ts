@@ -1,5 +1,8 @@
 export type Lang = 'fa' | 'en';
 
+/** The installer opens in English (owner decision 2026-12-01); Persian is one click away. */
+export const DEFAULT_INSTALLER_LANG: Lang = 'en';
+
 export interface InstallerCopy {
   appName: string;
   versionBadge: string;

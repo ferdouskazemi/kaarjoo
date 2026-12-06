@@ -21,6 +21,19 @@ async appRestart() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Opens a job posting or company page in the user's default browser. Links that open a new
+ * window do nothing inside the app's own window (2026-12-01: "Apply yourself" on manual-only
+ * jobs did nothing), so the UI sends them here.
+ */
+async systemOpenUrl(url: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("system_open_url", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async profileGet() : Promise<Result<UserProfileDto | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("profile_get") };
@@ -45,9 +58,58 @@ async profileImportResume() : Promise<Result<ProfileExtractionResultDto | null, 
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Several files at once (owner, 2026-12-03: "a photo, a certificate and a résumé"): each is
+ * read for what it is; a résumé updates the profile, the others are kept as documents.
+ */
+async profileImportDocuments() : Promise<Result<DocumentImportResultDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("profile_import_documents") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Files dropped on the window from a folder (owner, 2026-12-05: dropping opened the résumé
+ * picker and took one file): read like "Add documents", without a picker.
+ */
+async profileImportDroppedFiles(paths: string[]) : Promise<Result<DocumentImportResultDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("profile_import_dropped_files", { paths }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async profileClear() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("profile_clear") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Reads the academic sections of the latest résumé (publications, teaching, courses,
+ * references...; ADR 0002 Phase 2), saves them as the `academic.profile` setting and returns
+ * them as JSON.
+ */
+async academicExtractProfile() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("academic_extract_profile") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * One academic request to the engine (ADR 0002): documents, interview questions, income...
+ * Only `academic.*` methods; parameters and result travel as JSON text.
+ */
+async academicCall(method: string, paramsJson: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("academic_call", { method, paramsJson }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -64,6 +126,42 @@ async jobsSearch(query: JobsSearchQueryDto) : Promise<Result<JobsSearchResponseD
 async jobsGetAll(atsType: string | null, remoteType: string | null, search: string | null, limit: number | null) : Promise<Result<JobPostingDto[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("jobs_get_all", { atsType, remoteType, search, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Logos for the companies in the job list. The engine looks them up on the job's own pages and
+ * the employer's site and keeps them on disk; companies still being looked up come back pending.
+ */
+async jobsCompanyLogos(items: CompanyLogoRequestDto[]) : Promise<Result<CompanyLogoDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("jobs_company_logos", { items }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * One job added by pasting its link: the engine reads it (board API or the page's JobPosting
+ * data), the job is saved, scored against the résumé and returned with its score.
+ */
+async jobsImportUrl(url: string) : Promise<Result<JobPostingDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("jobs_import_url", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Adds a job from text the person pasted (a LinkedIn posting, an e-mail, a PDF): saved and
+ * scored like a job added by link. Nothing is read from the web.
+ */
+async jobsImportText(job: PastedJobDto) : Promise<Result<JobPostingDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("jobs_import_text", { job }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -389,20 +487,61 @@ export type AiHardwareReportDto = { platform: string; arch: string; totalRamGb: 
 export type AnswerFieldInputDto = { fieldId: string; label: string | null; value: string; canonicalField: string | null }
 export type AnswerFieldOutcomeDto = { fieldId: string; ok: boolean; error: string | null }
 export type AnswerFieldsResultDto = { reviewChecklist: ReviewChecklistItemDto[]; missingRequiredFields: string[]; results: AnswerFieldOutcomeDto[] }
-export type ApplicationRecordDto = { id: string; jobId: string; jobTitle: string; company: string; location: string | null; applyUrl: string; atsType: string; mode: string; status: string; matchScore: number | null; profileId: string; tailoredResumePath: string | null; coverLetterText: string | null; notes: string | null; interviewDate: string | null; submittedAt: string | null; screenshotBeforeSubmit: string | null; screenshotConfirmation: string | null; stopReason?: string | null; stopMessage?: string | null; missingRequiredFields?: string[]; submitAttemptId?: string | null; filledFields?: FilledFieldDto[]; reviewChecklist?: ReviewChecklistItemDto[]; timeline?: TimelineEventDto[]; createdAt: string; updatedAt: string }
+export type ApplicationRecordDto = { id: string; jobId: string; jobTitle: string; company: string; location: string | null; applyUrl: string; atsType: string; mode: string; status: string; matchScore: number | null; profileId: string; tailoredResumePath: string | null; coverLetterText: string | null; 
+/**
+ * Cover letter as a PDF, for forms that ask for a file ("Additional Attachments").
+ */
+coverLetterPath?: string | null; notes: string | null; interviewDate: string | null; submittedAt: string | null; screenshotBeforeSubmit: string | null; screenshotConfirmation: string | null; stopReason?: string | null; stopMessage?: string | null; missingRequiredFields?: string[]; submitAttemptId?: string | null; filledFields?: FilledFieldDto[]; reviewChecklist?: ReviewChecklistItemDto[]; timeline?: TimelineEventDto[]; createdAt: string; updatedAt: string }
 export type BoundingBoxDto = { x: number; y: number; width: number; height: number }
 export type ChecklistOptionDto = { label: string; value: string }
 export type CompanyBoardDto = { id: string; name: string; domain: string; atsType: string; boardSlug: string; boardUrl: string; country: string; headquarters: string | null; industry: string | null; active: boolean; lastSyncedAt: string | null; jobCount: number; logoUrl: string | null; sizeBucket: string | null; tags?: string[]; remotePolicy: string | null; isFollowed: boolean }
+export type CompanyLogoDto = { company: string; 
+/**
+ * A data: URL of the image, or None when no logo was found.
+ */
+dataUrl: string | null; 
+/**
+ * Still being looked up; ask again later.
+ */
+pending?: boolean | null; 
+/**
+ * A small icon: show it at its own size.
+ */
+small?: boolean | null }
+/**
+ * One company whose logo the job list wants.
+ */
+export type CompanyLogoRequestDto = { company: string; canonicalUrl: string | null; applyUrl: string | null; atsType: string | null; logoUrl: string | null }
 export type ContactInfoDto = { fullName: string | null; email: string | null; phone: string | null; location: string | null; linkedinUrl: string | null; githubUrl: string | null; portfolioUrl: string | null; provenance: FactProvenanceDto | null }
 export type DirectoryUpdateCheckDto = { hasUpdate: boolean; currentVersion: string; latestVersion: string | null; sha256: string | null }
+/**
+ * One file of a multi-file upload: what it was and what was read, or why it could not be read.
+ */
+export type DocumentImportResultDto = { fileName: string; kind: string; summary: string | null; error: string | null }
 export type EducationItemDto = { id: string; institution: string; degree: string; fieldOfStudy: string | null; startDate: string | null; endDate: string | null; grade: string | null; provenance: FactProvenanceDto | null }
 export type ExperienceItemDto = { id: string; title: string | null; company: string | null; location: string | null; startDate: string | null; endDate: string | null; isCurrent: boolean; description: string | null; achievements?: string[]; skillsUsed?: string[]; provenance: FactProvenanceDto | null }
 export type ExtractedFactProvenanceDto = { value: string; confidence: number; evidence: FactEvidenceDto | null; method: string }
 export type FactEvidenceDto = { sourceFileId: string; page: number; charStart: number; charEnd: number; text: string }
 export type FactProvenanceDto = { sourceFileId: string; page: number; textSpan: string; bbox: BoundingBoxDto | null; confidence: number; status: string }
 export type FilledFieldDto = { fieldId: string; label: string; value: string; displayValue: string; confidence: number; isRequired: boolean }
-export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null }
-export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null }
+export type JobPostingDto = { id: string; sourceId: string; sourceName: string; canonicalUrl: string; applyUrl: string; title: string; company: string; location: string | null; remoteType: string; employmentType: string | null; salary: SalaryRangeDto | null; descriptionMarkdown: string; requirements?: string[]; postedAt: string | null; expiresAt: string | null; atsType: string; contentHash: string; simHash: string | null; matchScore: number | null; 
+/**
+ * The employer's logo when the job board's feed names one.
+ */
+companyLogoUrl?: string | null; 
+/**
+ * When Kaarjoo first saw the job (UTC "YYYY-MM-DD HH:MM:SS"); None outside the database.
+ */
+firstSeen?: string | null }
+export type JobsSearchQueryDto = { keywords: string[] | null; titles?: string[] | null; skills?: string[] | null; locations: string[] | null; remoteOnly: boolean | null; company: string | null; atsType: string | null; limit: number | null; 
+/**
+ * "industry", "academic" or "both" (the pref.careerTrack setting when not given).
+ */
+careerTrack?: string | null; 
+/**
+ * The profile's degrees as "degree | field of study", for the academic search plan.
+ */
+degrees?: string[] | null }
 export type JobsSearchResponseDto = { jobs: JobPostingDto[]; sources: SourceSearchStatusDto[] }
 export type LogsSnapshotDto = { 
 /**
@@ -429,7 +568,25 @@ export type ModelDownloadProgressDto = { modelId: string; downloadedBytes: numbe
  */
 status: string; error: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
-export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string }
+/**
+ * A job the person pasted (2026-12-06): for postings the app may not read itself, such as
+ * LinkedIn's. The link, if given, is kept for the person to open and never fetched.
+ */
+export type PastedJobDto = { text: string; title: string; company: string; location: string | null; url: string | null }
+export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string; 
+/**
+ * The local AI is improving this reading in the background ("profile:aiRefined" when done).
+ */
+aiPending?: boolean | null; 
+/**
+ * What the file was: "resume", "certificate", "license", "transcript", "evaluation",
+ * "photo" or "other" (2026-12-03). Only a résumé changes the profile.
+ */
+documentKind?: string | null; 
+/**
+ * What was read from a file that is not a résumé, in a few words.
+ */
+documentSummary?: string | null }
 export type ProfileIssueDto = { severity: string; fieldPath: string; messageKey: string; suggestedAction: string }
 export type ReviewChecklistItemDto = { id: string; label: string; value: string; status: string; category?: string; note?: string | null; required?: boolean | null; source?: string | null; 
 /**
@@ -443,7 +600,19 @@ fieldType?: string | null; options?: ChecklistOptionDto[] | null; canonicalField
 suggestion?: string | null }
 export type SalaryRangeDto = { min: number | null; max: number | null; currency: string; period: string }
 export type SkillItemDto = { id: string; name: string; escoId: string | null; category: string | null; yearsOfExperience: number | null; level: string | null; confidence: number | null; provenance: FactProvenanceDto | null }
-export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
+export type SourceSearchStatusDto = { id: string; 
+/**
+ * "ok", "partial" (out of time after finding some jobs) or "failed".
+ */
+status: string; error: string | null; 
+/**
+ * The source's own name ("CSU Careers (California State University)"), for messages.
+ */
+name: string | null; 
+/**
+ * It ran out of its time because the site was slow, so some jobs may be missing.
+ */
+timedOut: boolean | null }
 export type SystemStatus = { app_version: string; os: string; is_ready: boolean }
 export type TailoredDocumentResultDto = { jobId: string; templateId: string; language: string; resumeHtml: string; coverLetterText: string; truthfulnessScore: number; truthfulnessPassed: boolean; warnings: string[] }
 export type TimelineEventDto = { id: string; status: string; timestamp: string; title: string; note: string | null }

@@ -114,7 +114,9 @@ describe('Phase 3: Matching and Ranking Engine', () => {
       expect(res.matchedSkills).toContain('React');
       expect(res.matchedSkills).toContain('TypeScript');
       expect(res.matchedSkills).toContain('Docker');
-      expect(res.score).toBeGreaterThanOrEqual(75);
+      // React and TypeScript are shown in work (full credit), Docker only listed (0.8), Design Systems missing.
+      expect(res.score).toBeGreaterThanOrEqual(70);
+      expect(res.missingSkills).toEqual(['Design Systems']);
     });
 
     it('detects transferable skills across same category', () => {

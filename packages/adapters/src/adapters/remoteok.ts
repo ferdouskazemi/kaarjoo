@@ -16,6 +16,9 @@ interface RemoteOkJobRaw {
   description?: string;
   salary_min?: number;
   salary_max?: number;
+  /** Often empty; `logo` is the older name (checked against the live feed on 2026-12-02). */
+  company_logo?: string;
+  logo?: string;
 }
 
 export class RemoteOKAdapter implements SourceAdapter {
@@ -86,6 +89,7 @@ export class RemoteOKAdapter implements SourceAdapter {
             salaryMin: item.salary_min,
             salaryMax: item.salary_max,
             tags: item.tags,
+            companyLogoUrl: item.company_logo || item.logo || undefined,
           },
         };
 

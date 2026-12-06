@@ -14,7 +14,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { COPY, type Lang } from './i18n';
+import { COPY, DEFAULT_INSTALLER_LANG, type Lang } from './i18n';
 import { FlashRiveEmblem, type EmblemPhase } from './components/FlashRiveEmblem';
 import { MOTION_EASE, MOTION_SPRING, stageVariants, staggerItemVariants } from './styles/motion';
 
@@ -24,7 +24,7 @@ interface InstallProgressEvent {
 }
 
 export function App() {
-  const [lang, setLang] = useState<Lang>('fa');
+  const [lang, setLang] = useState<Lang>(DEFAULT_INSTALLER_LANG);
   const [phase, setPhase] = useState<EmblemPhase>('welcome');
   const [showOptions, setShowOptions] = useState(false);
   const [installDir, setInstallDir] = useState('');

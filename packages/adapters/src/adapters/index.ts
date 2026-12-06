@@ -26,6 +26,15 @@ import { ReliefWebAdapter } from './reliefweb.js';
 import { UNjobsAdapter } from './unjobs.js';
 import { AcbarAdapter } from './acbar.js';
 import { JobsAfAdapter } from './jobsaf.js';
+import { JobicyAdapter } from './jobicy.js';
+import { HackerNewsAdapter } from './hackernews.js';
+import { EuresAdapter } from './eures.js';
+import { InsideHigherEdAdapter } from './madgex.js';
+import { AcademicJobsOnlineAdapter, MathJobsAdapter } from './academicJobsOnline.js';
+import { EconJobMarketAdapter } from './econJobMarket.js';
+import { HigherEdJobsAdapter } from './higherEdJobs.js';
+import { AcademicOracleAdapter } from './academicOracle.js';
+import { AcademicWorkdayAdapter, CsuCareersAdapter, UcRecruitAdapter } from './academicPortals.js';
 
 export * from './greenhouse.js';
 export * from './lever.js';
@@ -54,6 +63,17 @@ export * from './reliefweb.js';
 export * from './unjobs.js';
 export * from './acbar.js';
 export * from './jobsaf.js';
+export * from './jobicy.js';
+export * from './hackernews.js';
+export * from './eures.js';
+export * from './madgex.js';
+export * from './academicJobsOnline.js';
+export * from './econJobMarket.js';
+export * from './higherEdJobs.js';
+export * from './academicOracle.js';
+export * from './academicCommon.js';
+export * from './academicPortals.js';
+export * from './leverHost.js';
 
 export class AdapterRegistry {
   private adapters = new Map<string, SourceAdapter>();
@@ -78,6 +98,19 @@ export class AdapterRegistry {
     this.register(new WorkdayAdapter());
     this.register(new RemotiveAdapter());
     this.register(new RemoteOKAdapter());
+    this.register(new JobicyAdapter());
+    this.register(new HackerNewsAdapter());
+    this.register(new EuresAdapter());
+    // Academic job boards (ADR 0002), asked only on the academic career track.
+    this.register(new InsideHigherEdAdapter());
+    this.register(new AcademicJobsOnlineAdapter());
+    this.register(new MathJobsAdapter());
+    this.register(new EconJobMarketAdapter());
+    this.register(new HigherEdJobsAdapter());
+    this.register(new AcademicOracleAdapter());
+    this.register(new UcRecruitAdapter());
+    this.register(new CsuCareersAdapter());
+    this.register(new AcademicWorkdayAdapter());
     this.register(new WorkingNomadsAdapter());
     this.register(new HimalayasAdapter());
     this.register(new ReliefWebAdapter());

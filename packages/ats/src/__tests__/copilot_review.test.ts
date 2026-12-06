@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import http from 'node:http';
 import { ApplicationEngine } from '../engine.js';
 import { mapFields } from '../mapper.js';
@@ -62,6 +65,51 @@ describe('Prompt 5 Browser Co-Pilot (Playwright)', () => {
             document.querySelector('form').addEventListener('submit', (e) => {
               e.preventDefault();
               window.__clicked = (window.__clicked || 0) + 1;
+            });
+          </script>
+        </body></html>`);
+        return;
+      }
+
+      if (req.url === '/slow-upload') {
+        // Like Greenhouse: the upload box disappears when a file is chosen and the file's name
+        // shows up only when the upload has finished (here after 4 s).
+        res.end(`<!DOCTYPE html><html><body>
+          <form>
+            <label for="first_name">First Name</label>
+            <input id="first_name" name="first_name" type="text" required />
+            <label for="resume">Resume/CV</label>
+            <div id="resume_box"><input id="resume" type="file" accept=".pdf" /></div>
+            <button type="submit" id="submit_app">Submit Application</button>
+          </form>
+          <script>
+            document.getElementById('resume').addEventListener('change', (e) => {
+              const name = e.target.files[0].name;
+              const box = document.getElementById('resume_box');
+              box.innerHTML = '<span>Uploading…</span>';
+              setTimeout(() => { box.innerHTML = '<span>' + name + '</span>'; }, 4000);
+            });
+          </script>
+        </body></html>`);
+        return;
+      }
+
+      if (req.url === '/refused-submit') {
+        // A form that refuses the submit in the page (no request), like Greenhouse with a missing
+        // file, and an upload box that is replaced by the file name a moment after attaching.
+        res.end(`<!DOCTYPE html><html><body>
+          <form>
+            <label for="first_name">First Name</label>
+            <input id="first_name" name="first_name" type="text" required />
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" required />
+            <div id="errors"></div>
+            <button type="submit" id="submit_app">Submit Application</button>
+          </form>
+          <script>
+            document.querySelector('form').addEventListener('submit', (e) => {
+              e.preventDefault();
+              document.getElementById('errors').innerHTML = '<div role="alert" class="error">Resume/CV is required</div>';
             });
           </script>
         </body></html>`);
@@ -244,8 +292,26 @@ describe('Prompt 5 Browser Co-Pilot (Playwright)', () => {
     });
 
     expect(submitted.submitStatus).toBe('unverified');
-    expect(submitted.status).toBe('failed');
+    // Not a failure to hide: the window stays open so the user can see what happened.
+    expect(submitted.status).toBe('needs_user');
+    expect(submitted.stopReason).toBe('submit_unverified');
+    expect(engine.getOpenSessionCount()).toBe(1);
+    await engine.cancelApplication(app.id);
   }, 15000);
+
+  it('keeps the window open and passes on the form\'s own error when a submit is refused', async () => {
+    // Regression for 2026-12-01: Affirm's Greenhouse form refused the submit, Kaarjoo closed the
+    // window and only said "confirmation could not be verified".
+    const engine = new ApplicationEngine({ headless: true });
+    const app = engine.queueApplication({ job: makeJob('j_refused', '/refused-submit'), profile: testProfile });
+    await engine.executeApplication(app.id, { profile: testProfile });
+    const res = await engine.submitReviewedApplication(app.id, { submitAttemptId: 'attempt_refused_1' });
+    expect(res.status).toBe('needs_user');
+    expect(res.stopReason).toBe('submit_unverified');
+    expect(res.stopMessage).toContain('Resume/CV is required');
+    expect(engine.getOpenSessionCount()).toBe(1);
+    await engine.cancelApplication(app.id);
+  }, 30000);
 
   it('enforces idempotency on double submitReviewedApplication with same submitAttemptId', async () => {
     submitClickCount = 0;
@@ -333,4 +399,36 @@ describe('Prompt 5 Browser Co-Pilot (Playwright)', () => {
     expect(mapped.mappedValues.get('#q_custom')?.value).toBe('6 years');
     expect(mapped.mappedValues.get('#q_custom')?.source).toBe('answer_bank');
   });
+
+  it('waits for an upload to finish before checking that the résumé is attached', async () => {
+    // Regression for 2026-12-01: a résumé checked right after attaching was reported as failed.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kaarjoo-upload-'));
+    const resumePath = path.join(dir, 'resume.pdf');
+    fs.writeFileSync(resumePath, '%PDF-1.4 test');
+    const engine = new ApplicationEngine({ headless: true });
+    const app = engine.queueApplication({ job: makeJob('j_upload', '/slow-upload'), profile: testProfile, tailoredResumePath: resumePath });
+    const res = await engine.executeApplication(app.id, { profile: testProfile, tailoredResumePath: resumePath } as never);
+    const resume = res.reviewChecklist?.find((i) => i.canonicalField === 'resume');
+    expect(resume?.status).not.toBe('failed');
+    expect(resume?.value).toContain('Sara Ahmadi - Resume.pdf');
+    await engine.cancelApplication(app.id);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }, 30000);
+
+  it('fills an application once when it is started twice, and refuses a submit while filling', async () => {
+    // Regression for 2026-12-01: two fills of one form at once left all 26 fields empty.
+    const engine = new ApplicationEngine({ headless: true });
+    const app = engine.queueApplication({ job: makeJob('j_twice', '/success-submit'), profile: testProfile });
+    const first = engine.executeApplication(app.id, { profile: testProfile });
+    const second = engine.executeApplication(app.id, { profile: testProfile });
+    expect(engine.isFilling(app.id)).toBe(true);
+    await expect(engine.submitReviewedApplication(app.id, { submitAttemptId: 'attempt_twice_early' })).rejects.toThrow(/still being filled/);
+    const [a, b] = await Promise.all([first, second]);
+    expect(b).toBe(a); // the second start waited for the first fill
+    expect(engine.isFilling(app.id)).toBe(false);
+    const firstName = a.reviewChecklist?.find((i) => i.id === 'first_name');
+    expect(firstName?.status).toBe('ok');
+    expect(firstName?.value).toBe('Sara');
+    await engine.cancelApplication(app.id);
+  }, 30000);
 });

@@ -20,7 +20,8 @@
     "preferences": "What I'm looking for",
     "answerBank": "Answer bank",
     "quickSearch": "Quick search",
-    "logs": "Logs"
+    "logs": "Logs",
+    "trackerShort": "Tracker"
   },
   "command": {
     "placeholder": "Search jobs, commands, or navigation... (Ctrl+K)",
@@ -210,7 +211,9 @@
     "startExplore": "Start Exploring Websites",
     "loadSample": "Load Candidate Golden Profile",
     "dropTitle": "Upload Main Resume for Precision Local Parsing",
-    "dropDesc": "Drag and drop your resume file here or click to browse.",
+    "dropDesc": "Click to choose your résumé. To add several files at once (résumé, certificates, letters, transcript, photo), drag them here from a folder (or drag the folder itself), or use the button below.",
+    "addSeveral": "Add several files at once",
+    "dropToAdd": "Drop to add these files (résumé, certificates, letters, photo…)",
     "supportedFormats": "Supports PDF, Word (DOCX), plain text, and Markdown formats",
     "localNotice": "100% Local & Offline • No data sent to third-party cloud servers",
     "insightsTitle": "Identified Resume Data & Extraction Insights",
@@ -274,7 +277,8 @@
       "ocr": "Recognising text",
       "sections": "Finding sections",
       "facts": "Extracting facts",
-      "llm": "Checking with local AI"
+      "llm": "Checking with local AI",
+      "llmStep": "Reading with local AI ({{step}} of {{total}}); this can take a minute or two"
     },
     "floatSkills": "Skills",
     "floatIdentity": "Identity",
@@ -300,9 +304,81 @@
     "companyPlaceholder": "Company",
     "startDatePlaceholder": "Start date",
     "endDatePlaceholder": "End date / Present",
-    "rawTextEmpty": "Raw extracted résumé text will appear here."
+    "rawTextEmpty": "Raw extracted résumé text will appear here.",
+    "aiScan": {
+      "eyebrow": "Local AI · second look",
+      "scanningTitle": "Scanning your résumé to improve the details",
+      "loadingModel": "Loading the local model",
+      "step": "Question {{step}} of {{total}}",
+      "elapsed": "{{s}} s",
+      "keepGoing": "Takes 1-3 minutes on this computer. You can keep going; changes appear here when it is done.",
+      "improvedTitle": "Local AI improved your résumé",
+      "improvedDesc": "Updated: {{parts}}. Check them below.",
+      "nothingTitle": "Local AI checked your résumé",
+      "nothingDesc": "Nothing needed changing.",
+      "failedTitle": "The local AI could not check your résumé this time",
+      "failedDesc": "What you see was read by the rules. You can edit anything below.",
+      "chipScanning": "AI is improving your résumé…",
+      "chipImproved": "Résumé improved · View",
+      "part": {
+        "name": "your name",
+        "location": "your location",
+        "jobs": "jobs",
+        "education": "education",
+        "skills": "skills",
+        "titles": "target titles"
+      }
+    },
+    "docs": {
+      "title": "Documents and certificates",
+      "add": "Add documents",
+      "addHint": "Add several files at once: résumé, certificates, licenses, transcripts, a credential evaluation or a photo. Each is read for what it is.",
+      "resultsTitle_one": "{{count}} file read",
+      "resultsTitle_other": "{{count}} files read",
+      "readFailed": "could not be read: {{error}}",
+      "credentials": "Certificates and licenses",
+      "files": "Uploaded files",
+      "credKind": {
+        "certificate": "Certificate",
+        "license": "License"
+      },
+      "kind": {
+        "resume": "Résumé",
+        "certificate": "Certificate",
+        "license": "License",
+        "transcript": "Transcript",
+        "evaluation": "Credential evaluation",
+        "employment": "Employment letter",
+        "publication": "Article",
+        "award": "Award / appreciation",
+        "recommendation": "Recommendation letter",
+        "teaching_statement": "Teaching statement",
+        "research_statement": "Research statement",
+        "diversity_statement": "Diversity statement",
+        "teaching_evaluation": "Student evaluations",
+        "photo": "Photo",
+        "other": "Other document"
+      },
+      "expired": "Expired",
+      "issued": "issued {{date}}",
+      "expires": "expires {{date}}",
+      "holderMismatch": "Issued to {{holder}}, not {{name}}: not used for matching.",
+      "itsMine": "It is mine",
+      "photoAlt": "Your photo",
+      "photoNote": "Kept on this computer. Kaarjoo adds it only to a form field that asks for a photo, and you see it before anything is sent.",
+      "privacy": "Read on this computer. Transcripts, evaluations, letters and statements are offered for the matching upload fields of application forms; you review every form before it is sent.",
+      "factsAdded": "What employment letters, articles, awards and recommendation letters say is added once to your experience and academic profile.",
+      "factsSkipped": "Written about someone else: nothing was added from it."
+    },
+    "clearConfirm": "Clear the profile for a fresh start? The résumé, its documents, the jobs found for it and the chosen career track are removed. The AI models and your application answers stay.",
+    "clearConfirmYes": "Clear"
   },
   "jobs": {
+    "arriving": {
+      "label": "Jobs arriving now",
+      "new": "New",
+      "scoring": "scoring…"
+    },
     "title": "Live Job Opportunities",
     "subtitle": "Discover verified tech openings across international boards without paid APIs",
     "syncFeed": "Sync Live Feed",
@@ -409,6 +485,8 @@
     "yourPreferredLocation": "your preferred location",
     "sourcesFailed_one": "{{n}} job source failed:",
     "sourcesFailed_other": "Some job sources failed ({{n}}):",
+    "slowSources_one": "{{names}} was slow and did not finish, so some of its jobs may be missing. Search again a little later.",
+    "slowSources_other": "{{n}} sites were slow and did not finish ({{names}}), so some of their jobs may be missing. Search again a little later.",
     "requestFailed": "Request failed",
     "closeDetails": "Close job details",
     "boardUrlPlaceholder": "e.g. https://boards.greenhouse.io/stripe or figma.com/careers",
@@ -458,7 +536,98 @@
     "noneFillable_one": "Kaarjoo can't fill the form for this job: its site needs a sign-in, shows a bot check or has no application form. Open it to apply on the site yourself, or find new jobs.",
     "noneFillable_other": "Kaarjoo can't fill the forms for any of these {{n}} jobs: their sites need a sign-in, show a bot check or have no application form. Open a job to apply on its site yourself, or find new jobs.",
     "applyYourself": "Apply on the site",
-    "notScoredYet": "Not scored yet"
+    "notScoredYet": "Not scored yet",
+    "otherLocations_one": "Also in {{n}} other location",
+    "otherLocations_other": "Also in {{n}} other locations",
+    "hideOtherLocations": "Hide other locations",
+    "postedAgo": "Posted {{when}}",
+    "postedOn": "Posted {{date}}",
+    "noPostedDate": "No posting date",
+    "oldPosting": "Old posting",
+    "oldPostingHint": "Posted more than 60 days ago on the company's job board; it may already be filled.",
+    "postedFilter": "Posted",
+    "postedFilterHint": "By the date on the company's job board. Postings without a date only show under “Any time”.",
+    "postedAny": "Posted: any time",
+    "postedWithin7": "Posted: last 7 days",
+    "postedWithin30": "Posted: last 30 days",
+    "postedWithin90": "Posted: last 90 days",
+    "sortLabel": "Sort",
+    "listSummary": "{{roles}} roles at {{companies}} companies",
+    "quickFilters": "Quick filters",
+    "newOnly": "New",
+    "newOnlyHint": "Jobs the latest search found for the first time",
+    "newBadge": "New",
+    "newHint": "Found for the first time by the latest search",
+    "searchingTitle": "Searching job boards…",
+    "searchingHint": "Kaarjoo asks 40+ employer job boards and the big remote job sites, then scores every job against your résumé. This takes about a minute.",
+    "foundNothingNew": "Search finished: no new jobs since the last search. Try again later, or add more job titles in Preferences.",
+    "foundFirst_one": "Found {{n}} job; {{good}} of them a good match.",
+    "foundFirst_other": "Found {{n}} jobs; {{good}} of them good matches.",
+    "foundNew_one": "Found {{n}} new job; {{good}} of them a good match.",
+    "foundNew_other": "Found {{n}} new jobs; {{good}} of them good matches.",
+    "showNewOnly": "Show only new",
+    "keyboardHint": "↑↓ move · Enter open · Space select",
+    "openPostingFor": "Open the posting for {{title}}",
+    "showMore_one": "Show {{n}} more",
+    "showMore_other": "Show {{n}} more",
+    "matchTier": {
+      "great": "Great",
+      "good": "Good",
+      "fair": "Fair"
+    },
+    "conditions": {
+      "title": "Requirements check",
+      "visaOffered": "Visa sponsorship offered",
+      "visaNotOffered": "No visa sponsorship",
+      "authorization": "Must be authorized to work in {{country}}",
+      "experience": "{{n}}+ years of experience",
+      "degree": "{{degree}} required",
+      "clearance": "Security clearance required",
+      "language": "{{language}} required",
+      "status": {
+        "met": "you meet this",
+        "unmet": "you do not meet this",
+        "unknown": "check yourself"
+      },
+      "note": "Read from the job ad by rules and compared with your profile and Application answers. Not part of the match score."
+    },
+    "addByLink": {
+      "button": "Add a job",
+      "title": "Add a job by its link",
+      "hint": "Paste a job link from an e-mail, a friend or a company site. Kaarjoo reads it from the employer's own board or page and scores it.",
+      "add": "Add",
+      "adding": "Adding…",
+      "error": {
+        "bad_url": "That is not a web address.",
+        "blocked": "This site does not allow apps to read its pages. Open the job there and paste the employer's own application link instead.",
+        "not_a_job": "No job posting was found on that page.",
+        "unreachable": "The page could not be reached. Check the link and your connection.",
+        "paste": "The job could not be added. Check the text and try again."
+      },
+      "tabLink": "By link",
+      "tabPaste": "Paste the text",
+      "pasteTitle": "Add a job by pasting its text",
+      "pasteHint": "For a posting the app may not read, such as LinkedIn's: copy the whole posting there and paste it here. Kaarjoo scores it and keeps it with your jobs; nothing is read from the site.",
+      "textLabel": "Job text",
+      "textPlaceholder": "Paste the posting: its title, company, place and description…",
+      "titleLabel": "Job title",
+      "companyLabel": "Company",
+      "locationLabel": "Place (optional)",
+      "linkLabel": "Link to the posting (optional)",
+      "linkHint": "The link is kept so you can open the posting later; the app does not visit it.",
+      "guessed": "Title, company and place were filled in from the text: check them.",
+      "tooShort": "Paste the whole job description (at least a few sentences).",
+      "pasteInstead": "Paste its text instead",
+      "addPasted": "Add this job"
+    },
+    "showAllHint": "The jobs found so far are under All jobs. Click to see them while they are scored.",
+    "linkedin": {
+      "button": "Search on LinkedIn",
+      "hint": "Opens LinkedIn's job search in your browser with your job titles and place. The app does not read LinkedIn; to add a job you find there, use Add a job › Paste the text."
+    },
+    "pasted": {
+      "applyWhereFound": "Added from pasted text: apply where you found it."
+    }
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -578,7 +747,9 @@
       "unrecognized_page": "No application form was found on this page, so Kaarjoo skipped it and moved on. Open the job to apply on the site yourself.",
       "review_window_closed": "You closed the browser window. Click Reopen to continue.",
       "default": "Action paused and needs your attention.",
-      "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it."
+      "browser_error": "The browser step failed or timed out, so this application was skipped and the next one started. You can retry it.",
+      "job_closed": "The company has closed this posting since Kaarjoo found it (its job board no longer lists it), so it was skipped and the next application started.",
+      "submit_unverified": "Kaarjoo pressed Submit but no confirmation appeared, so the application may not have been sent. The browser window is still open: if the form shows an error, fix it there and press Submit; if it shows a thank-you page, it was sent."
     },
     "closeAllWindows": "Close all browser windows",
     "queuedBehindNamed": "Another application's browser window is still open ({{holder}}). Only one window opens at a time, so this one is queued and will open when you finish or close that window.",
@@ -596,7 +767,11 @@
     "openingsCount_one": "{{n}} opening",
     "openingsCount_other": "{{n}} openings",
     "snapshotAlt": "Browser snapshot",
-    "previewAlt": "Preview"
+    "previewAlt": "Preview",
+    "formShows": "The form shows: {{errors}}",
+    "originalResumeAttached": "Original CV attached (no tailored version)",
+    "markSent": "I sent it myself",
+    "markSentHint": "You finished this application yourself: record it as sent and move it to \"Sent\" in the tracker."
   },
   "applyErrors": {
     "dnsFailed": "Could not reach the job application website. Please check your internet connection or verify the job URL.",
@@ -635,12 +810,11 @@
     "statusOffer": "Offer",
     "statusRejected": "Rejected",
     "columns": {
-      "saved": "Saved",
-      "ready": "Ready / Queued",
-      "applied": "Applied",
+      "todo": "To do",
+      "action": "Needs you",
+      "applied": "Sent",
       "interview": "Interview",
-      "offer": "Offer",
-      "rejected": "Rejected"
+      "closed": "Closed"
     },
     "noAppsInColumn": "No applications",
     "companyRole": "Company & Role",
@@ -691,7 +865,23 @@
     "localAiBadge": "100% Local AI",
     "autoAnalyzed": "Auto analyzed",
     "confirmationAlt": "Confirmation page screenshot",
-    "reviewStepAlt": "Screenshot before submitting"
+    "reviewStepAlt": "Screenshot before submitting",
+    "setStatus": "Set status…",
+    "setStatusFor": "Set the status of {{title}} at {{company}}",
+    "markAs": {
+      "applied": "Sent (I applied)",
+      "interview": "Interview",
+      "offer": "Offer",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn"
+    },
+    "statusName": {
+      "offer": "Offer",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "cancelled": "Cancelled"
+    },
+    "statusChangeFailed": "Could not change the status: {{error}}"
   },
   "settings": {
     "title": "Settings & Local Configuration",
@@ -788,7 +978,11 @@
       "checking": "Checking…",
       "oneAtATime": "One download at a time, so each gets your full connection speed.",
       "progressLabel": "Download progress for {{name}}"
-    }
+    },
+    "sounds": "Sounds",
+    "soundsDesc": "Two short, soft sounds: when documents are read, and when a job is marked applied. Nothing plays during a search.",
+    "soundsOn": "On",
+    "soundsOff": "Off"
   },
   "errors": {
     "engineDisconnected": "Local engine is disconnected. Please check that the background service is running.",
@@ -802,6 +996,57 @@
     "emailInvalid": "Please provide a valid email address.",
     "fileNotFound": "The specified file was not found on the local filesystem.",
     "browserLaunchFailed": "Could not launch Chrome or Microsoft Edge for form automation. Ensure the browser is installed and not blocked."
+  },
+  "search": {
+    "scan": {
+      "label": "Search progress",
+      "compactTitle_one": "Last search: {{n}} job from {{employers}} employers",
+      "compactTitle_other": "Last search: {{n}} jobs from {{employers}} employers",
+      "compactGood_one": "{{n}} good match",
+      "compactGood_other": "{{n}} good matches",
+      "compactDetail": "Searched {{when}} · {{sources}} sources asked · {{colleges}} employers are colleges in the list",
+      "noneYet": "No search yet",
+      "noneYetDetail": "Find new jobs asks the job sites across the US; {{colleges}} US colleges are in the list.",
+      "details": "Details",
+      "hideDetails": "Hide details",
+      "slowCount_one": "{{n}} slow",
+      "slowCount_other": "{{n}} slow",
+      "failedCount_one": "{{n}} no answer",
+      "failedCount_other": "{{n}} no answer",
+      "planningTitle": "<stage>Getting ready</stage>: what this search will read",
+      "askingTitle_one": "<stage>Asking</stage> {{n}} source for jobs",
+      "askingTitle_other": "<stage>Asking</stage> {{n}} sources for jobs",
+      "scoringTitle": "<stage>Scoring</stage> the jobs against your profile ({{done}} of {{total}})",
+      "doneTitle_one": "<stage>Search finished</stage>: {{n}} job from {{employers}} employers",
+      "doneTitle_other": "<stage>Search finished</stage>: {{n}} jobs from {{employers}} employers",
+      "collegesInList": "US colleges and universities in the app’s list",
+      "sourcesProgress": "{{done}} of {{total}} have answered",
+      "sourcesAsked": "sources asked",
+      "employersFound": "employers found",
+      "jobsFound": "jobs found",
+      "academicLine": "{{boards}} academic job boards and {{sites}} university career sites are asked.",
+      "collegesFound_one": "{{n}} employer found so far is a college in the list.",
+      "collegesFound_other": "{{n}} of the employers found so far are colleges in the list.",
+      "companyLine": "{{total}} company job boards are in the app’s directory; this search asks the {{asked}} that best fit your role.",
+      "more": "+{{n}} more",
+      "campuses_one": "{{n}} campus",
+      "campuses_other": "{{n}} campuses",
+      "coverage": "The app reads these job boards, where colleges post their openings, and the career sites of colleges whose hiring systems allow it (Workday, Oracle); for every other college it links to the job page (College job pages). Each employer found is matched to the list, which gives its type and distance. Every bright dot on the globe is a college in the list; the green ones are employers this search found.",
+      "status": {
+        "waiting": "asking…",
+        "ok_one": "{{n}} job",
+        "ok_other": "{{n}} jobs",
+        "partial_one": "slow, {{n}} job so far",
+        "partial_other": "slow, {{n}} jobs so far",
+        "failed": "no answer"
+      },
+      "kind": {
+        "academic": "Academic job board",
+        "university": "University career site",
+        "company": "Company job board",
+        "board": "Job board"
+      }
+    }
   },
   "pipeline": {
     "title": "Automated Sequential Pipeline",
@@ -841,7 +1086,30 @@
       "pillDiscovering": "Finding matching jobs…",
       "pillPreparing": "Preparing {{current}} of {{total}}",
       "viewJobs_one": "View {{n}} job in the list",
-      "viewJobs_other": "View all {{n}} jobs in the list"
+      "viewJobs_other": "View all {{n}} jobs in the list",
+      "pillDiscoveringCount_one": "Finding jobs… {{n}} found",
+      "pillDiscoveringCount_other": "Finding jobs… {{n}} found"
+    },
+    "live": {
+      "label": "Jobs found so far",
+      "searchingTitle": "Finding jobs for you…",
+      "searchingDetail_one": "{{done}} of {{total}} job boards answered · {{n}} job so far",
+      "searchingDetail_other": "{{done}} of {{total}} job boards answered · {{n}} jobs so far",
+      "scoringTitle": "Scoring the jobs against your résumé…",
+      "scoringDetail": "{{done}} of {{total}} scored",
+      "doneTitle_one": "Found {{n}} job · {{good}} good matches",
+      "doneTitle_other": "Found {{n}} jobs · {{good}} good matches",
+      "doneDetail_one": "From {{n}} company · best matches first",
+      "doneDetail_other": "From {{n}} companies · best matches first",
+      "openList": "Open the job list",
+      "waitingFirst": "Asking the first job boards…",
+      "scoringSoon": "Scoring…",
+      "watch": "Watch jobs arrive",
+      "bannerSearching_one": "Finding jobs for you… {{n}} found so far",
+      "bannerSearching_other": "Finding jobs for you… {{n}} found so far",
+      "bannerDone_one": "{{n}} job found",
+      "bannerDone_other": "{{n}} jobs found",
+      "bannerOpen": "See them in Jobs"
     }
   },
   "titleBar": {
@@ -974,13 +1242,626 @@
       "notice_period": "When can you start (notice period)?",
       "salary": "Expected salary (yearly)",
       "years_of_experience": "Years of relevant experience",
-      "pronouns": "Pronouns (optional)"
+      "pronouns": "Pronouns (optional)",
+      "travel": "Are you willing to travel for work?",
+      "preferred_name": "Preferred name (optional)"
     },
     "placeholder": {
       "how_heard": "Job board",
       "notice_period": "2 weeks",
       "salary": "120000",
       "years_of_experience": "5"
+    }
+  },
+  "applicationAnswers": {
+    "title": "Application answers",
+    "desc": "Kaarjoo fills job application forms from this page. Rows marked “From your CV” were read from your résumé: check them and correct anything that is off, and forms receive your correction. The rest only you can answer. Kaarjoo never makes up an answer; anything left empty is asked on the form itself.",
+    "progress": "{{ready}} of {{total}} ready",
+    "fromCvSection": "From your CV — please check",
+    "onlyYouSection": "Only you can answer",
+    "badge": {
+      "fromCv": "From your CV",
+      "edited": "Edited by you",
+      "missing": "Needed",
+      "optional": "Optional",
+      "answered": "Answered"
+    },
+    "useCvValue": "Use the CV value ({{value}})",
+    "hint": {
+      "years_one": "Worked out from {{jobs}} dated job on your CV, since {{since}}.",
+      "years_other": "Worked out from {{jobs}} dated jobs on your CV since {{since}}; overlapping jobs are counted once.",
+      "degree": "The highest degree on your CV.",
+      "notOnCv": "Not found on your CV. Fill it in, or leave it empty to be asked on each form."
+    },
+    "contact": {
+      "fullName": "Full name",
+      "email": "Email",
+      "phone": "Phone",
+      "location": "Where you live (city, country)",
+      "linkedinUrl": "LinkedIn URL",
+      "githubUrl": "GitHub URL",
+      "portfolioUrl": "Portfolio or personal website"
+    },
+    "cv": {
+      "current_company": "Current or most recent employer",
+      "current_title": "Current or most recent job title",
+      "years_of_experience": "Years of experience",
+      "education_degree": "Highest degree",
+      "education_school": "School or university",
+      "education_field": "Field of study",
+      "education_end_year": "Graduation year"
+    }
+  },
+  "links": {
+    "openFailedTitle": "Could not open your browser",
+    "openFailedDesc": "Copy the link and paste it into your browser.",
+    "copyLink": "Copy link"
+  },
+  "academic": {
+    "track": {
+      "title": "Career track",
+      "desc": "Choose which jobs Kaarjoo looks for. On the academic track it also searches college and university teaching jobs (adjunct, lecturer, instructor, faculty pools) and judges them by each subject's minimum qualifications.",
+      "industry": "Industry",
+      "academic": "Academic",
+      "both": "Both",
+      "auto": "Chosen automatically from your desired job titles. Pick one to keep it.",
+      "suggest": "Your profile has a graduate degree. College and university teaching jobs may fit you: choose Academic or Both to search them too."
+    },
+    "subjects": {
+      "title": "Subjects Kaarjoo will search, from your degrees",
+      "none": "No teaching subject was found from your degrees. Check that your degrees and fields of study are in your profile.",
+      "note": "Based on the California community colleges' minimum qualifications (20th edition). Each college's own posting decides."
+    },
+    "priority": {
+      "very_high": "Best fit",
+      "high": "Good fit",
+      "check": "Check the requirements"
+    },
+    "foreign": {
+      "question": "Were any of your degrees earned outside the US?",
+      "unset": "Not set",
+      "evaluation": "Do you have a credential evaluation report (from a NACES member such as WES or ECE)?",
+      "hint": "Many colleges ask for a course-by-course evaluation of foreign degrees from a NACES member. Kaarjoo will mark the jobs that ask for one."
+    },
+    "panel": {
+      "title": "Academic position",
+      "subjectFit": "Subject fit",
+      "poolNote": "This is a faculty pool: a list for future classes, not an opening today. Being in the pool does not mean being hired.",
+      "poolExpires": "The pool stays active until {{date}}.",
+      "discipline": "Subject",
+      "startTerm": "Starts",
+      "pay": "Pay",
+      "minQuals": "Minimum qualifications (the ad's words)",
+      "foreign": "The ad asks applicants with degrees from outside the US to have them evaluated.",
+      "foreignNaces": "The ad asks for an evaluation of degrees from outside the US by a NACES member agency.",
+      "equivalency": "Applicants without the exact degree may ask for equivalency.",
+      "documents": "Documents to send",
+      "todo": "Before you apply",
+      "nothingMissing": "Nothing missing that Kaarjoo can see.",
+      "disclaimer": "Subject fit compares the subject with your degrees. It is not the chance of being hired; the college decides.",
+      "institution": "Institution"
+    },
+    "reason": {
+      "degree_in_discipline": "Your {{degree}} in {{subject}} meets the {{discipline}} minimum qualifications.",
+      "degree_combination": "Your bachelor's and your master's in {{subject}} meet the {{discipline}} minimum qualifications.",
+      "experience_needed": "{{subject}} fits {{discipline}}; colleges also ask for years of work in the field.",
+      "equivalency_possible": "{{subject}} may qualify for {{discipline}} through the college's equivalency process.",
+      "degree_not_matching": "Your degrees are not in {{discipline}}.",
+      "doctorate": "A doctorate is above the master's this subject asks for.",
+      "specialty": {
+        "exact": "{{specialty}} is your own field.",
+        "core": "{{specialty}} is the core course of the subject.",
+        "same_discipline": "{{specialty}} is in your discipline; some colleges ask for coursework in it.",
+        "related": "{{specialty}} is related to your field.",
+        "other": "{{specialty}} is outside your field."
+      },
+      "teaching_experience": "You have {{years}} years of college teaching.",
+      "taught_course": "You have taught {{course}} before.",
+      "field_experience": "{{years}} years of work in {{discipline}}, which this subject counts with a degree",
+      "license_held": "You hold the license it needs: {{license}}"
+    },
+    "gap": {
+      "document": "Prepare: {{doc}}",
+      "foreign_evaluation": "A credential evaluation of your foreign degree (NACES member)",
+      "equivalency_request": "An equivalency request showing how your degrees meet the qualifications",
+      "license": "License: {{license}}",
+      "work_experience": "Years of work in the field (career-technical subjects)",
+      "degree_level": "The ad asks for at least a {{level}} degree"
+    },
+    "doc": {
+      "cv": "Curriculum vitae",
+      "cover_letter": "Cover letter",
+      "teaching_philosophy": "Teaching philosophy",
+      "research_statement": "Research statement",
+      "diversity_statement": "Diversity statement",
+      "transcripts": "Transcripts",
+      "references": "List of references",
+      "recommendation_letters": "Letters of recommendation",
+      "equivalency_form": "Equivalency form",
+      "foreign_evaluation": "Foreign degree evaluation",
+      "teaching_evaluations": "Teaching evaluations",
+      "syllabus": "Sample syllabus",
+      "teaching_demo": "Teaching demonstration",
+      "writing_sample": "Writing sample",
+      "license": "License or certification"
+    },
+    "need": {
+      "required": "required",
+      "optional": "optional",
+      "listed": "listed"
+    },
+    "appointment": {
+      "adjunct": "Adjunct",
+      "part_time": "Part-time",
+      "lecturer": "Lecturer",
+      "instructor": "Instructor",
+      "faculty_pool": "Faculty pool",
+      "visiting": "Visiting",
+      "full_time": "Full-time",
+      "tenure_track": "Tenure-track",
+      "clinical": "Clinical",
+      "online": "Online",
+      "postdoc": "Postdoc",
+      "research": "Research",
+      "lab": "Lab",
+      "substitute": "Substitute"
+    },
+    "modality": {
+      "online": "Online",
+      "hybrid": "In-person and online",
+      "on_site": "In person"
+    },
+    "schedule": {
+      "day": "Day classes",
+      "evening": "Evening classes",
+      "weekend": "Weekend classes"
+    },
+    "deadline": {
+      "closing": "Closing date",
+      "first_review": "First review",
+      "open_until_filled": "Open until filled",
+      "continuous": "Open continuously"
+    },
+    "status": {
+      "meets": "You meet the minimum qualifications",
+      "meets_combination": "You meet the minimum qualifications (degree combination)",
+      "experience_needed": "Your degree fits; work experience is also needed",
+      "equivalency": "Possible through equivalency",
+      "not_met": "Your degrees do not match this subject",
+      "unknown": "Add your degrees to see how you qualify"
+    },
+    "pay": {
+      "lhe": "per lecture hour equivalent",
+      "unit": "per unit",
+      "credit_hour": "per credit hour",
+      "course": "per course",
+      "hour": "per hour",
+      "semester": "per semester",
+      "month": "per month",
+      "year": "per year"
+    },
+    "filter": {
+      "label": "Academic",
+      "all": "All jobs",
+      "academic": "Academic only",
+      "pool": "Faculty pools",
+      "adjunct": "Adjunct / part-time",
+      "online": "Online teaching",
+      "inPerson": "In-person classes",
+      "evening": "Evening classes",
+      "weekend": "Weekend classes",
+      "pay": "Pay stated"
+    },
+    "badge": {
+      "academic": "Academic",
+      "pool": "Pool"
+    },
+    "profile": {
+      "title": "Academic profile",
+      "desc": "Publications, teaching, courses, research interests, awards, memberships and references from your résumé. Kaarjoo uses them for academic matching, documents and forms. Correct anything here; it stays on this computer.",
+      "read": "Read from my résumé",
+      "readAgain": "Read my résumé again",
+      "readFailed": "The résumé could not be read. Upload your résumé first, then try again.",
+      "empty": "Not read yet.",
+      "saved": "Saved",
+      "teachingYears": "{{years}} years of college teaching",
+      "none": "Nothing found.",
+      "present": "now",
+      "remove": "Remove",
+      "add": "Add",
+      "addPlaceholder": "Type and press Enter",
+      "section": {
+        "publications": "Publications",
+        "presentations": "Presentations",
+        "grants": "Grants",
+        "teaching": "Teaching",
+        "coursesTaught": "Courses taught",
+        "canTeach": "Courses I can teach",
+        "researchInterests": "Research interests",
+        "awards": "Awards",
+        "memberships": "Memberships",
+        "service": "Service",
+        "references": "References"
+      }
+    },
+    "docs": {
+      "title": "Academic documents",
+      "prepare": "Prepare documents",
+      "open": "Documents",
+      "ready": "Ready",
+      "uploadYourself": "Upload these yourself",
+      "promptsLeft": "{{count}} prompts to write in your own words",
+      "noPrompts": "No prompts left",
+      "regenerate": "Write again",
+      "save": "Save",
+      "saved": "Saved on this computer.",
+      "exportPdf": "Save as PDF",
+      "exported": "PDF saved: {{path}}",
+      "hint": "Written from your profile only. Replace every [prompt] in your own words before sending; Kaarjoo never adds claims you did not make.",
+      "kind": {
+        "academic_cv": "Academic CV",
+        "cover_letter": "Cover letter",
+        "letter_of_interest": "Letter of interest",
+        "teaching_philosophy": "Teaching philosophy",
+        "research_statement": "Research statement",
+        "diversity_statement": "Diversity statement",
+        "equivalency_statement": "Equivalency request",
+        "references_list": "List of references",
+        "teaching_portfolio": "Teaching portfolio"
+      }
+    },
+    "creds": {
+      "title": "Credentials and equivalency",
+      "desc": "For each degree: was it earned outside the US, and where is its evaluation? Add your graduate courses from your transcripts: Kaarjoo counts the graduate units in each subject and puts them in your equivalency requests.",
+      "noDegrees": "Add your degrees to your profile first.",
+      "foreign": "Earned outside the US",
+      "evaluation": "Evaluation",
+      "evaluator": "Evaluator (NACES member)",
+      "reportType": "Report type",
+      "translation": "Needs a certified translation",
+      "status": {
+        "not_started": "Not started",
+        "ordered": "Ordered",
+        "received": "Received",
+        "not_needed": "Not needed"
+      },
+      "report": {
+        "course_by_course": "Course by course",
+        "document": "Document by document"
+      },
+      "nacesLink": "NACES member list (the official page)",
+      "reportHint": "Faculty hiring usually asks for a course-by-course report, with each course's units and level. You order and pay for it yourself.",
+      "coursework": "Graduate and upper-division coursework",
+      "col": {
+        "course": "Course",
+        "units": "Units",
+        "level": "Level",
+        "grade": "Grade"
+      },
+      "unit": {
+        "semester": "semester",
+        "quarter": "quarter"
+      },
+      "level": {
+        "graduate": "Graduate",
+        "upper": "Upper division",
+        "lower": "Lower division"
+      },
+      "unitsIn": "{{units}} graduate semester units in {{subject}}",
+      "commonHours": "many colleges ask for {{hours}} when the master's is in another field"
+    },
+    "equiv": {
+      "title": "Equivalency steps",
+      "inProgress": "in progress",
+      "units": "{{units}} graduate semester units in {{subject}} on your coursework list",
+      "step": {
+        "translation": "Certified translation of transcripts",
+        "evaluation": "Course-by-course evaluation by a NACES member",
+        "coursework": "Graduate coursework listed (Credentials card)",
+        "request": "Equivalency request written (Prepare documents)",
+        "attach": "Attach the request and evaluation to the application"
+      }
+    },
+    "portals": {
+      "title": "College job sites to check yourself",
+      "desc": "Most California community college districts post their adjunct pools on systems that do not allow automated reading (PeopleAdmin, SchoolJobs, Cornerstone). Kaarjoo respects that, so open these yourself; UC campuses, the CSU board and several university Workday sites are already searched for you.",
+      "findTitle": "Find any US college",
+      "findPlaceholder": "College name or city",
+      "findNone": "No college matches these words.",
+      "findHint": "From a list of 3,969 degree-granting US colleges and universities (IPEDS). Most colleges post faculty jobs under Human Resources or Employment on their own website."
+    },
+    "tracker": {
+      "title": "Academic applications",
+      "reminders": "Reminders",
+      "reminder": {
+        "pool_expired": "the pool expired on {{date}}: re-apply for the next term",
+        "pool_expiring": "the pool expires in {{days}} days ({{date}})",
+        "deadline_soon": "closes in {{days}} days ({{date}}); not applied yet"
+      },
+      "col": {
+        "position": "Position",
+        "stage": "Stage",
+        "poolExpires": "Pool expires"
+      },
+      "stage": {
+        "submitted": "Submitted",
+        "in_pool": "In the pool",
+        "under_review": "Under review",
+        "interview": "Interview",
+        "teaching_demo": "Teaching demonstration",
+        "offer": "Offer",
+        "classes_assigned": "Classes assigned",
+        "not_selected": "Not selected"
+      },
+      "materials": "Materials requested",
+      "emailLabel": "Paste an e-mail from a college",
+      "emailPlaceholder": "Paste the e-mail text here",
+      "readEmail": "Read the e-mail",
+      "emailSays": "This e-mail says: {{stage}}",
+      "emailUnknown": "Kaarjoo could not tell what this e-mail says about your application.",
+      "pickApplication": "Which application?",
+      "applyStage": "Set this stage",
+      "emailPrivacy": "The e-mail is read on this computer only and is not kept; Kaarjoo never connects to your mailbox."
+    },
+    "net": {
+      "title": "Department contacts",
+      "open": "Contact the department",
+      "subject": "Subject you want to teach",
+      "subjectPlaceholder": "for example Biology",
+      "readTitle": "Read a department page",
+      "readHint": "Paste the address of the department's own faculty or staff page. Kaarjoo reads only this page, and only if the site allows it.",
+      "urlPlaceholder": "https://www.example.edu/biology/faculty",
+      "read": "Read the page",
+      "robots": "This site asks tools not to read this page. Add the people by hand instead.",
+      "readFailed": "The page could not be read: {{error}}",
+      "found_one": "{{n}} person found",
+      "found_other": "{{n}} people found",
+      "nobody": "No people were found on this page. Add them by hand.",
+      "institution": "Institution",
+      "addSelected_one": "Add {{n}} selected",
+      "addSelected_other": "Add {{n}} selected",
+      "manualTitle": "Add someone by hand",
+      "name": "Name",
+      "jobTitle": "Title (for example Department Chair)",
+      "email": "E-mail",
+      "add": "Add",
+      "dncTitle": "Do not contact",
+      "dncHint": "E-mail addresses, domains (example.edu) or institution names Kaarjoo will never write letters to.",
+      "dncPlaceholder": "example.edu",
+      "limits": "To stay polite: at most {{perInstitution}} people per institution in {{months}} months, and one follow-up after {{days}} days without a reply.",
+      "privacy": "Kaarjoo never sends anything. You check each letter and send it from your own e-mail.",
+      "empty": "No contacts yet. Read a department page or add someone by hand.",
+      "followUpsDue": "Follow-ups due",
+      "followUpDue": "{{name}} · {{institution}}: {{days}} days since your letter",
+      "noEmail": "no e-mail",
+      "source": "source page",
+      "letter": "Letter",
+      "remove": "Remove",
+      "statusLabel": "Status",
+      "back": "Back to contacts",
+      "letterTo": "Letter to {{name}}",
+      "followUpTo": "Follow-up to {{name}}",
+      "regenerate": "Write again",
+      "save": "Save draft",
+      "copy": "Copy",
+      "copied": "The letter was copied.",
+      "openEmail": "Open in e-mail app",
+      "markSent": "I sent it",
+      "markFollowUpSent": "I sent the follow-up",
+      "bodyCopied": "Your e-mail app was opened. The letter is long, so it was copied: paste it into the e-mail, check it and send it yourself.",
+      "emailOpened": "Your e-mail app was opened with the letter. Check it and send it yourself.",
+      "saved": "Draft saved.",
+      "needEmail": "Add an e-mail address to open the letter in your e-mail app; you can still copy it.",
+      "role": {
+        "chair": "Chair",
+        "dean": "Dean",
+        "coordinator": "Coordinator",
+        "faculty": "Faculty",
+        "staff": "Staff",
+        "other": "Other"
+      },
+      "status": {
+        "to_contact": "To contact",
+        "drafted": "Letter drafted",
+        "sent": "Sent",
+        "replied": "Replied",
+        "do_not_contact": "Do not contact"
+      },
+      "block": {
+        "do_not_contact": "On your do-not-contact list.",
+        "replied": "They replied; no more letters are needed.",
+        "institution_limit": "You already wrote to {{count}} people at this institution recently.",
+        "follow_up_wait": "Wait {{days}} more days before a follow-up.",
+        "follow_up_done": "You already sent the one follow-up."
+      }
+    },
+    "coach": {
+      "title": "Interview practice",
+      "open": "Interview practice",
+      "tab": {
+        "practice": "Practice questions",
+        "demo": "Teaching demo"
+      },
+      "institution": "Institution type",
+      "inst": {
+        "community_college": "Community college",
+        "teaching_college": "Teaching college or university",
+        "research_university": "Research university"
+      },
+      "appointment": "Position",
+      "appt": {
+        "part_time": "Part-time / adjunct",
+        "full_time": "Full-time"
+      },
+      "field": "Field",
+      "anyField": "Any field",
+      "fieldName": {
+        "life_sciences": "Life sciences",
+        "physical_sciences": "Physical sciences",
+        "math_computing": "Mathematics and computing",
+        "engineering": "Engineering",
+        "health": "Health and nursing",
+        "social_sciences": "Social sciences",
+        "humanities": "Humanities",
+        "languages": "Languages",
+        "arts": "Arts",
+        "business": "Business",
+        "education": "Education",
+        "career_technical": "Career and technical"
+      },
+      "questions": "Questions",
+      "practised": "Practised",
+      "covers": "A strong answer covers:",
+      "look": {
+        "example": "a concrete example",
+        "students": "focus on students",
+        "method": "a teaching method",
+        "assessment": "how you assess",
+        "result": "a result",
+        "reflection": "what you learned",
+        "equity": "equity and inclusion",
+        "technology": "technology",
+        "subject": "your subject",
+        "institution": "this college",
+        "collaboration": "working with colleagues",
+        "research_plan": "a research plan",
+        "availability": "your availability"
+      },
+      "tip": {
+        "example": "Add one real example from a class you taught: the course, what happened and what you did.",
+        "students": "Keep the students at the centre: what they needed and how they responded.",
+        "method": "Name a specific method you use, such as group work, worked examples or office hours.",
+        "assessment": "Say how you checked learning: quizzes, rubrics, feedback or learning outcomes.",
+        "result": "Finish with a result: a better pass rate, a student who succeeded, or what changed.",
+        "reflection": "Say what you learned and what you do differently now.",
+        "equity": "Show how you support students of every background, preparation and ability.",
+        "technology": "Mention the tools you use, such as Canvas, videos, polls or captions.",
+        "subject": "Connect the answer to your subject and its key ideas.",
+        "institution": "Show you know this college: its students, mission or programs.",
+        "collaboration": "Mention colleagues, the department, counselors or committees you work with.",
+        "research_plan": "Outline your research questions, publications planned and funding to seek.",
+        "availability": "State the days, times and formats (evenings, weekends, online) you can teach."
+      },
+      "answer": "Your answer",
+      "answerPlaceholder": "Write or say your answer, then check it. Aim for one to two minutes.",
+      "timerStart": "Start timer",
+      "timerStop": "Stop",
+      "timerTarget": "A spoken answer of 1 to 2 minutes is usual.",
+      "check": "Check my answer",
+      "feedback": "Feedback",
+      "score": "{{score}} / 100",
+      "length": "{{words}} words · about {{minutes}} minutes spoken",
+      "coveredLabel": "Covered:",
+      "note": {
+        "too_short": "Too short: add an example and a result.",
+        "a_bit_short": "A little short: one more concrete detail would help.",
+        "too_long": "Long: keep spoken answers to about two minutes.",
+        "fillers": "Many filler words (um, you know, basically). Pause instead.",
+        "hedging": "Sounds unsure (I guess, maybe). Say what you do, with confidence.",
+        "no_first_person": "Say what you did (I ...), not only what should be done."
+      },
+      "aiAsk": "Suggestions from the local AI",
+      "aiSlow": "The local AI runs on this computer's processor, so suggestions can take a minute or two.",
+      "aiTitle": "Suggestions from the local AI",
+      "aiStrengths": "Strengths",
+      "aiImprove": "To improve",
+      "aiFollowUp": "A follow-up question the committee might ask",
+      "aiNote": "Written by the model on this computer; check that the advice fits you.",
+      "privacy": "Your answers are kept on this computer only.",
+      "demoHint": "Plan a short lesson for a teaching demonstration: a timed plan and a slide outline, with prompts for what only you can write.",
+      "topic": "Topic of the lesson",
+      "topicPlaceholder": "for example Cellular respiration",
+      "course": "Course",
+      "minutes": "Length",
+      "minutesValue_one": "{{n}} minute",
+      "minutesValue_other": "{{n}} minutes",
+      "level": "Students",
+      "levelIntro": "Introductory course",
+      "levelAdvanced": "Advanced course",
+      "modality": "Format",
+      "inPerson": "In person",
+      "online": "Online",
+      "writePlan": "Write the plan",
+      "demoEmpty": "Enter a topic and write the plan."
+    },
+    "income": {
+      "title": "Income planner",
+      "open": "Plan income",
+      "perCourseEstimate": "about {{amount}} per course (estimate)",
+      "perMonthEstimate": "about {{amount}} per month",
+      "unitsPerCourse": "Units per course",
+      "weeksPerTerm": "Weeks per term",
+      "termMonths": "Months per term",
+      "termsPerYear": "Terms per year",
+      "fullLoadUnits": "Full-time load (units)",
+      "share": "Part-time limit (% of full load)",
+      "filter": "Find a saved job",
+      "empty": "No saved academic jobs yet. Search with the Academic track, then plan your income here.",
+      "col": {
+        "position": "Position",
+        "adPay": "Pay in the ad",
+        "perCourse": "Per course ($)",
+        "courses": "Courses this term"
+      },
+      "noPay": "not stated",
+      "estimated": "per course is an estimate",
+      "enterPay": "enter",
+      "summary": "This term",
+      "courses": "Courses",
+      "perTerm": "Per term",
+      "perMonthDuringTerm": "Per month while teaching",
+      "perYear": "Per year",
+      "perMonthAveraged": "Per month over the year",
+      "load": "{{units}} of {{max}} units allowed · {{amount}}",
+      "overLoad": "Over the part-time limit at this college. Colleges in one district share the limit.",
+      "californiaRule": "California: part-time faculty may teach up to {{share}}% of a full-time load in one district (Education Code 87482.5). Check your district's contract.",
+      "disclaimer": "Estimates before taxes, from the pay in each ad and the assumptions above. Pay schedules, lab hours and load rules differ by college; check each college's salary schedule."
+    },
+    "home": {
+      "title": "Home ZIP code (for distance)",
+      "zipPlaceholder": "ZIP",
+      "speed": "Usual driving speed (mph)",
+      "hint": "Enter a US ZIP code to see how far each college is. Kaarjoo places it with its own list of colleges; no map service is used.",
+      "found": "Home placed at {{label}}. Drive times assume {{speed}} mph and roads about 30% longer than a straight line.",
+      "foundArea": "Home placed roughly at the colleges of {{label}} (no college in this exact ZIP). Drive times assume {{speed}} mph.",
+      "notFound": "This ZIP code could not be placed with the college list.",
+      "filterLabel": "Distance from home",
+      "anyDistance": "Any distance",
+      "within": "Within {{miles}} miles",
+      "distance": "{{miles}} mi · ~{{minutes}} min",
+      "distanceLong": "{{miles}} miles from home in a straight line, about {{minutes}} minutes by car",
+      "distanceHint": "Straight-line distance from your home ZIP code and an estimated drive"
+    },
+    "jobPages": {
+      "title": "Job pages of every US college",
+      "button": "College job pages",
+      "summary": "{{all}} colleges in the list. The app reads {{read}} of their job pages itself in each search; {{open}} more have a job page you can open yourself.",
+      "filter": "Search by name or city",
+      "state": "State",
+      "allStates": "All states",
+      "kind": "Type",
+      "allKinds": "All types",
+      "statusLabel": "Job page",
+      "anyStatus": "Any job page",
+      "count_one": "{{n}} college",
+      "count_other": "{{n}} colleges",
+      "more": "Show {{n}} more",
+      "openJobs": "Open job page",
+      "openSite": "Open website",
+      "status": {
+        "read": "read by the app",
+        "open": "open it yourself",
+        "none": "no job page found"
+      },
+      "note": "Many colleges use hiring systems that do not allow automated reading (PeopleAdmin, NEOGOV and others), so the app links to them instead of reading them. The pages were found once by a pass over the colleges’ websites; a college may have moved its page since."
+    },
+    "tag": {
+      "community_college": "Community college",
+      "college": "College",
+      "university": "University",
+      "research_university": "Research university",
+      "institute": "Institute",
+      "hint": "The kind of institution, from the US college list (IPEDS) or the employer's name"
     }
   }
 }

@@ -70,6 +70,13 @@ describe('ATS Option and Canonical Field Matcher', () => {
     expect(f('Are you at least 18 years of age?')).toBe('age_18');
     expect(f('How did you hear about this job?')).toBe('how_heard');
     expect(f('Start date month')).toBe('experience_start_month');
+    expect(f('Where have you most recently worked?')).toBe('current_company');
+    expect(f('What is your highest level of education?')).toBe('education_degree');
+    expect(f('What is your current job title?')).toBe('current_title');
+    const byId = (id: string, label: string) =>
+      identifyCanonicalField({ id, name: id, label, type: 'combobox', required: true, selector: 'x' } as FormField);
+    expect(byId('start-month--0', 'Start date month')).toBe('education_start_month'); // degree dates
+    expect(byId('start-date-month-0', 'Start date month')).toBe('experience_start_month'); // job dates
     expect(f('What made you want to apply to Harvey?', 'textarea')).toBeUndefined();
     // UUID ids are not read as words.
     expect(identifyCanonicalField({ id: '05c647fe-127c', name: '05c647fe-127c', label: 'Phone Number', type: 'tel', required: true, selector: 'x' } as FormField)).toBe('phone');
@@ -92,5 +99,41 @@ describe('ATS Option and Canonical Field Matcher', () => {
     expect(matchOption([{ label: 'Not now', value: 'x' }, { label: 'Later', value: 'y' }], 'no')).toBeNull();
     // EEO: decline only, nothing else.
     expect(matchOption([{ label: 'Male', value: 'm' }, { label: 'Female', value: 'f' }], 'x', true)).toBeNull();
+  });
+});
+
+describe('numeric answers against range options', () => {
+  it('puts a number in the one range that holds it, and leaves overlaps to the user', async () => {
+    const { matchOption, numberFitsOption } = await import('../matcher.js');
+    const opts = (labels: string[]) => labels.map((label, i) => ({ label, value: String(i) }));
+    expect(matchOption(opts(['0-2 years', '3-5 years', '6-9 years', '10+ years']), '6')?.label).toBe('6-9 years');
+    expect(matchOption(opts(['Less than 1 year', '1 to 3 years', 'More than 3 years']), '0')?.label).toBe('Less than 1 year');
+    expect(matchOption(opts(['Less than 1 year', '1 to 3 years', 'More than 3 years']), '12')?.label).toBe('More than 3 years');
+    expect(matchOption(opts(['1-3', '3-5', '5-7']), '3')).toBeNull();
+    expect(numberFitsOption(10, '10 or more')).toBe(true);
+    expect(numberFitsOption(5, '5')).toBe(true);
+    expect(numberFitsOption(5, 'Senior')).toBe(false);
+  });
+});
+
+describe('academic upload fields', () => {
+  it('tells academic documents apart from the résumé and the cover letter', () => {
+    const f = (label: string) => ({ label, name: 'f', id: 'f', type: 'file', required: false, selector: '#f' }) as FormField;
+    expect(identifyCanonicalField(f('Statement of Teaching Philosophy'))).toBe('teaching_philosophy');
+    expect(identifyCanonicalField(f('Research Statement'))).toBe('research_statement');
+    expect(identifyCanonicalField(f('Diversity Statement'))).toBe('diversity_statement');
+    expect(identifyCanonicalField(f('Unofficial Transcripts'))).toBe('transcripts');
+    expect(identifyCanonicalField(f('Foreign Degree Evaluation'))).toBe('evaluation_document');
+    expect(identifyCanonicalField(f('Curriculum Vitae'))).toBe('resume');
+    expect(identifyCanonicalField(f('Cover Letter'))).toBe('cover_letter');
+  });
+
+  it('keeps letters someone wrote apart from the list of referees, and student evaluations apart from writing samples', () => {
+    const f = (label: string) => ({ label, name: 'f', id: 'f', type: 'file', required: false, selector: '#f' }) as FormField;
+    expect(identifyCanonicalField(f('Letters of Recommendation (up to 3)'))).toBe('recommendation_letters');
+    expect(identifyCanonicalField(f('Reference Letter'))).toBe('recommendation_letters');
+    expect(identifyCanonicalField(f('List of References'))).toBe('references_document');
+    expect(identifyCanonicalField(f('Student Evaluations of Teaching'))).toBe('teaching_evaluations');
+    expect(identifyCanonicalField(f('Writing Sample'))).toBe('other_document');
   });
 });

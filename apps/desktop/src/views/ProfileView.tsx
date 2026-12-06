@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react';
+import { ResumeAiScanBeam, ResumeAiScanCard } from '../components/profile/ResumeAiScan.js';
+import { useResumeAiStore } from '../stores/resumeAiStore.js';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,26 +29,30 @@ import {
   Plus,
   X,
   GraduationCap,
+  FilePlus2,
 } from 'lucide-react';
 import { useProfile, useExtractProfile, useClearProfile } from '../queries/index.js';
 import { useProfileStore, DEMO_CANDIDATE_PROFILE } from '../stores/profileStore.js';
 import { useApplicationStore } from '../stores/applicationStore.js';
 import { useAppStore } from '../stores/appStore.js';
 import { usePipelineStore } from '../stores/pipelineStore.js';
-import { commands, type UserProfileDto } from '../bindings.js';
+import { commands, type DocumentImportResultDto, type UserProfileDto } from '../bindings.js';
 import { Stepper } from '../components/ui/Stepper.js';
 import { Button } from '../components/ui/Button.js';
 import { IssuesFixCard } from '../components/profile/IssuesFixCard.js';
+import { ProfileDocumentsCard } from '../components/profile/ProfileDocumentsCard.js';
 import { PreferencesPanel } from '../components/profile/PreferencesPanel.js';
 import { formatNumber } from '../utils/formatters.js';
 import { formatUserFriendlyError } from '../utils/errorMessages.js';
+import { playUploadSuccess } from '../utils/sound.js';
+import { forgetLastSearch } from '../stores/searchScanStore.js';
 
 export const ProfileView: React.FC = () => {
   const { t, i18n } = useTranslation();
   const isRtl = i18n.dir() === 'rtl';
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { demoMode } = useAppStore();
+  const { demoMode, setCurrentView } = useAppStore();
   const queryClient = useQueryClient();
   const { startDiscoveryStage, isRunning: isPipelineRunning } = usePipelineStore();
   const { data: dbProfile } = useProfile();
@@ -72,6 +78,8 @@ export const ProfileView: React.FC = () => {
   const [rightTab, setRightTab] = useState<'readable' | 'raw'>('readable');
   const [activeStep, setActiveStep] = useState<'resume' | 'review' | 'preferences'>('review');
   const [parseStage, setParseStage] = useState<string>('reading');
+  // Local AI reads in steps (header, jobs, education); shown as "step 2 of 3".
+  const [parseStep, setParseStep] = useState<{ step: number; total: number } | null>(null);
 
   // Inline Edit States
   const [editingIdentity, setEditingIdentity] = useState(false);
@@ -115,8 +123,13 @@ export const ProfileView: React.FC = () => {
     let unlisten: (() => void) | undefined;
     import('@tauri-apps/api/event')
       .then(({ listen }) =>
-        listen<{ stage?: string }>('engine:profile.progress', (ev) => {
+        listen<{ stage?: string; page?: number; totalPages?: number }>('engine:profile:progress', (ev) => {
           if (ev.payload?.stage) setParseStage(ev.payload.stage);
+          setParseStep(
+            ev.payload?.stage === 'llm' && ev.payload.page && ev.payload.totalPages
+              ? { step: ev.payload.page, total: ev.payload.totalPages }
+              : null
+          );
         })
       )
       .then((fn) => {
@@ -150,8 +163,17 @@ export const ProfileView: React.FC = () => {
     }
 
     try {
+      useResumeAiStore.getState().dismiss();
       const res = await extractMutation.mutateAsync();
       if (!res) return;
+      if (res.documentKind && res.documentKind !== 'resume') {
+        setDocResults([{ fileName: res.sourceFileName, kind: res.documentKind, summary: res.documentSummary ?? null, error: null }]);
+        void queryClient.invalidateQueries({ queryKey: ['settings'] });
+        playUploadSuccess();
+        return;
+      }
+      // The local AI keeps improving this reading in the background; the scan shows on screen.
+      if (res.aiPending) useResumeAiStore.setState({ phase: 'scanning', startedAt: Date.now(), step: null, changed: [] });
       if (!fileSelected) {
         animStartedAt = Date.now();
         setIsProcessing(true);
@@ -168,6 +190,8 @@ export const ProfileView: React.FC = () => {
         meta: { pageCount: res.pagesCount || 1, fileType: lowerExt },
       });
       useApplicationStore.getState().syncWithProfile(res.profile as any);
+      // The résumé is read and on screen: a short, soft chime (owner, 2026-12-06).
+      playUploadSuccess();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('File pick/extract error:', err);
@@ -189,7 +213,10 @@ export const ProfileView: React.FC = () => {
             setIsDragging(false);
           } else if (event.payload.type === 'drop') {
             setIsDragging(false);
-            void handlePickNativeFile();
+            // The files dropped are read as they are (owner, 2026-12-05: dropping opened the
+            // résumé picker and took one file).
+            const paths = event.payload.paths ?? [];
+            if (paths.length > 0) void dropRef.current(paths);
           }
         })
       )
@@ -204,7 +231,67 @@ export const ProfileView: React.FC = () => {
     };
   }, []);
 
+  // Several files at once: résumé, certificates, licenses, transcripts, a photo (2026-12-03),
+  // chosen in the picker or dropped on the window (files or a folder).
+  const [docResults, setDocResults] = useState<DocumentImportResultDto[] | null>(null);
+  const [addingDocs, setAddingDocs] = useState(false);
+  const runDocumentImport = async (read: () => ReturnType<typeof commands.profileImportDocuments>) => {
+    setAddingDocs(true);
+    setExtractError(null);
+    try {
+      const res = await read();
+      if (res.status === 'error') throw new Error(res.error);
+      if (res.data.length) setDocResults(res.data);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['settings'] }), queryClient.invalidateQueries({ queryKey: ['profile'] })]);
+      if (res.data.some((d) => !d.error)) playUploadSuccess();
+    } catch (err) {
+      setExtractError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAddingDocs(false);
+    }
+  };
+  const handleAddDocuments = () => runDocumentImport(() => commands.profileImportDocuments());
+  const dropRef = React.useRef((paths: string[]) => runDocumentImport(() => commands.profileImportDroppedFiles(paths)));
+  dropRef.current = (paths: string[]) => runDocumentImport(() => commands.profileImportDroppedFiles(paths));
+
+  /** What each added file was read as (shown after "Add documents" or a drop). */
+  const docResultsPanel = docResults && (
+    <div className="rounded-xl border border-accent/30 bg-accent/5 p-4 flex flex-col gap-2" role="status">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-text">{t('profile.docs.resultsTitle', { count: docResults.length })}</span>
+        <button type="button" onClick={() => setDocResults(null)} aria-label={t('common.close')} className="p-1 rounded-full text-muted hover:text-text cursor-pointer">
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <ul className="flex flex-col gap-1">
+        {docResults.map((r, i) => (
+          <li key={`${r.fileName}-${i}`} className="text-xs flex items-center gap-2 flex-wrap">
+            <span className="text-text-2" dir="auto">
+              {r.fileName}
+            </span>
+            {r.error ? (
+              <span className="text-danger">— {t('profile.docs.readFailed', { error: r.error })}</span>
+            ) : (
+              <>
+                <span className="text-[10px] rounded-full bg-surface-3 text-text-2 px-1.5">{t(`profile.docs.kind.${r.kind}`)}</span>
+                {r.summary && (
+                  <span className="text-muted" dir="auto">
+                    — {r.summary}
+                  </span>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  // "Clear Profile" is a fresh start (2026-12-06): it also removes the jobs found for the profile
+  // and the chosen career track, so it asks first.
+  const [confirmClear, setConfirmClear] = useState(false);
   const handleClearProfile = async () => {
+    setConfirmClear(false);
     try {
       if (dbProfile) {
         await clearMutation.mutateAsync();
@@ -212,6 +299,13 @@ export const ProfileView: React.FC = () => {
     } catch {
       // Ignore Tauri IPC errors in browser/demo mode
     }
+    // Nothing of the earlier search stays on screen: its jobs, its summary, its live list.
+    forgetLastSearch();
+    const pipeline = usePipelineStore.getState();
+    if (pipeline.status !== 'discovering' && pipeline.status !== 'applying') usePipelineStore.setState({ status: 'idle', liveJobs: [], discoveredJobs: [], liveProgress: null });
+    void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+    void queryClient.invalidateQueries({ queryKey: ['settings'] });
+    void queryClient.invalidateQueries({ queryKey: ['applications'] });
     clearProfile();
     useApplicationStore.getState().syncWithProfile(null);
     if (fileInputRef.current) {
@@ -251,6 +345,8 @@ export const ProfileView: React.FC = () => {
   const handleStartExplore = () => {
     if (!profile) return;
     useApplicationStore.getState().syncWithProfile(profile as any);
+    // The jobs appear one by one on the Jobs page while the search runs.
+    setCurrentView('jobs');
     void startDiscoveryStage({
       profile: profile as any,
       demoMode,
@@ -298,6 +394,15 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="flex-1 overflow-hidden flex flex-col h-full w-full bg-[#111111] text-[#f4f4f5]">
+      {/* Files dragged over the page: dropping them adds every one (files or a folder). */}
+      {isDragging && profile && (
+        <div className="fixed inset-0 z-[60] pointer-events-none flex items-center justify-center bg-black/50" role="status">
+          <div className="rounded-2xl border-2 border-dashed border-accent bg-surface/95 px-8 py-6 text-center flex flex-col items-center gap-2">
+            <FilePlus2 className="w-8 h-8 text-accent" aria-hidden="true" />
+            <span className="text-sm font-semibold text-text">{t('profile.dropToAdd')}</span>
+          </div>
+        </div>
+      )}
       {/* Hidden File Input fallback */}
       <input
         type="file"
@@ -352,14 +457,26 @@ export const ProfileView: React.FC = () => {
         <div className="flex items-center gap-2">
           {profile ? (
             <>
-              <button
-                onClick={handleClearProfile}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#382020] hover:border-rose-700/60 bg-[#221414] hover:bg-[#2b1717] text-[11px] font-medium text-rose-300 transition-colors cursor-pointer"
-                title={t('profile.clear')}
-              >
-                <Trash2 className="w-3 h-3 text-rose-400" />
-                <span>{t('profile.clear')}</span>
-              </button>
+              {confirmClear ? (
+                <div role="alertdialog" aria-label={t('profile.clear')} className="flex flex-wrap items-center gap-2 max-w-md rounded-md border border-rose-700/50 bg-[#221414] px-2.5 py-1.5">
+                  <span className="text-[11px] text-rose-200 leading-snug">{t('profile.clearConfirm')}</span>
+                  <button type="button" onClick={() => void handleClearProfile()} className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[11px] font-semibold text-white cursor-pointer">
+                    {t('profile.clearConfirmYes')}
+                  </button>
+                  <button type="button" onClick={() => setConfirmClear(false)} className="px-2 py-1 rounded border border-border text-[11px] text-text-2 hover:text-text cursor-pointer">
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmClear(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#382020] hover:border-rose-700/60 bg-[#221414] hover:bg-[#2b1717] text-[11px] font-medium text-rose-300 transition-colors cursor-pointer"
+                  title={t('profile.clear')}
+                >
+                  <Trash2 className="w-3 h-3 text-rose-400" />
+                  <span>{t('profile.clear')}</span>
+                </button>
+              )}
 
               <Button
                 variant="secondary"
@@ -368,6 +485,11 @@ export const ProfileView: React.FC = () => {
               >
                 <UploadCloud className="w-3.5 h-3.5 text-accent" />
                 <span>{t('profile.uploadAnother')}</span>
+              </Button>
+
+              <Button variant="secondary" size="sm" onClick={() => void handleAddDocuments()} disabled={addingDocs} title={t('profile.docs.addHint')}>
+                {addingDocs ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FilePlus2 className="w-3.5 h-3.5 text-accent" />}
+                <span>{t('profile.docs.add')}</span>
               </Button>
 
               <Button
@@ -506,7 +628,11 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div className="text-center">
-              <span className="fr-eyebrow block mb-1">{t('profile.localParser', { stage: t(`profile.parseStage.${parseStage}`, { defaultValue: parseStage }) })}</span>
+              <span className="fr-eyebrow block mb-1">{t('profile.localParser', {
+                stage: parseStep
+                  ? t('profile.parseStage.llmStep', { step: parseStep.step, total: parseStep.total })
+                  : t(`profile.parseStage.${parseStage}`, { defaultValue: parseStage }),
+              })}</span>
               <h3 className="text-sm font-bold text-[#f4f4f5]">{t('profile.parsing')}</h3>
             </div>
 
@@ -533,8 +659,10 @@ export const ProfileView: React.FC = () => {
         </div>
       ) : !profile ? (
         /* Empty / Drop Zone State */
-        <div className="flex-1 overflow-y-auto p-8 flex flex-col items-center justify-center">
+        <div className="flex-1 overflow-y-auto p-8 flex flex-col items-center justify-center gap-4">
           <div
+            // Files dropped from a folder arrive through the window's drop event (above), which
+            // reads every dropped file; the browser's own drop only needs to be allowed here.
             onDragOver={(e) => {
               e.preventDefault();
               setIsDragging(true);
@@ -543,7 +671,6 @@ export const ProfileView: React.FC = () => {
             onDrop={(e) => {
               e.preventDefault();
               setIsDragging(false);
-              handlePickNativeFile();
             }}
             onClick={handlePickNativeFile}
             className={`w-full max-w-xl p-10 rounded-2xl border-2 border-dashed transition-all flex flex-col items-center text-center cursor-pointer group ${
@@ -553,7 +680,7 @@ export const ProfileView: React.FC = () => {
             }`}
           >
             <div className="w-14 h-14 rounded-2xl bg-[#202020] border border-[#2e2e2e] flex items-center justify-center text-sky-400 mb-4 group-hover:scale-105 transition-transform">
-              {isProcessing ? (
+              {isProcessing || addingDocs ? (
                 <Loader2 className="w-7 h-7 animate-spin text-sky-400" />
               ) : (
                 <UploadCloud className="w-7 h-7 text-sky-400" />
@@ -561,7 +688,7 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <h3 className="text-sm font-semibold text-[#f4f4f5] mb-1">
-              {isProcessing
+              {isProcessing || addingDocs
                 ? t('profile.processing')
                 : t('profile.dropTitle')}
             </h3>
@@ -578,9 +705,18 @@ export const ProfileView: React.FC = () => {
               <span>{t('profile.localNotice')}</span>
             </div>
           </div>
+          {/* Several files at once (résumé, certificates, letters, transcript, photo). */}
+          <Button variant="secondary" size="sm" onClick={() => void handleAddDocuments()} disabled={addingDocs || isProcessing} title={t('profile.docs.addHint')}>
+            {addingDocs ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FilePlus2 className="w-3.5 h-3.5 text-accent" />}
+            <span>{t('profile.addSeveral')}</span>
+          </Button>
+          {docResultsPanel && <div className="w-full max-w-xl">{docResultsPanel}</div>}
         </div>
       ) : activeStep === 'preferences' ? (
         <div className="flex-1 overflow-y-auto">
+          <div className="px-5 pt-5">
+            <ResumeAiScanCard />
+          </div>
           <PreferencesPanel
             profile={profile as UserProfileDto}
             onSaveProfile={async (updated) => {
@@ -593,7 +729,9 @@ export const ProfileView: React.FC = () => {
         /* Split View Review Screen */
         <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#242424]">
           {/* Left Column: Structured Profile Cards */}
-          <div className="h-full overflow-y-auto p-5 flex flex-col gap-4">
+          <div className="relative h-full overflow-y-auto p-5 flex flex-col gap-4">
+            <ResumeAiScanBeam />
+            <ResumeAiScanCard />
             <IssuesFixCard
               profile={profile as UserProfileDto}
               issues={profileIssues}
@@ -1122,6 +1260,10 @@ export const ProfileView: React.FC = () => {
                 ))}
               </div>
             </motion.div>
+
+            {docResultsPanel}
+
+            <ProfileDocumentsCard />
 
             {/* Education Card */}
             {profile.education && profile.education.length > 0 && (

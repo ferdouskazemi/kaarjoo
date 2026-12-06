@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ParsedDocument, ParsedPage, ParsedBlock } from './types.js';
+import { layoutPageLines, type LayoutPiece } from './pdfLayout.js';
 
 function resolvePdfWorkerSrc(): string | undefined {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,7 @@ export async function parsePdfFile(filePath: string): Promise<ParsedDocument> {
     const textContent = await page.getTextContent();
 
     const blocks: ParsedBlock[] = [];
+    const pieces: LayoutPiece[] = [];
 
     for (const item of textContent.items) {
       if ('str' in item && item.str.trim().length > 0) {
@@ -75,39 +77,14 @@ export async function parsePdfFile(filePath: string): Promise<ParsedDocument> {
           },
           fontSize: Math.round(item.height || 12),
         });
+        // Lines are grouped by baseline, so a bold label and its value stay on one line.
+        pieces.push({ text: str, x: tx, y: viewport.height - ty, width, height });
       }
     }
 
-    // Reconstruct visual reading lines sorted top-to-bottom (grouping fragments sharing a baseline)
-    const rowBuckets: Array<{ y: number; items: ParsedBlock[] }> = [];
-    const ySorted = [...blocks].sort((a, b) => a.bbox.y - b.bbox.y || a.bbox.x - b.bbox.x);
-    for (const blk of ySorted) {
-      const existing = rowBuckets.find((row) => Math.abs(row.y - blk.bbox.y) <= 5);
-      if (existing) {
-        existing.items.push(blk);
-      } else {
-        rowBuckets.push({ y: blk.bbox.y, items: [blk] });
-      }
-    }
-
-    const linesText = rowBuckets.map((row) => {
-      const rowItems = [...row.items].sort((a, b) => a.bbox.x - b.bbox.x);
-      let line = '';
-      let prevEnd = -Infinity;
-      for (const item of rowItems) {
-        const txt = item.text.trim();
-        if (!txt) continue;
-        if (!line) {
-          line = txt;
-        } else {
-          const gap = item.bbox.x - prevEnd;
-          // Small kerning gaps (<= 1.8px) belong to the same word/year (e.g. "202"+"2", "My"+"SQL")
-          line += gap <= 2 ? txt : ` ${txt}`;
-        }
-        prevEnd = item.bbox.x + item.bbox.width;
-      }
-      return line.trim();
-    }).filter(Boolean);
+    // Reading order: the order the PDF stores text in (columns, table cells), right-to-left
+    // lines read right to left; see pdfLayout.ts.
+    const linesText = layoutPageLines(pieces);
 
     const pageText = linesText.join('\n');
     totalCharacters += pageText.length;

@@ -31,14 +31,6 @@ export const EXTENDED_SKILLS_TAXONOMY: CanonicalSkill[] = [
   { escoId: 'esco_llm', canonicalName: 'LLMs', category: 'AI & Machine Learning', aliases: ['llm', 'llms', 'large language models'] },
 ];
 
-export interface SkillCoverageResult {
-  score: number; // 0-100
-  matchedSkills: string[];
-  transferableSkills: Array<{ jobSkill: string; candidateSkill: string; category: string }>;
-  missingSkills: string[];
-  totalRequiredCount: number;
-}
-
 /**
  * Extracts canonical skills mentioned in text.
  */
@@ -71,96 +63,199 @@ export function extractSkillsFromText(text: string): CanonicalSkill[] {
   return matched;
 }
 
+export interface SkillCoverageResult {
+  score: number; // 0-100
+  /** Matched job skills, most important first. */
+  matchedSkills: string[];
+  transferableSkills: Array<{ jobSkill: string; candidateSkill: string; category: string }>;
+  /** Job skills the résumé lacks, required ones first. */
+  missingSkills: string[];
+  totalRequiredCount: number;
+  /** A job ad too short to judge the skills (title only or a few lines): the score is pulled to neutral. */
+  lowConfidence?: boolean;
+}
+
+export interface SkillCoverageContext {
+  /** Per-skill weight 0.5-1 from how rare the skill is across the jobs being ranked (skillRarity). */
+  rarity?: Map<string, number>;
+}
+
+// Letters and digits that may not touch a skill name ("go" in "Chicago", "react" in "reactive").
+const WORD_CHARS = `a-zA-Z0-9_${String.fromCharCode(0x0600)}-${String.fromCharCode(0x06ff)}`;
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Each skill's aliases compiled once (they were rebuilt for every job before). */
+const COMPILED = EXTENDED_SKILLS_TAXONOMY.map((skill) => ({
+  skill,
+  rxs: skill.aliases.map((alias) => ({ alias, rx: new RegExp(`(?:^|[^${WORD_CHARS}])(${escapeRx(alias)})(?=$|[^${WORD_CHARS}])`, 'gi') })),
+}));
+
+const isVerbReact = (text: string) =>
+  /\breact\s+(?:quickly|fast|slowly|calmly|appropriately|well|to|against)\b/i.test(text) && !/\bReact(?:\.js|JS)?\b|\breact\.js\b|\breactjs\b/.test(text);
+
+/** Weight of a job ad line: required 3, unmarked 2, nice-to-have 1. */
+type LineWeight = 1 | 2 | 3;
+
+const REQUIRED_HEADING =
+  /\b(requirements?|required|qualifications?|must[- ]haves?|what you('|’)?ll need|what you need|what we('|’)?re looking for|what you bring|you have|you bring|about you|who you are|your skills|your experience|minimum)\b/i;
+const PREFERRED_HEADING = /\b(nice[- ]to[- ]haves?|bonus|preferred|pluses?|good to have|ideally|desirable|extra credit|a plus|not required|optional)\b/i;
+const OTHER_HEADING = /\b(benefits|perks|what we offer|about us|about the company|who we are|compensation|salary|our values|equal opportunity|how to apply|the role|responsibilities|what you('|’)?ll do)\b/i;
+
+function isHeading(line: string): boolean {
+  const t = line.trim();
+  if (!t) return false;
+  if (/^#{1,6}\s/.test(t)) return true;
+  if (/^\*\*[^*]{2,80}\*\*:?$/.test(t) || /^__[^_]{2,80}__:?$/.test(t)) return true;
+  return t.length <= 80 && /:$/.test(t) && t.split(/\s+/).length <= 8 && !/^[-*•]/.test(t);
+}
+
 /**
- * Evaluates skill coverage between user profile and job posting.
+ * The skills a job asks for, each with how much it matters: in the title or a requirements
+ * section 3, elsewhere 2, only under "nice to have" / "bonus" 1 (JobApplyAI-style weights).
  */
-export function evaluateSkillCoverage(profile: UserProfile, job: JobPosting): SkillCoverageResult {
-  // 1. Collect all candidate skills
-  const candidateSkillsMap = new Map<string, CanonicalSkill>(); // escoId -> Skill
-
-  // From structured skills array
-  for (const s of profile.skills || []) {
-    const matched = EXTENDED_SKILLS_TAXONOMY.find(
-      (t) => t.escoId === s.escoId || t.canonicalName.toLowerCase() === s.name.toLowerCase()
-    );
-    if (matched) {
-      candidateSkillsMap.set(matched.escoId, matched);
-    } else {
-      // Auto-extract from raw skill name
-      const found = extractSkillsFromText(s.name);
-      for (const f of found) candidateSkillsMap.set(f.escoId, f);
-    }
-  }
-
-  // Also extract from experience achievements and summary
-  const expText = [
-    profile.summary || '',
-    ...(profile.experiences?.flatMap((e) => [...e.achievements, ...(e.skillsUsed || [])]) || []),
-  ].join(' ');
-
-  const additionalSkills = extractSkillsFromText(expText);
-  for (const s of additionalSkills) {
-    candidateSkillsMap.set(s.escoId, s);
-  }
-
-  // 2. Extract job required skills
-  const jobText = [job.title, ...(job.requirements || []), job.descriptionMarkdown].join(' ');
-  const jobSkills = extractSkillsFromText(jobText);
-
-  // If no specific tech skills detected in job, return neutral baseline
-  if (jobSkills.length === 0) {
-    return {
-      score: 75,
-      matchedSkills: [],
-      transferableSkills: [],
-      missingSkills: [],
-      totalRequiredCount: 0,
-    };
-  }
-
-  const matchedSkills: string[] = [];
-  const transferableSkills: Array<{ jobSkill: string; candidateSkill: string; category: string }> = [];
-  const missingSkills: string[] = [];
-
-  // Group candidate skills by category for transferable checks
-  const candidateByCategory = new Map<string, CanonicalSkill[]>();
-  for (const s of candidateSkillsMap.values()) {
-    const list = candidateByCategory.get(s.category) || [];
-    list.push(s);
-    candidateByCategory.set(s.category, list);
-  }
-
-  for (const jobSkill of jobSkills) {
-    if (candidateSkillsMap.has(jobSkill.escoId)) {
-      matchedSkills.push(jobSkill.canonicalName);
-    } else {
-      // Check transferable skills in same category
-      const sameCategoryCandidateSkills = candidateByCategory.get(jobSkill.category) || [];
-      if (sameCategoryCandidateSkills.length > 0) {
-        const primaryTransfer = sameCategoryCandidateSkills[0];
-        transferableSkills.push({
-          jobSkill: jobSkill.canonicalName,
-          candidateSkill: primaryTransfer.canonicalName,
-          category: jobSkill.category,
-        });
-      } else {
-        missingSkills.push(jobSkill.canonicalName);
+export function jobSkillWeights(job: Pick<JobPosting, 'title' | 'descriptionMarkdown' | 'requirements'>): Map<string, { skill: CanonicalSkill; weight: number }> {
+  const out = new Map<string, { skill: CanonicalSkill; weight: number }>();
+  const add = (skill: CanonicalSkill, weight: number) => {
+    const prev = out.get(skill.escoId);
+    if (!prev || weight > prev.weight) out.set(skill.escoId, { skill, weight });
+  };
+  const description = job.descriptionMarkdown || '';
+  const verbReact = isVerbReact(`${job.title}\n${description}`);
+  const scan = (text: string, weightAt: (index: number) => number) => {
+    for (const { skill, rxs } of COMPILED) {
+      for (const { alias, rx } of rxs) {
+        if (alias === 'react' && verbReact) continue;
+        rx.lastIndex = 0;
+        let m: RegExpExecArray | null;
+        while ((m = rx.exec(text))) {
+          add(skill, weightAt(m.index));
+          if (m[0].length === 0) rx.lastIndex++;
+        }
       }
     }
+  };
+  scan(job.title || '', () => 3);
+  scan((job.requirements || []).join('\n'), () => 3);
+
+  // Weight per line of the description, from the section it sits in.
+  const lines = description.split(/\r?\n/);
+  const starts: number[] = [];
+  const weights: LineWeight[] = [];
+  let offset = 0;
+  let section: LineWeight = 2;
+  for (const line of lines) {
+    if (isHeading(line)) {
+      section = PREFERRED_HEADING.test(line) ? 1 : REQUIRED_HEADING.test(line) ? 3 : OTHER_HEADING.test(line) ? 2 : section;
+    }
+    starts.push(offset);
+    // A single line can say it: "Bonus: experience with GraphQL".
+    weights.push(PREFERRED_HEADING.test(line) && !isHeading(line) ? 1 : section);
+    offset += line.length + 1;
+  }
+  scan(description, (index) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= index) lo = mid;
+      else hi = mid - 1;
+    }
+    return weights[lo] ?? 2;
+  });
+  return out;
+}
+
+/**
+ * How rare each skill is across the jobs being ranked, as a weight from 0.5 (in nearly every job,
+ * e.g. Git) to 1 (in few), so a match on a distinctive skill counts more (JobSync's IDF idea).
+ * Empty for fewer than 20 jobs, where rarity means little.
+ */
+export function skillRarity(jobs: Array<Pick<JobPosting, 'title' | 'descriptionMarkdown' | 'requirements'>>): Map<string, number> {
+  const rarity = new Map<string, number>();
+  if (jobs.length < 20) return rarity;
+  const df = new Map<string, number>();
+  for (const job of jobs) for (const id of jobSkillWeights(job).keys()) df.set(id, (df.get(id) ?? 0) + 1);
+  const n = jobs.length;
+  for (const [id, count] of df) {
+    const idf = Math.log((n + 1) / (count + 1)) / Math.log(n + 1);
+    rarity.set(id, 0.5 + 0.5 * Math.max(0, Math.min(1, idf)));
+  }
+  return rarity;
+}
+
+/** Credit for a skill only in the résumé's skills list, not shown in any job or summary. */
+const LIST_ONLY_CREDIT = 0.8;
+const NEUTRAL = 60;
+
+/**
+ * Evaluates skill coverage between user profile and job posting: each job skill counts by its
+ * weight (required > unmarked > nice-to-have, and rarer skills more), a skill the résumé shows in
+ * work counts fully and one only listed counts 0.8, a related skill half.
+ */
+export function evaluateSkillCoverage(profile: UserProfile, job: JobPosting, ctx: SkillCoverageContext = {}): SkillCoverageResult {
+  // 1. The candidate's skills: shown in work (jobs, summary) or only listed.
+  const shown = new Map<string, CanonicalSkill>();
+  const listed = new Map<string, CanonicalSkill>();
+  for (const s of profile.skills || []) {
+    const matched = EXTENDED_SKILLS_TAXONOMY.find((t) => t.escoId === s.escoId || t.canonicalName.toLowerCase() === s.name.toLowerCase());
+    if (matched) listed.set(matched.escoId, matched);
+    else for (const f of extractSkillsFromText(s.name)) listed.set(f.escoId, f);
+  }
+  const workText = [
+    profile.summary || '',
+    ...(profile.experiences?.flatMap((e) => [e.title || '', ...e.achievements, ...(e.skillsUsed || [])]) || []),
+  ].join('\n');
+  for (const s of extractSkillsFromText(workText)) shown.set(s.escoId, s);
+  const candidate = new Map<string, CanonicalSkill>([...listed, ...shown]);
+
+  // 2. The job's skills with their weights.
+  const jobSkills = Array.from(jobSkillWeights(job).values()).sort((a, b) => b.weight - a.weight);
+  const words = (job.descriptionMarkdown || '').split(/\s+/).filter(Boolean).length;
+  // Short ads with a structured requirements list are not thin.
+  const thinAd = words < 80 && (job.requirements?.length ?? 0) === 0;
+
+  if (jobSkills.length === 0) {
+    // Nothing to compare: neutral, and lower when the ad is too short to say anything.
+    return { score: thinAd ? 55 : 75, matchedSkills: [], transferableSkills: [], missingSkills: [], totalRequiredCount: 0, lowConfidence: thinAd || undefined };
   }
 
-  // Coverage formula: (matched + 0.5 * transferable) / totalRequired
-  const totalRequired = jobSkills.length;
-  const weightedMatches = matchedSkills.length + transferableSkills.length * 0.5;
-  const coverageRatio = totalRequired > 0 ? weightedMatches / totalRequired : 1.0;
+  const byCategory = new Map<string, CanonicalSkill[]>();
+  for (const s of candidate.values()) byCategory.set(s.category, [...(byCategory.get(s.category) || []), s]);
 
-  const score = Math.min(100, Math.round(coverageRatio * 100));
+  const matchedSkills: string[] = [];
+  const transferableSkills: SkillCoverageResult['transferableSkills'] = [];
+  const missingSkills: string[] = [];
+  let earned = 0;
+  let possible = 0;
+  for (const { skill, weight } of jobSkills) {
+    const w = weight * (ctx.rarity?.get(skill.escoId) ?? 1);
+    possible += w;
+    if (candidate.has(skill.escoId)) {
+      matchedSkills.push(skill.canonicalName);
+      earned += w * (shown.has(skill.escoId) ? 1 : LIST_ONLY_CREDIT);
+      continue;
+    }
+    const related = byCategory.get(skill.category)?.[0];
+    if (related) {
+      transferableSkills.push({ jobSkill: skill.canonicalName, candidateSkill: related.canonicalName, category: skill.category });
+      earned += w * 0.5;
+    } else {
+      missingSkills.push(skill.canonicalName);
+    }
+  }
+
+  let score = possible > 0 ? (earned / possible) * 100 : 100;
+  // One or two skills found say little: pull the score towards neutral (ai-job-search-agent's guard).
+  const lowConfidence = jobSkills.length < 3 || thinAd;
+  if (jobSkills.length < 3) score = NEUTRAL + (score - NEUTRAL) * (jobSkills.length / 3);
+  if (thinAd) score = NEUTRAL + (score - NEUTRAL) * 0.6;
 
   return {
-    score,
+    score: Math.max(0, Math.min(100, Math.round(score))),
     matchedSkills,
     transferableSkills,
     missingSkills,
-    totalRequiredCount: totalRequired,
+    totalRequiredCount: jobSkills.length,
+    lowConfidence: lowConfidence || undefined,
   };
 }

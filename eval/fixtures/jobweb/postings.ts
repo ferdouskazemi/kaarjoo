@@ -261,18 +261,23 @@ export const FIXTURE_BOARDS: FixtureBoard[] = [
   { ats: 'greenhouse', slug: 'helios-energy', name: 'Helios Energy', industry: 'Energy', remotePolicy: 'on-site', families: ['finance', 'admin', 'sales', 'data', 'devops'], locations: [['Houston', 'United States', false], ['Berlin', 'Germany', false]] },
 ];
 
+/**
+ * ACBAR is the one Afghan and humanitarian aggregator the app still asks (2026-12-06: Jobs.af and
+ * UN Jobs disallow robots, ReliefWeb's API needs an approved appname). Its live list held 191 jobs
+ * from many NGOs and UN agencies, so the fixture gives it 60 postings from 23 organisations (a
+ * prime count, so every role family is posted by several of them).
+ */
 const AF_ORGS = {
-  reliefweb: ['Norwegian Refugee Council', 'UNICEF Afghanistan', 'UNDP Afghanistan', 'UNHCR Afghanistan', 'Doctors Without Borders', 'Mercy Corps', 'WHO Afghanistan'],
-  unjobs: ['World Food Programme', 'UNFPA', 'IOM Afghanistan', 'UN Women'],
-  acbar: ['CARE Afghanistan', 'Save the Children', 'International Rescue Committee', 'Oxfam', 'Concern Worldwide', 'Emergency NGO', 'Afghan Red Crescent Society'],
-  jobsaf: ['Aga Khan Foundation', 'ACTED', 'Roshan Telecom', 'Azizi Bank', 'Kabul Medical Centre'],
+  acbar: [
+    'Norwegian Refugee Council', 'UNICEF Afghanistan', 'UNDP Afghanistan', 'UNHCR Afghanistan', 'Doctors Without Borders', 'Mercy Corps', 'WHO Afghanistan',
+    'World Food Programme', 'UNFPA', 'IOM Afghanistan', 'UN Women',
+    'CARE Afghanistan', 'Save the Children', 'International Rescue Committee', 'Oxfam', 'Concern Worldwide', 'Emergency NGO', 'Afghan Red Crescent Society',
+    'Aga Khan Foundation', 'ACTED', 'Roshan Telecom', 'Azizi Bank', 'Kabul Medical Centre',
+  ],
 };
 
-const AGGREGATOR_FAMILIES: Record<'reliefweb' | 'unjobs' | 'acbar' | 'jobsaf', FixtureFamily[]> = {
-  reliefweb: ['ngo', 'me', 'finance', 'health', 'ngo', 'admin', 'health', 'me'],
-  unjobs: ['ngo', 'finance', 'me', 'health', 'admin'],
-  acbar: ['ngo', 'finance', 'health', 'me', 'ngo', 'admin', 'finance'],
-  jobsaf: ['finance', 'ngo', 'health', 'admin', 'sales', 'frontend', 'backend'],
+const AGGREGATOR_FAMILIES: Record<'acbar', FixtureFamily[]> = {
+  acbar: ['ngo', 'finance', 'health', 'me', 'ngo', 'admin', 'health'],
 };
 
 const AF_CITIES: Array<[string, string, boolean]> = [
@@ -367,10 +372,10 @@ function buildWeb(): FixturePosting[] {
   });
 
   // Afghan + humanitarian aggregators
-  for (const agg of ['reliefweb', 'unjobs', 'acbar', 'jobsaf'] as const) {
+  for (const agg of ['acbar'] as const) {
     const orgs = AF_ORGS[agg];
     const families = AGGREGATOR_FAMILIES[agg];
-    const count = agg === 'unjobs' ? 14 : 24;
+    const count = 60;
     for (let i = 0; i < count; i++) {
       const family = pick(families, i);
       const tpl = FAMILIES[family];

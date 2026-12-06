@@ -1,9 +1,9 @@
 name: Kaarjoo Release (Universal macOS DMG + Windows NSIS)
 
+# By hand only (2026-12-06): releases carry only Kaarjoo's own Windows setup, attached by
+# windows-setup.yml when a version tag is pushed. Run this one to build the plain NSIS installer
+# and the macOS bundle into a draft release.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-latest instead of a pinned image: GitHub retired macos-14.
+          - os: macos-latest
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             sidecar_flag: --all-mac
             tauri_args: --target universal-apple-darwin
@@ -67,7 +68,7 @@ jobs:
         run: node scripts/prepare-sidecar.mjs ${{ matrix.sidecar_flag }}
 
       - name: Import Apple Signing Certificate (if configured)
-        if: matrix.os == 'macos-14' && env.APPLE_CERTIFICATE != ''
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -101,4 +102,6 @@ jobs:
             - **Auto-Updates:** Signed `latest.json` updater manifest included.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.tauri_args }}
+          # Without the updater signing key the build stops ("public key found, but no private key"),
+          # so it then builds the installers without the updater files.
+          args: ${{ matrix.tauri_args }} ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--config src-tauri/tauri.no-updater.conf.json' || '' }}

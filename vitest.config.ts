@@ -14,6 +14,11 @@ export default defineConfig({
     },
   },
   test: {
+    // GitHub's runners are several times slower than a desktop: a résumé-reading test passed here
+    // in about a second and timed out at the default 5 s there (CI run of 2026-12-02). Locally the
+    // default stays, so a test that becomes slow is still noticed.
+    testTimeout: process.env.CI ? 30_000 : 5_000,
+    hookTimeout: process.env.CI ? 60_000 : 10_000,
     exclude: [
       ...configDefaults.exclude,
       '**/target/**',

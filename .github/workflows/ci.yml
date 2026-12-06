@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-latest instead of a pinned image: GitHub retired macos-14, which made every run fail at once.
+          - os: macos-latest
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             sidecar_flag: --all-mac
             tauri_args: --target universal-apple-darwin
@@ -53,6 +54,11 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      # Build first: the packages type-check and run against each other's dist/ output,
+      # which does not exist in a fresh checkout.
+      - name: Build packages and stage standalone engine resources
+        run: pnpm build
+
       - name: Run TypeScript lint check across all packages
         run: pnpm lint
 
@@ -68,19 +74,19 @@ jobs:
       - name: Run AI, OCR, matching, and truthfulness evaluation gate
         run: pnpm eval:ci
 
-      - name: Build packages and stage standalone engine resources
-        run: pnpm build
-
       - name: Prepare Node.js sidecar binaries
         run: node scripts/prepare-sidecar.mjs ${{ matrix.sidecar_flag }}
 
+      # bash on every OS: on Windows the default PowerShell only reports the last command's exit code,
+      # so a failing fmt/clippy/test line would be ignored. --locked keeps the committed Cargo.lock.
       - name: Verify Rust formatting, clippy, tests, and bindings sync
         working-directory: apps/desktop/src-tauri
+        shell: bash
         run: |
           cargo fmt --check
-          cargo clippy -- -D warnings
-          cargo test
-          cargo run --bin export_bindings
+          cargo clippy --locked -- -D warnings
+          cargo test --locked
+          cargo run --locked --features export-bindings --bin export_bindings
           git diff --exit-code ../src/bindings.ts
 
       - name: Install Chromium for Playwright smoke test (CI)
@@ -89,8 +95,24 @@ jobs:
       - name: Run end-to-end smoke test (including Unicode & space paths)
         run: pnpm smoke:test
 
+      # The updater artifacts need TAURI_SIGNING_PRIVATE_KEY, which CI does not have. The setting is
+      # in a file: inline JSON lost its quotes on the Windows runner ("key must be a string").
       - name: Build installable desktop bundle
-        run: pnpm --filter desktop tauri build ${{ matrix.tauri_args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: pnpm --filter desktop tauri build ${{ matrix.tauri_args }} --config src-tauri/tauri.no-updater.conf.json
+
+      # Kaarjoo's own setup (apps/installer), which carries the NSIS installer and Microsoft's WebView2
+      # bootstrapper. Built here with the MSVC toolchain it is one self-contained .exe; a build with
+      # the GNU/gnullvm toolchain needs WebView2Loader.dll beside it ("WebView2Loader.dll was not
+      # found" on the owner's test, 2026-12-06).
+      - name: Build Kaarjoo's own Windows setup
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pnpm --filter installer tauri build
+          version=$(node -p "require('./apps/installer/package.json').version")
+          mkdir -p setup-out
+          cp apps/installer/src-tauri/target/release/kaarjoo-installer.exe "setup-out/Kaarjoo-Setup-$version.exe"
+          sha256sum setup-out/*.exe
 
       - name: Upload CI bundles and smoke screenshots
         uses: actions/upload-artifact@v4
@@ -99,5 +121,6 @@ jobs:
           path: |
             apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
             apps/desktop/src-tauri/target/**/release/bundle/nsis/*-setup.exe
+            setup-out/*.exe
             eval/smoke-artifacts/**/*
           if-no-files-found: warn

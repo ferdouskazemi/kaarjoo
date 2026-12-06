@@ -74,6 +74,14 @@ const RELATED_FAMILIES: Partial<Record<RoleFamily, RoleFamily[]>> = {
   data: ['engineering'],
   design: ['product'],
   product: ['design'],
+  admin: ['customer_service', 'operations'],
+  customer_service: ['admin', 'sales'],
+  public_sector: ['ngo_programme', 'admin', 'legal'],
+  ngo_programme: ['public_sector'],
+  hospitality_retail: ['sales', 'customer_service'],
+  trades: ['operations'],
+  security: ['operations'],
+  health: ['ngo_programme'],
 };
 
 /**

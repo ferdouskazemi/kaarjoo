@@ -97,10 +97,20 @@ export class ApplicationEngine {
   private applications: Map<string, ApplicationRecord> = new Map();
   private contexts: Map<string, ActiveBrowserSession> = new Map();
   private submittingIds: Set<string> = new Set();
+  /**
+   * Fills in progress, per application. A second start of the same application waits for the
+   * running fill instead of filling the same page again (2026-12-01: a batch step and a "Review"
+   * click filled one Affirm form twice at once; the reloaded page read back with all 26 fields
+   * empty, even the name).
+   */
+  private fillsInFlight = new Map<string, Promise<ApplicationRecord>>();
   private closingIds: Set<string> = new Set();
   private completedAttemptIds: Set<string> = new Set();
   /** Job descriptions by application id, to ground AI drafts for open questions. */
   private jobDescriptions: Map<string, string> = new Map();
+  /** Cover letter PDF per application id, for forms that ask for a cover letter file. */
+  private coverLetterPaths: Map<string, string> = new Map();
+  private academicDocuments: Map<string, Record<string, string>> = new Map();
   private options: ApplicationEngineOptions;
 
   constructor(options: ApplicationEngineOptions = {}) {
@@ -358,8 +368,10 @@ export class ApplicationEngine {
     profile: UserProfile;
     tailoredResumePath?: string;
     coverLetterText?: string;
+    coverLetterPath?: string;
     mode?: ApplicationMode;
     answers?: Record<string, string>;
+    academicDocuments?: Record<string, string>;
   }): ApplicationRecord {
     const id = params.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const now = new Date().toISOString();
@@ -386,6 +398,8 @@ export class ApplicationEngine {
 
     this.applications.set(id, record);
     if (params.job.descriptionMarkdown) this.jobDescriptions.set(id, params.job.descriptionMarkdown);
+    if (params.coverLetterPath) this.coverLetterPaths.set(id, params.coverLetterPath);
+    if (params.academicDocuments) this.academicDocuments.set(id, params.academicDocuments);
     return record;
   }
 
@@ -397,19 +411,46 @@ export class ApplicationEngine {
     return Array.from(this.applications.values());
   }
 
-  async executeApplication(
+  executeApplication(
     id: string,
     contextParams: {
       profile: UserProfile;
       tailoredResumePath?: string;
       coverLetterText?: string;
+      coverLetterPath?: string;
       answers?: Record<string, string>;
+      academicDocuments?: Record<string, string>;
+    }
+  ): Promise<ApplicationRecord> {
+    const running = this.fillsInFlight.get(id);
+    if (running) return running;
+    const run = this.executeApplicationNow(id, contextParams).finally(() => this.fillsInFlight.delete(id));
+    this.fillsInFlight.set(id, run);
+    return run;
+  }
+
+  /** Whether the form of this application is being filled right now. */
+  isFilling(id: string): boolean {
+    return this.fillsInFlight.has(id);
+  }
+
+  private async executeApplicationNow(
+    id: string,
+    contextParams: {
+      profile: UserProfile;
+      tailoredResumePath?: string;
+      coverLetterText?: string;
+      coverLetterPath?: string;
+      answers?: Record<string, string>;
+      academicDocuments?: Record<string, string>;
     }
   ): Promise<ApplicationRecord> {
     const record = this.applications.get(id);
     if (!record) {
       throw new Error(`Application with ID ${id} not found`);
     }
+    if (contextParams.coverLetterPath) this.coverLetterPaths.set(id, contextParams.coverLetterPath);
+    if (contextParams.academicDocuments) this.academicDocuments.set(id, contextParams.academicDocuments);
 
     // B5: Clear any previous stop reason/message on new fill attempt
     record.status = 'filling';
@@ -433,6 +474,8 @@ export class ApplicationEngine {
             profile: contextParams.profile,
             tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
             coverLetterText: contextParams.coverLetterText || record.coverLetterText,
+            coverLetterPath: this.coverLetterPaths.get(id),
+            academicDocuments: this.academicDocuments.get(id),
             answers: contextParams.answers,
             company: record.company,
             jobTitle: record.jobTitle,
@@ -528,6 +571,8 @@ export class ApplicationEngine {
         profile: contextParams.profile,
         tailoredResumePath: contextParams.tailoredResumePath || record.tailoredResumePath,
         coverLetterText: contextParams.coverLetterText || record.coverLetterText,
+        coverLetterPath: this.coverLetterPaths.get(id),
+        academicDocuments: this.academicDocuments.get(id),
         answers: contextParams.answers,
         company: record.company,
         jobTitle: record.jobTitle,
@@ -795,7 +840,9 @@ export class ApplicationEngine {
         contextParams?.tailoredResumePath ?? session.fillContext?.tailoredResumePath ?? record.tailoredResumePath,
       coverLetterText:
         contextParams?.coverLetterText ?? session.fillContext?.coverLetterText ?? record.coverLetterText,
-      answers: contextParams?.answers ?? session.fillContext?.answers,
+      // New answers win; answers the first fill had (such as the academic ones) stay.
+      answers: contextParams?.answers ? { ...(session.fillContext?.answers ?? {}), ...contextParams.answers } : session.fillContext?.answers,
+      academicDocuments: this.academicDocuments.get(id),
       mode: record.mode,
       userEditedSelectors: session.userEditedSelectors,
     };
@@ -827,6 +874,9 @@ export class ApplicationEngine {
     const attemptId = rehydrate?.submitAttemptId;
     if (attemptId && this.completedAttemptIds.has(attemptId)) {
       throw new Error(`Submit attempt ${attemptId} already completed (idempotent guard)`);
+    }
+    if (this.fillsInFlight.has(id)) {
+      throw new Error('The form is still being filled. Wait until Kaarjoo shows it is ready, then submit.');
     }
     if (this.submittingIds.has(id)) {
       throw new Error(`Application ${id} submission is already in flight`);
@@ -918,9 +968,18 @@ export class ApplicationEngine {
         record.screenshotConfirmation = submitResult.screenshotConfirmation;
         if (attemptId) this.completedAttemptIds.add(attemptId);
       } else {
-        record.status = 'failed';
+        // Submit was clicked but no confirmation appeared: often the form refused it (a required
+        // field, an upload still running, a CAPTCHA). The window stays open so the user can see
+        // the page, fix it or confirm it was sent (2026-12-01: it was closed, hiding the reason).
+        keepSessionOpen = true;
+        await session.page.bringToFront().catch(() => {});
+        const formErrors = await filler.readFormErrors(session.page);
+        record.status = 'needs_user';
+        record.stopReason = 'submit_unverified';
         record.screenshotConfirmation = submitResult.screenshotConfirmation;
-        record.stopMessage = 'Submit button clicked but confirmation could not be verified.';
+        record.stopMessage = formErrors.length
+          ? `Submit was clicked but no confirmation appeared. The form shows: ${formErrors.join(' | ')}`
+          : 'Submit was clicked but no confirmation appeared. Check the open browser window.';
       }
     } finally {
       this.submittingIds.delete(id);

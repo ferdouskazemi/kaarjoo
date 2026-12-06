@@ -290,6 +290,9 @@ export function collectFormQuestionsInPage(): RawFormQuestion[] {
     const inputType = (el.getAttribute('type') || '').toLowerCase();
     const isFile = inputType === 'file';
     if (!isFile && !isShown(el)) continue;
+    // Ashby's "Autofill from resume" uploader is not a question; using it would make the site
+    // re-fill (and reset) the form from its own résumé parser.
+    if (isFile && el.closest('[class*="autofill"], [class*="Autofill"]')) continue;
     const isCombobox = el.getAttribute('role') === 'combobox' && tag !== 'select';
     let type = tag === 'textarea' ? 'textarea' : tag === 'select' ? 'select' : isCombobox ? 'combobox' : inputType || 'text';
     if (isCombobox && el.closest('[class*="phone"], [class*="Phone"], .iti')) type = 'combobox';

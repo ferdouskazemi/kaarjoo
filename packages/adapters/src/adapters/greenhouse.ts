@@ -7,6 +7,9 @@ interface GreenhouseJobRaw {
   id: number;
   title: string;
   updated_at?: string;
+  /** When the posting first went live; `updated_at` changes whenever the employer edits it. */
+  first_published?: string | null;
+  application_deadline?: string | null;
   absolute_url: string;
   location?: {
     name?: string;
@@ -15,6 +18,9 @@ interface GreenhouseJobRaw {
   departments?: Array<{ name: string }>;
   offices?: Array<{ name: string; location?: string }>;
 }
+
+/** Boards with more openings than this are listed without job descriptions. */
+export const LARGE_BOARD_JOBS = 800;
 
 export class GreenhouseAdapter implements SourceAdapter {
   public readonly id = 'greenhouse';
@@ -39,7 +45,11 @@ export class GreenhouseAdapter implements SourceAdapter {
       return;
     }
 
-    const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companySlug)}/jobs?content=true`;
+    // With descriptions, a board of ~3,000 jobs is ~37 MB (34 s; 15 s limit); the list alone is
+    // ~3 MB (5 s). Very large boards are listed without them; the search then fetches the
+    // descriptions of the matching jobs only.
+    const withContent = !(ctx.expectedJobs && ctx.expectedJobs > LARGE_BOARD_JOBS);
+    const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(companySlug)}/jobs${withContent ? '?content=true' : ''}`;
     
     try {
       const res = await ctx.httpClient.fetch(url, {
@@ -85,11 +95,14 @@ export class GreenhouseAdapter implements SourceAdapter {
           company: companySlug,
           location: locName || undefined,
           remoteType,
-          postedAt: job.updated_at,
+          // `updated_at` is bumped by edits (one board showed the same date on every job), so it
+          // would make old postings look new; it is only used when no publish date is given.
+          postedAt: job.first_published || job.updated_at,
           atsType: 'greenhouse',
           extra: {
             rawId: job.id,
             companySlug,
+            expiresAt: job.application_deadline || undefined,
             cachedContent: job.content,
             // The posting as the employer shows it ("View posting"); `url` is the form to fill.
             sourceUrl: job.absolute_url,
@@ -152,6 +165,7 @@ export class GreenhouseAdapter implements SourceAdapter {
       descriptionMarkdown,
       requirements: [],
       postedAt: stub.postedAt,
+      expiresAt: (stub.extra?.expiresAt as string | undefined) || undefined,
       atsType: 'greenhouse',
       contentHash: hashes.urlHash,
       simHash: hashes.simHash,

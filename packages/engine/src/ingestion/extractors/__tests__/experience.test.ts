@@ -99,4 +99,56 @@ describe('Deterministic Experience Extractor', () => {
     `);
     expect(items[1].title).not.toBe('three subsidiaries.');
   });
+
+  it('reads a company header followed by a title line without a role word, and a one-year header', () => {
+    const items = extractExperiences(`
+      Northwind Labs, Software Outsourcing Company • 2021 - 2022
+      Build Marketing Sites on a Headless CMS (2021 March – 2022 May)
+      Acted as a CMS developer building client websites. Implemented custom modules and
+      templates.
+      Projects:
+      • Built custom modules for five client sites
+      Contoso Studio , Design Agency • 2023
+      Acted as a freelancer to design and build online stores.
+      • Built a storefront theme
+    `);
+    expect(items.map((e) => [e.title, e.company, e.startDate])).toEqual([
+      ['Build Marketing Sites on a Headless CMS', 'Northwind Labs', '2021-03'],
+      // No title line: the job's own words "Acted as a freelancer" name the role.
+      ['Freelancer', 'Contoso Studio', '2023'],
+    ]);
+    expect(items[1].isCurrent).toBe(false); // "• 2023" says nothing about still working there
+    expect(items[0].achievements).toEqual(['Built custom modules for five client sites']);
+    expect(items[1].achievements).toEqual(['Built a storefront theme']);
+    // "Software Outsourcing Company" and "Design Agency" describe the employer: not a location.
+    expect(items.map((e) => e.location ?? null)).toEqual([null, null]);
+  });
+
+  it('keeps a real place after the employer as the location', () => {
+    const items = extractExperiences(`
+      Contoso Studio, Berlin, Germany • 2019 - 2021
+      Web Developer
+      • Built the booking site
+    `);
+    expect(items.map((e) => [e.company, e.location])).toEqual([['Contoso Studio', 'Berlin, Germany']]);
+  });
+
+  it("keeps each job's technologies line as the skills that job used", () => {
+    const items = extractExperiences(`
+      Northwind Labs, Remote • 2021 - 2023
+      Frontend Developer (2021 March – 2023 May)
+      • Built the customer dashboard
+      Technologies: TypeScript, React, Next.js, Figma,
+      Chart.js, Mapbox
+      Contoso Studio, Berlin • 2019 - 2021
+      Web Developer
+      Tools: WordPress; PHP
+    `);
+    expect(items.map((e) => e.skillsUsed)).toEqual([
+      ['TypeScript', 'React', 'Next.js', 'Figma', 'Chart.js', 'Mapbox'],
+      ['WordPress', 'PHP'],
+    ]);
+    expect(items[0].achievements).toEqual(['Built the customer dashboard']);
+    expect(items[1].title).toBe('Web Developer');
+  });
 });

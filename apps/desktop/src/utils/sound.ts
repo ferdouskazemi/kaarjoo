@@ -1,0 +1,117 @@
+/**
+ * Soft interface sounds (owner, 2026-12-06): a short pleasant chime when a résumé or documents
+ * are read and a chime when a job is marked applied. Nothing plays during a search: a ping and
+ * then counter ticks were tried and removed the same day ("I still hear that sound"). (A ping while the search ran was removed the same day: "remove it, not needed".) Every sound is made here with the Web Audio
+ * API: no audio files, nothing downloaded. Low volume; "Sounds" in Settings turns them off.
+ */
+
+const STORAGE_KEY = 'kaarjoo.sounds.v1';
+/** Overall loudness (0-1): the sounds stay in the background. */
+const MASTER_GAIN = 0.22;
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The choice for this session when the device storage cannot be used. */
+let sessionChoice: 'on' | 'off' | null = null;
+
+export function soundsEnabled(): boolean {
+  const saved = storage()?.getItem(STORAGE_KEY) ?? sessionChoice;
+  return saved !== 'off';
+}
+
+export function setSoundsEnabled(on: boolean): void {
+  sessionChoice = on ? 'on' : 'off';
+  storage()?.setItem(STORAGE_KEY, sessionChoice);
+}
+
+function audio(): { ctx: AudioContext; out: GainNode } | null {
+  if (!soundsEnabled()) return null;
+  const Ctor = typeof window !== 'undefined' ? (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext) : undefined;
+  if (!Ctor) return null;
+  try {
+    if (!ctx) {
+      ctx = new Ctor();
+      master = ctx.createGain();
+      master.gain.value = MASTER_GAIN;
+      master.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    return master ? { ctx, out: master } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The browser lets sound start only after the person has clicked or typed once: the first
+ * pointer or key press wakes the audio, so a sound after a long task (a search) still plays.
+ */
+export function unlockSoundOnFirstGesture(): void {
+  if (typeof window === 'undefined') return;
+  const wake = () => {
+    audio();
+    window.removeEventListener('pointerdown', wake);
+    window.removeEventListener('keydown', wake);
+  };
+  window.addEventListener('pointerdown', wake, { once: true });
+  window.addEventListener('keydown', wake, { once: true });
+}
+
+/** One soft bell-like note: a sine with a quiet overtone, fast attack, long gentle decay. */
+function bell(freq: number, at: number, length: number, gain: number): void {
+  const a = audio();
+  if (!a) return;
+  const t0 = a.ctx.currentTime + at;
+  for (const [mult, level] of [
+    [1, 1],
+    [2, 0.18],
+    [3, 0.05],
+  ] as const) {
+    const osc = a.ctx.createOscillator();
+    const env = a.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * mult, t0);
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.exponentialRampToValueAtTime(gain * level, t0 + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + length / mult);
+    osc.connect(env).connect(a.out);
+    osc.start(t0);
+    osc.stop(t0 + length / mult + 0.05);
+  }
+}
+
+/** Upload read: a rising major arpeggio that rings out (about 2 s). */
+export function playUploadSuccess(): void {
+  bell(523.25, 0, 1.6, 0.5); // C5
+  bell(659.25, 0.12, 1.6, 0.42); // E5
+  bell(783.99, 0.24, 1.9, 0.38); // G5
+  bell(1046.5, 0.38, 2.0, 0.22); // C6
+}
+
+/** A job marked applied: two bright notes, like a small "done" (about 1.5 s). */
+export function playApplied(): void {
+  bell(880, 0, 1.2, 0.42); // A5
+  bell(1318.5, 0.14, 1.5, 0.34); // E6
+}
+
+
+/** Statuses that show a job as applied (the tracker's "Applied" column). */
+export const APPLIED_STATUSES = new Set(['applied', 'submitted', 'submitted_verified', 'submitted_unverified']);
+
+/**
+ * Whether an application became applied since the last list (`before`: id -> status). The first
+ * list (`before` null) only sets the baseline, so opening the app plays nothing.
+ */
+export function becameApplied(before: ReadonlyMap<string, string> | null, now: ReadonlyArray<{ id: string; status: string }>): boolean {
+  if (!before) return false;
+  return now.some((a) => APPLIED_STATUSES.has(a.status) && !APPLIED_STATUSES.has(before.get(a.id) ?? ''));
+}

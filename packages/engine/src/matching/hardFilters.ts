@@ -1,4 +1,4 @@
-import type { JobPosting, UserPreferences, UserProfile } from '@kaarjoo/shared';
+import { yearsOfExperience, type JobPosting, type UserPreferences, type UserProfile } from '@kaarjoo/shared';
 import { isRoleFamilyCompatible, sharesTargetTitleWord } from './roleFamily.js';
 
 export interface HardFilterResult {
@@ -10,24 +10,14 @@ export interface HardFilterResult {
 }
 
 /**
- * Calculates total years of experience from profile experiences.
+ * Years of experience from the résumé's dated jobs, counting overlapping jobs once (one decimal).
+ * Adding each job's months counted a part-time job held alongside a full-time one twice: the
+ * owner's four overlapping jobs since 2022 came to about 9 years instead of about 4 (2026-12-02),
+ * which made senior roles look like a fit and loosened the tailored résumé's years check.
  */
 export function calculateTotalExperienceYears(profile: UserProfile): number {
-  if (!profile.experiences || profile.experiences.length === 0) return 0;
-
-  let totalMonths = 0;
-  for (const exp of profile.experiences) {
-    try {
-      const start = exp.startDate ? new Date(exp.startDate).getTime() : Date.now();
-      const end = exp.endDate ? new Date(exp.endDate).getTime() : Date.now();
-      const months = Math.max(0, Math.round((end - start) / (1000 * 60 * 60 * 24 * 30.4375)));
-      totalMonths += months;
-    } catch {
-      totalMonths += 12; // Default fallback: 1 year per experience item
-    }
-  }
-
-  return Math.round((totalMonths / 12) * 10) / 10;
+  const total = yearsOfExperience(profile.experiences ?? []);
+  return total ? Math.round((total.months / 12) * 10) / 10 : 0;
 }
 
 /**
@@ -71,7 +61,9 @@ export function estimateJobSeniorityYears(title: string, description: string): {
 export function evaluateHardFilters(
   profile: UserProfile,
   job: JobPosting,
-  preferences?: UserPreferences
+  preferences?: UserPreferences,
+  /** An academic job on the academic track is judged by its discipline, not the role family. */
+  opts: { skipFamilyCheck?: boolean } = {}
 ): HardFilterResult {
   const prefs = preferences || profile.preferences;
   const reasons: string[] = [];
@@ -89,7 +81,7 @@ export function evaluateHardFilters(
   // distinctive word with a target title; a title from another known family never passes.
   const unclassifiedButRelated =
     familyCheck.jobFamily === 'other' && sharesTargetTitleWord(targetTitles, job.title);
-  if (!familyCheck.compatible && !unclassifiedButRelated) {
+  if (!familyCheck.compatible && !unclassifiedButRelated && !opts.skipFamilyCheck) {
     redFlags.push(
       `Role family mismatch: "${job.title}" (${familyCheck.jobFamily}) does not match target role family (${familyCheck.profileFamilies.join(', ')})`
     );

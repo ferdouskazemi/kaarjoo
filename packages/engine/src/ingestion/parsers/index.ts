@@ -16,8 +16,14 @@ export * from './odt.js';
 export * from './rtf.js';
 export * from './ocr.js';
 export * from './text.js';
+export * from './cleanup.js';
+import { cleanUpParsedDocument } from './cleanup.js';
 
 export async function parseDocument(filePath: string): Promise<ParsedDocument> {
+  return cleanUpParsedDocument(await parseByType(filePath));
+}
+
+async function parseByType(filePath: string): Promise<ParsedDocument> {
   const ext = path.extname(filePath).toLowerCase();
 
   switch (ext) {
