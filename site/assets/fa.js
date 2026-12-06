@@ -163,7 +163,7 @@ window.KAARJOO_TEXT.fa = {
   "download.lead": "نصب‌کننده را از صفحهٔ رسمی <bdi>GitHub Releases</bdi> دانلود کنید. نه حساب کاربری لازم است، نه اطلاعات پرداخت.",
   "download.win.meta": "ویندوز ۱۰ و ۱۱ · ۶۴ بیتی (<bdi>x64</bdi>)",
   "download.win.badge": "آماده",
-  "download.win.file": "نسخهٔ ۱٫۰٫۰ · نصب‌کننده حدود ۱۱۶ مگابایت",
+  "download.win.file": "نسخهٔ ۱٫۰٫۰ · یک فایل نصب",
   "download.win.cta": "دانلود برای ویندوز",
   "download.win.sub": "صفحهٔ <bdi>GitHub Releases</bdi> باز می‌شود. در بخش <b>Assets</b> فایل <code>Kaarjoo-Setup-1.0.0.exe</code> را انتخاب کنید.",
   "download.ss.title": "ممکن است ویندوز هشدار بدهد",

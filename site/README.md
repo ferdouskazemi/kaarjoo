@@ -36,7 +36,7 @@ Opening `index.html` straight from disk mostly works, but browsers may block the
 
 ## Release checklist
 
-The page names the current version in a few places. On a new release, search `index.html` and `assets/fa.js` for `1.0.0`, `۱٫۰٫۰`, `1.0`, `۱٫۰`, `116` / `۱۱۶` (the installer size in MB, as GitHub shows it under Assets) and the installer name `Kaarjoo-Setup-1.0.0.exe` (Kaarjoo's own setup, built from `apps/installer`; it carries the NSIS installer inside), and update them. The download buttons point at `https://github.com/ferdouskazemi/kaarjoo/releases/latest`, the same place the app's updater reads, so they need no change.
+The page names the current version in a few places. On a new release, search `index.html` and `assets/fa.js` for `1.0.0`, `۱٫۰٫۰`, `1.0`, `۱٫۰` and the installer name `Kaarjoo-Setup-1.0.0.exe` (Kaarjoo's own setup, built from `apps/installer`; it carries the NSIS installer inside), and update them. For 1.0.0 the page gives no installer size, because the release's setup is built on GitHub and its size was not known when the page was written. If you add one, take it from the release's Assets list, never from a local build. The download buttons point at `https://github.com/ferdouskazemi/kaarjoo/releases/latest`, the same place the app's updater reads, so they need no change.
 
 When a macOS build exists, replace the "Not available yet" card in the download section with a real download.
 
