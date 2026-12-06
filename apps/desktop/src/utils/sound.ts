@@ -1,7 +1,7 @@
 /**
  * Soft interface sounds (owner, 2026-12-06): a short pleasant chime when a résumé or documents
- * are read, quiet ticks while the search counters count, and a chime when a job is marked
- * applied. (A ping while the search ran was removed the same day: "remove it, not needed".) Every sound is made here with the Web Audio
+ * are read and a chime when a job is marked applied. Nothing plays during a search: a ping and
+ * then counter ticks were tried and removed the same day ("I still hear that sound"). (A ping while the search ran was removed the same day: "remove it, not needed".) Every sound is made here with the Web Audio
  * API: no audio files, nothing downloaded. Low volume; "Sounds" in Settings turns them off.
  */
 
@@ -11,7 +11,6 @@ const MASTER_GAIN = 0.22;
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let lastTick = 0;
 
 function storage(): Storage | null {
   try {
@@ -104,24 +103,6 @@ export function playApplied(): void {
   bell(1318.5, 0.14, 1.5, 0.34); // E6
 }
 
-/** One quiet tick of a counter; ticks closer than 70 ms apart are merged into one. */
-export function playTick(): void {
-  const a = audio();
-  if (!a) return;
-  const now = a.ctx.currentTime;
-  if (now - lastTick < 0.07) return;
-  lastTick = now;
-  const osc = a.ctx.createOscillator();
-  const env = a.ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(1650, now);
-  env.gain.setValueAtTime(0.0001, now);
-  env.gain.exponentialRampToValueAtTime(0.09, now + 0.004);
-  env.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
-  osc.connect(env).connect(a.out);
-  osc.start(now);
-  osc.stop(now + 0.05);
-}
 
 /** Statuses that show a job as applied (the tracker's "Applied" column). */
 export const APPLIED_STATUSES = new Set(['applied', 'submitted', 'submitted_verified', 'submitted_unverified']);

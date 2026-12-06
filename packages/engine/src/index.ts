@@ -28,6 +28,7 @@ import { defaultJobSourcesManager } from './sources/handler.js';
 import { toJobPostingDto } from './sources/dto.js';
 import { defaultCompanyLogoService } from './companies/logos.js';
 import { importJobFromUrl } from './sources/importUrl.js';
+import { jobFromPastedText } from './sources/importText.js';
 import { defaultMatchingService } from './matching/handler.js';
 import {
   tailorResume,
@@ -618,6 +619,18 @@ server.register('jobs.fetchDetail', {
 server.register('jobs.importFromUrl', {
   inputSchema: z.object({ url: z.string().min(1).max(4096) }),
   handler: async ({ url }) => toJobPostingDto(await importJobFromUrl(url)),
+});
+
+// A job the person pasted (2026-12-06): for postings the app may not read, such as LinkedIn's.
+server.register('jobs.importFromText', {
+  inputSchema: z.object({
+    text: z.string().min(1).max(200_000),
+    title: z.string().min(1).max(500),
+    company: z.string().min(1).max(500),
+    location: z.string().max(500).nullish(),
+    url: z.string().max(4096).nullish(),
+  }),
+  handler: async (input) => toJobPostingDto(jobFromPastedText(input)),
 });
 
 server.register('jobs.importFromHtml', {

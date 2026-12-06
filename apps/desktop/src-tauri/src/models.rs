@@ -244,6 +244,17 @@ pub struct JobPostingDto {
     pub first_seen: Option<String>,
 }
 
+/// A job the person pasted (2026-12-06): for postings the app may not read itself, such as
+/// LinkedIn's. The link, if given, is kept for the person to open and never fetched.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct PastedJobDto {
+    pub text: String,
+    pub title: String,
+    pub company: String,
+    pub location: Option<String>,
+    pub url: Option<String>,
+}
+
 /// One company whose logo the job list wants.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct CompanyLogoRequestDto {

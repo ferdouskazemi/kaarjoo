@@ -1564,6 +1564,32 @@ pub async fn jobs_import_url(
         .engine
         .request("jobs.importFromUrl", json!({ "url": url }))
         .await?;
+    save_and_score_added_job(&state, res).await
+}
+
+/// Adds a job from text the person pasted (a LinkedIn posting, an e-mail, a PDF): saved and
+/// scored like a job added by link. Nothing is read from the web.
+#[tauri::command]
+#[specta::specta]
+pub async fn jobs_import_text(
+    state: State<'_, AppState>,
+    job: PastedJobDto,
+) -> Result<JobPostingDto, String> {
+    let res = state
+        .engine
+        .request(
+            "jobs.importFromText",
+            serde_json::to_value(&job).map_err(|e| e.to_string())?,
+        )
+        .await?;
+    save_and_score_added_job(&state, res).await
+}
+
+/// A job the person added (by link or by pasting): saved, then scored against the profile.
+async fn save_and_score_added_job(
+    state: &State<'_, AppState>,
+    res: serde_json::Value,
+) -> Result<JobPostingDto, String> {
     let job: JobPostingDto = serde_json::from_value(res)
         .map_err(|e| format!("Failed to read the imported job: {}", e))?;
     let mut jobs = vec![job];

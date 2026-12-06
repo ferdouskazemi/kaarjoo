@@ -592,7 +592,7 @@
       "note": "Read from the job ad by rules and compared with your profile and Application answers. Not part of the match score."
     },
     "addByLink": {
-      "button": "Add by link",
+      "button": "Add a job",
       "title": "Add a job by its link",
       "hint": "Paste a job link from an e-mail, a friend or a company site. Kaarjoo reads it from the employer's own board or page and scores it.",
       "add": "Add",
@@ -601,10 +601,33 @@
         "bad_url": "That is not a web address.",
         "blocked": "This site does not allow apps to read its pages. Open the job there and paste the employer's own application link instead.",
         "not_a_job": "No job posting was found on that page.",
-        "unreachable": "The page could not be reached. Check the link and your connection."
-      }
+        "unreachable": "The page could not be reached. Check the link and your connection.",
+        "paste": "The job could not be added. Check the text and try again."
+      },
+      "tabLink": "By link",
+      "tabPaste": "Paste the text",
+      "pasteTitle": "Add a job by pasting its text",
+      "pasteHint": "For a posting the app may not read, such as LinkedIn's: copy the whole posting there and paste it here. Kaarjoo scores it and keeps it with your jobs; nothing is read from the site.",
+      "textLabel": "Job text",
+      "textPlaceholder": "Paste the posting: its title, company, place and description…",
+      "titleLabel": "Job title",
+      "companyLabel": "Company",
+      "locationLabel": "Place (optional)",
+      "linkLabel": "Link to the posting (optional)",
+      "linkHint": "The link is kept so you can open the posting later; the app does not visit it.",
+      "guessed": "Title, company and place were filled in from the text: check them.",
+      "tooShort": "Paste the whole job description (at least a few sentences).",
+      "pasteInstead": "Paste its text instead",
+      "addPasted": "Add this job"
     },
-    "showAllHint": "The jobs found so far are under All jobs. Click to see them while they are scored."
+    "showAllHint": "The jobs found so far are under All jobs. Click to see them while they are scored.",
+    "linkedin": {
+      "button": "Search on LinkedIn",
+      "hint": "Opens LinkedIn's job search in your browser with your job titles and place. The app does not read LinkedIn; to add a job you find there, use Add a job › Paste the text."
+    },
+    "pasted": {
+      "applyWhereFound": "Added from pasted text: apply where you found it."
+    }
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -957,7 +980,7 @@
       "progressLabel": "Download progress for {{name}}"
     },
     "sounds": "Sounds",
-    "soundsDesc": "Soft, short sounds when documents are read, while the search counters count, and when a job is marked applied.",
+    "soundsDesc": "Two short, soft sounds: when documents are read, and when a job is marked applied. Nothing plays during a search.",
     "soundsOn": "On",
     "soundsOff": "Off"
   },

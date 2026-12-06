@@ -43,6 +43,8 @@ const AGGREGATOR_SOURCES = new Set(['reliefweb', 'unjobs', 'acbar', 'jobsaf', 'h
 const MANUAL_SOURCES = new Set([
   'workday',
   'linkedin',
+  // A job the person pasted (2026-12-06): applied to where they found it.
+  'pasted',
   'indeed',
   'assist',
   'himalayas',

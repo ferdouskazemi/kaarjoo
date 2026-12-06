@@ -40,7 +40,8 @@ import { useBatchStore } from '../stores/batchStore.js';
 import { logoKey, useLogoStore } from '../stores/logoStore.js';
 import { usePipelineStore } from '../stores/pipelineStore.js';
 import { ArrivingJobs } from '../components/jobs/ArrivingJobs.js';
-import { effectiveCareerTrack } from '../utils/careerTrack.js';
+import { desiredTitlesOf, effectiveCareerTrack } from '../utils/careerTrack.js';
+import { linkedinJobSearchUrl } from '../utils/linkedin.js';
 import { ensureSearchScanListening, useSearchScanStore } from '../stores/searchScanStore.js';
 import { SearchScanPanel } from '../components/pipeline/SearchScanPanel.js';
 import { CollegeJobPagesDialog } from '../components/academic/CollegeJobPagesDialog.js';
@@ -141,6 +142,13 @@ export const JobsView: React.FC = () => {
   // With no track chosen it follows the desired titles, like the search (2026-12-05).
   const academicTrack = effectiveCareerTrack(settingsMap, profile?.targetTitles ?? []).track !== 'industry';
   const [jobPagesOpen, setJobPagesOpen] = useState(false);
+  // LinkedIn's job search in the person's browser with their titles and place (the app never
+  // reads LinkedIn; a job found there is added by pasting its text).
+  const linkedinUrl = linkedinJobSearchUrl({
+    titles: desiredTitlesOf(settingsMap).length ? desiredTitlesOf(settingsMap) : (profile?.targetTitles ?? []),
+    location: settingsMap?.['pref.locations'] || profile?.contact?.location,
+    remote: (settingsMap?.['pref.remote'] ?? '').replace(/"/g, '') === 'remote',
+  });
   const { data: savedJobs = [], isLoading: isJobsLoading, isError: isJobsError, refetch } = useSavedJobs();
   const batch = useBatchStore();
   const logos = useLogoStore((s) => s.logos);
@@ -500,6 +508,18 @@ export const JobsView: React.FC = () => {
                 setDetailJob(toListJob(job, null));
               }}
             />
+            {linkedinUrl && (
+              <a
+                href={linkedinUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t('jobs.linkedin.hint')}
+                className="inline-flex items-center justify-center transition-colors cursor-pointer select-none bg-surface-2 text-text hover:bg-surface-3 border border-border min-h-[40px] px-3 py-1.5 text-xs gap-1.5 rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Search className="w-4 h-4" aria-hidden="true" />
+                <span className="whitespace-nowrap">{t('jobs.linkedin.button')}</span>
+              </a>
+            )}
             <Button variant="secondary" size="sm" onClick={() => setIsBoardsModalOpen(true)}>
               <Building2 className="w-4 h-4" aria-hidden="true" />
               <span>{t('jobs.sources')}</span>

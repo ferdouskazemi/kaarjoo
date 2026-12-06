@@ -7,7 +7,6 @@ import { formatNumber, formatRelativeTime } from '../../utils/formatters.js';
 import { sourcesByKind, type ScanSource } from '../../utils/searchScan.js';
 import { ensureSearchScanListening, useSearchScanStore } from '../../stores/searchScanStore.js';
 import { ScanGlobe } from './ScanGlobe.js';
-import { playTick } from '../../utils/sound.js';
 
 /** How long the finished search stays tall before the bar shrinks. */
 const SHRINK_AFTER_MS = 2500;
@@ -18,14 +17,12 @@ const MAX_CHIPS = 18;
 const COUNT_MS = 6000;
 
 /**
- * A number that counts up to its value (at once for reduced motion); with `tick`, a quiet tick
- * sounds as the number changes.
+ * A number that counts up to its value (at once for reduced motion), without sound: the ticks
+ * that once went with it were heard all through a search (owner, 2026-12-06).
  */
-function useCountUp(target: number, ms = 1100, tick = false): number {
+function useCountUp(target: number, ms = 1100): number {
   const [value, setValue] = useState(0);
   const from = useRef(0);
-  const tickRef = useRef(tick);
-  tickRef.current = tick;
   useEffect(() => {
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced || typeof requestAnimationFrame !== 'function') {
@@ -40,7 +37,6 @@ function useCountUp(target: number, ms = 1100, tick = false): number {
       const k = Math.min(1, (now - start) / ms);
       const eased = 1 - Math.pow(1 - k, 3);
       const v = Math.round(begin + (target - begin) * eased);
-      if (v !== from.current && tickRef.current) playTick();
       setValue(v);
       from.current = v;
       if (k < 1) frame = requestAnimationFrame(step);
@@ -165,12 +161,12 @@ const FullView: React.FC<{ searching: boolean; onHide: () => void }> = ({ search
   const home = useHomePlace();
   const { scan, hits, collegesFound } = useSearchScanStore();
   const n = (v: number) => formatNumber(v, i18n.language);
-  // The counters count slowly, with quiet ticks, while a search runs; opened later, at once and silent.
-  const collegeTotal = useCountUp(directory?.colleges.length ?? 0, searching ? COUNT_MS : 1100, searching);
-  const boardsTotal = useCountUp(scan.companyBoards ?? 0, searching ? COUNT_MS : 1100, searching);
-  const asked = useCountUp(scan.sourcesTotal, searching ? COUNT_MS : 1100, searching);
-  const employers = useCountUp(scan.employers.length, searching ? 1800 : 600, searching);
-  const jobsFound = useCountUp(scan.jobs, searching ? 1800 : 600, searching);
+  // The counters count slowly while a search runs; opened later, at once.
+  const collegeTotal = useCountUp(directory?.colleges.length ?? 0, searching ? COUNT_MS : 1100);
+  const boardsTotal = useCountUp(scan.companyBoards ?? 0, searching ? COUNT_MS : 1100);
+  const asked = useCountUp(scan.sourcesTotal, searching ? COUNT_MS : 1100);
+  const employers = useCountUp(scan.employers.length, searching ? 1800 : 600);
+  const jobsFound = useCountUp(scan.jobs, searching ? 1800 : 600);
   const kinds = sourcesByKind(scan.sources);
   const phase = searching ? scan.phase : 'done';
 

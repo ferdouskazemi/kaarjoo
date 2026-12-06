@@ -155,6 +155,18 @@ async jobsImportUrl(url: string) : Promise<Result<JobPostingDto, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Adds a job from text the person pasted (a LinkedIn posting, an e-mail, a PDF): saved and
+ * scored like a job added by link. Nothing is read from the web.
+ */
+async jobsImportText(job: PastedJobDto) : Promise<Result<JobPostingDto, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("jobs_import_text", { job }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async jobsGet(id: string) : Promise<Result<JobPostingDto | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("jobs_get", { id }) };
@@ -556,6 +568,11 @@ export type ModelDownloadProgressDto = { modelId: string; downloadedBytes: numbe
  */
 status: string; error: string | null }
 export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
+/**
+ * A job the person pasted (2026-12-06): for postings the app may not read itself, such as
+ * LinkedIn's. The link, if given, is kept for the person to open and never fetched.
+ */
+export type PastedJobDto = { text: string; title: string; company: string; location: string | null; url: string | null }
 export type ProfileExtractionResultDto = { profile: UserProfileDto; issues?: ProfileIssueDto[]; sourceFileId: string; sourceFileName: string; pagesCount: number; rawText: string; 
 /**
  * The local AI is improving this reading in the background ("profile:aiRefined" when done).

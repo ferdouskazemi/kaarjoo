@@ -29,6 +29,7 @@ application answers (including "willing to relocate", which decides whether dist
 | Industry | 7,206 company job boards in the bundled directory (Greenhouse 3,757, Ashby 2,383, Lever 1,066), up to 40 per search chosen for the role; boards the person adds by link (Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters, Recruitee, Personio, Teamtailor, BambooHR, Breezy, JazzHR, Pinpoint, Rippling, Join); We Work Remotely; for remote searches Himalayas, Remote OK, Working Nomads, Jobicy; Hacker News for tech roles; EURES for searches in Europe; ACBAR for Afghanistan |
 | Both | All of the above |
 | Every college | "College job pages": all 4,059 US colleges, 1,932 with their job page (from a one-time pass over their websites), opened by the person when the app may not read them |
+| LinkedIn | Not read (its robots.txt forbids automated access). "Search on LinkedIn" opens its job search in the person's browser with their titles and place; a job found there is added with "Add a job › Paste the text" and scored like any other |
 
 Checked and **not** read because their rules forbid it: The Chronicle, AcademicKeys, AcademicCareers,
 HERC, Diverse / The EDU Ledger, GovernmentJobs / SchoolJobs (NEOGOV), Interfolio, UniversityJobs,
@@ -50,15 +51,14 @@ role family).
 ### Jobs page
 One search bar (tall with the globe of the 4,059 colleges while searching, then a thin summary with
 "Details"); the stage word of its title ("Asking", "Scoring") larger and coloured; counters that
-count up over about 6 s; one list (jobs found during a search arrive at its top); "Show all jobs"
+count up over about 6 s (silently); one list (jobs found during a search arrive at its top); "Show all jobs"
 pulses while jobs are being scored; tabs, filters (apply method, posted, remote, new, fillable),
 institution tags, college job pages, add a job by link, sources.
 
 ### Sounds
-Soft and short, made by the app (no audio files): a chime when a résumé or documents are read, quiet
-ticks while the search counters count, a two-note chime when a job becomes applied. Settings >
-Appearance > Sounds turns them off. (A ping during searches was tried and removed at the owner's
-request.)
+Soft and short, made by the app (no audio files): a chime when a résumé or documents are read and a
+two-note chime when a job becomes applied. Settings > Appearance > Sounds turns them off. Nothing
+plays during a search (a ping and counter ticks were tried and removed at the owner's request).
 
 ### Applying and tracking
 Tailored résumé and cover letter (truthfulness check), browser co-pilot (Playwright in the real
@@ -109,7 +109,7 @@ models, installer for Windows (macOS bundle built in CI).
 
 | Check | Result |
 |---|---|
-| `pnpm test` (Vitest, all packages) | 672 / 672 passed (125 files) |
+| `pnpm test` (Vitest, all packages) | 686 / 686 passed (129 files) |
 | `pnpm lint` (TypeScript, every package) | clean |
 | `cargo test` | 31 / 31 passed |
 | `cargo clippy --all-targets -D warnings`, `cargo fmt --check` | clean |
