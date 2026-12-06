@@ -6,9 +6,21 @@ import { academicJobFit, classifyAcademicRole, parseAcademicProfile, teachingYea
  * not on the industry job titles of the profile ("Microbiology Instructor" is not in the role
  * family of "Research Scientist", yet it may be the best fit).
  */
-export function academicFitFor(profile: UserProfile, job: JobPosting, academicTrack?: boolean, academic?: AcademicProfile | null): AcademicJobFit | null {
+export function academicFitFor(
+  profile: UserProfile,
+  job: JobPosting,
+  academicTrack?: boolean,
+  academic?: AcademicProfile | null,
+  institutionOf?: (job: JobPosting) => string | undefined
+): AcademicJobFit | null {
   if (!academicTrack) return null;
-  const role = classifyAcademicRole(job.title, job.descriptionMarkdown ?? '', job.company ?? '');
+  let role = classifyAcademicRole(job.title, job.descriptionMarkdown ?? '', job.company ?? '');
+  // An employer written short ("UCLA") is a university when the US college list knows it
+  // (2026-12-05: "Chemistry Instructor - UCLA Extension" was ranked as an industry job).
+  if (!role.isAcademic) {
+    const known = institutionOf?.(job);
+    if (known) role = classifyAcademicRole(job.title, job.descriptionMarkdown ?? '', known);
+  }
   if (!role.isAcademic) return null;
   return academicJobFit(
     { title: job.title, description: job.descriptionMarkdown, company: job.company },

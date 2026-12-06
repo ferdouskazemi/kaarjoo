@@ -3,6 +3,10 @@ import {
   academicSearchTitles,
   academicTargets,
   classifyRoleFamily,
+  disciplinesInText,
+  inferCareerTrack,
+  loadCollegeCareers,
+  loadCollegeDirectory,
   relatedTitles,
   sharesTargetTitleWord,
   type CompanyBoard,
@@ -14,22 +18,69 @@ import {
 } from '@kaarjoo/shared';
 import { atsJobRef, cleanJobUrl } from './importUrl.js';
 import { euCountryCodes,
-  academicWorkdaySitesFor,
+  ACADEMIC_WORKDAY_SITES,
   defaultAdapterRegistry,
   defaultPoliteClient,
   detectAtsFromUrl,
   htmlToMarkdown,
   loadBundledDirectory,
   SEEDED_COMPANY_BOARDS,
+  type AdapterLogger,
   type DetectedAtsInfo,
   AssistJobAdapter,
 } from '@kaarjoo/adapters';
 import { BoardYieldStore, boardKeyOf, rankBoardsByYield, type BoardObservation } from './boardSelection.js';
 
+/**
+ * A logger for one source's search that keeps the first error the source caught itself. Most
+ * adapters catch a failed request (robots.txt, 403, 404, a page that changed) and end quietly
+ * with no jobs, which was reported as "ok" (2026-12-06 review: ACBAR, UN Jobs, Jobs.af and
+ * ReliefWeb had returned nothing for weeks while showing "ok").
+ */
+export function sourceLogger(label: string): AdapterLogger & { firstError?: string } {
+  const text = (v: unknown) => (v instanceof Error ? v.message : typeof v === 'string' ? v : '');
+  const log: AdapterLogger & { firstError?: string } = {
+    info: () => {},
+    warn: () => {},
+    error: (msg: string, ...args: unknown[]) => {
+      const detail = args.map(text).filter(Boolean).join(' ');
+      log.firstError ??= detail || msg;
+      console.warn(`[source ${label}] ${msg} ${detail}`.trim());
+    },
+  };
+  return log;
+}
+
+/** "ok", or "failed" when the source found nothing and caught an error on the way. */
+function finishedStatus(id: string, name: string | undefined, found: number, log: { firstError?: string }): SourceSearchStatus {
+  return found === 0 && log.firstError ? { id, status: 'failed', name, error: log.firstError } : { id, status: 'ok', name };
+}
+
 export interface SourceSearchStatus {
   id: string;
-  status: 'ok' | 'failed';
+  /** "partial": it ran out of time after finding some jobs; "failed": an error, or out of time with none. */
+  status: 'ok' | 'partial' | 'failed';
   error?: string;
+  /** The source's own name ("CSU Careers (California State University)"), for messages. */
+  name?: string;
+  /** It ran out of its time (a slow site), so some of its jobs may be missing. */
+  timedOut?: boolean;
+}
+
+/**
+ * A source cut off by its time limit (2026-12-05: a slow CSU board was reported "ok" with no jobs,
+ * because the adapter caught the aborted request and simply stopped). Jobs read before the limit
+ * are kept: "partial" when there are some, "failed" when there are none.
+ */
+export function timedOutStatus(id: string, name: string, found: number, ms: number): SourceSearchStatus {
+  const seconds = Math.round(ms / 1000);
+  return {
+    id,
+    name,
+    timedOut: true,
+    status: found > 0 ? 'partial' : 'failed',
+    error: `${name} did not finish within ${seconds} s (the site was slow); ${found} job${found === 1 ? '' : 's'} read before that.`,
+  };
 }
 
 export type HydratedJobStub = JobStub & {
@@ -45,10 +96,28 @@ export type HydratedJobStub = JobStub & {
 /** One source finished during a search (sent to the app so found jobs appear as they arrive). */
 export interface SourceDoneEvent {
   source: string;
-  status: 'ok' | 'failed';
+  status: SourceSearchStatus['status'];
   jobs: HydratedJobStub[];
   done: number;
   total: number;
+}
+
+/**
+ * What a search is about to ask, sent before the first source answers (owner, 2026-12-05: "first
+ * show how many companies and universities are involved, so the person knows exactly"). Only
+ * what is really asked: no source is listed that the search does not read.
+ */
+export interface SearchPlanEvent {
+  sources: Array<{
+    id: string;
+    name: string;
+    /** academic: a national or state academic job board; university: one university's career site; company: one company's board; board: a general job board. */
+    kind: 'academic' | 'university' | 'company' | 'board';
+    /** Colleges or employers the source lists directly (UC Recruit: its 10 campuses). */
+    institutions?: number;
+  }>;
+  /** Company job boards in the bundled directory (the search asks the best few for the role). */
+  companyBoards: number;
 }
 
 export interface SearchJobsWithStatusResult {
@@ -75,6 +144,17 @@ const REMOTE_AGGREGATOR_CAP = 50;
 
 const NGO_HUMANITARIAN_FAMILIES = new Set<RoleFamily>(['ngo_programme', 'health', 'finance', 'education']);
 const TECH_FAMILIES = new Set<RoleFamily>(['frontend', 'backend', 'fullstack', 'devops', 'mobile', 'qa', 'engineering', 'data', 'design', 'product']);
+
+/**
+ * Sources the app no longer asks, and why (checked live 2026-12-06). Their adapters stay so a
+ * source can come back when its rules change; a search never asks them.
+ */
+export const RETIRED_SOURCES: Readonly<Record<string, string>> = {
+  unjobs: 'robots.txt disallows all automated reading',
+  jobsaf: 'robots.txt disallows /jobs, and the RSS feed was removed (404)',
+  reliefweb: 'API v1 retired (410); v2 answers only appnames approved by ReliefWeb; the site refuses automated reading',
+  remotive: 'robots.txt disallows /api/*',
+};
 
 const postedTime = (stub: { postedAt?: string }) => {
   const t = stub.postedAt ? Date.parse(stub.postedAt) : NaN;
@@ -205,10 +285,47 @@ async function runWithConcurrency<T>(
 
 
 /** Academic job boards (ADR 0002), asked only on the academic career track. */
-export const ACADEMIC_BOARD_IDS = ['insidehighered', 'academicjobsonline', 'mathjobs', 'econjobmarket', 'ucrecruit', 'csucareers'];
+export const ACADEMIC_BOARD_IDS = ['insidehighered', 'higheredjobs', 'academicjobsonline', 'mathjobs', 'econjobmarket', 'ucrecruit', 'csucareers'];
 /** Every academic source (boards, plus one task per university Workday site). */
-export const ACADEMIC_SOURCE_IDS = new Set([...ACADEMIC_BOARD_IDS, 'academicworkday']);
-const ACADEMIC_SOURCE_CAP = 40;
+export const ACADEMIC_SOURCE_IDS = new Set([...ACADEMIC_BOARD_IDS, 'academicworkday', 'academicoracle']);
+// Up to 150 matching jobs from each academic board: the whole country is asked, not one state.
+const ACADEMIC_SOURCE_CAP = 150;
+
+/** Academic boards for one subject, by discipline id; the others serve every subject. */
+const SUBJECT_BOARDS: Record<string, string[]> = { mathjobs: ['mathematics', 'statistics_data'], econjobmarket: ['economics'] };
+
+const WORKDAY_SITES_PER_SEARCH = 24;
+const ORACLE_SITES_PER_SEARCH = 40;
+const turnCursors = new Map<string, number>();
+
+/** The next `n` of a list, continuing where the previous search stopped (all of it when short). */
+export function takeTurn<T>(list: T[], key: string, n: number): T[] {
+  if (list.length <= n) return list;
+  const start = turnCursors.get(key) ?? Math.floor(Math.random() * list.length);
+  turnCursors.set(key, (start + n) % list.length);
+  return Array.from({ length: n }, (_, i) => list[(start + i) % list.length]);
+}
+
+/** University career sites the app reads: the listed Workday sites, then those the college pass found. */
+async function universityCareerSites(): Promise<{
+  workday: Array<{ tenant: string; site: string; name: string }>;
+  oracle: Array<{ host: string; site: string; name: string }>;
+}> {
+  const workday = ACADEMIC_WORKDAY_SITES.map((s) => ({ tenant: s.tenant, site: s.site, name: s.name }));
+  const oracle: Array<{ host: string; site: string; name: string }> = [];
+  const [careers, colleges] = await Promise.all([loadCollegeCareers().catch(() => null), loadCollegeDirectory().catch(() => null)]);
+  if (!careers) return { workday, oracle };
+  const nameOf = (id: string) => colleges?.colleges.find((c) => c.id === id)?.name;
+  const known = new Set(workday.map((s) => `${s.tenant}/${s.site}`.toLowerCase()));
+  for (const p of careers.workdaySites()) {
+    const key = `${p.workday.tenant}/${p.workday.site}`.toLowerCase();
+    if (known.has(key)) continue;
+    known.add(key);
+    workday.push({ tenant: p.workday.tenant, site: p.workday.site, name: nameOf(p.collegeId) ?? p.workday.tenant });
+  }
+  for (const p of careers.oracleSites()) oracle.push({ host: p.oracle.host, site: p.oracle.site, name: nameOf(p.collegeId) ?? p.oracle.host.split('.')[0] });
+  return { workday, oracle };
+}
 
 /** The academic boards' query: subjects and titles planned from the degrees ("degree | field"). */
 export function academicSearchQuery(query: SearchQuery): SearchQuery {
@@ -220,7 +337,16 @@ export function academicSearchQuery(query: SearchQuery): SearchQuery {
   const targets = academicTargets(degrees, (query.titles ?? []).map((title) => ({ title })));
   const titles = academicSearchTitles(targets, 12);
   const keywords = academicKeywords(targets, 4);
-  return { ...query, titles: titles.length > 0 ? titles : query.titles, keywords: keywords.length > 0 ? keywords : query.keywords };
+  return {
+    ...query,
+    titles: titles.length > 0 ? titles : query.titles,
+    keywords: keywords.length > 0 ? keywords : query.keywords,
+    // Every college in the United States, wherever the applicant lives (owner, 2026-12-05: "the
+    // whole of America, every university; location may not matter to the person"). The boards
+    // were asked for the home state only, so a person in Irvine saw only California jobs.
+    // Distance still counts in the ranking for someone not willing to relocate.
+    locations: ['United States'],
+  };
 }
 
 export class JobSourcesManager {
@@ -358,6 +484,8 @@ export class JobSourcesManager {
     companySlug?: string;
     /** Called as each source finishes, with what it found. */
     onSourceDone?: (event: SourceDoneEvent) => void;
+    /** Called once, before any source is asked, with the sources the search will ask. */
+    onPlan?: (event: SearchPlanEvent) => void;
   }): Promise<SearchJobsWithStatusResult> {
     const query: SearchQuery = {
       limit: DEFAULT_TOTAL_CAP,
@@ -365,11 +493,13 @@ export class JobSourcesManager {
     };
     // Other ways employers write the same job (same role family only), and English titles for a
     // Persian/Dari one.
+    // No track chosen: from the person's own titles, before the related ones are added (2026-12-05).
+    const chosenTrack = query.careerTrack ?? inferCareerTrack(query.titles ?? []);
     if (query.titles && query.titles.length > 0) query.titles = [...query.titles, ...relatedTitles(query.titles, 4)];
     // Academic jobs (ADR 0002): on the academic track the academic boards are asked for the
     // subjects planned from the profile's degrees ("Microbiology Instructor", "Biology Lecturer");
     // "academic" alone leaves the company boards and remote aggregators out.
-    const track = query.careerTrack ?? 'industry';
+    const track = chosenTrack;
     const academicQuery = track === 'academic' || track === 'both' ? academicSearchQuery(query) : null;
     const academicOnly = track === 'academic';
     const totalCap = Math.min(query.limit ?? DEFAULT_TOTAL_CAP, DEFAULT_TOTAL_CAP);
@@ -381,23 +511,26 @@ export class JobSourcesManager {
       const adapter = defaultAdapterRegistry.get(params.adapterId);
       if (adapter) {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(new Error(`Source search timeout (${PER_SOURCE_TIMEOUT_MS / 1000}s)`)), PER_SOURCE_TIMEOUT_MS);
+        const timeoutMs = adapter.searchTimeoutMs ?? PER_SOURCE_TIMEOUT_MS;
+        const timer = setTimeout(() => ctrl.abort(new Error(`Source search timeout (${timeoutMs / 1000}s)`)), timeoutMs);
+        const log = sourceLogger(params.adapterId);
         try {
           for await (const stub of adapter.search(query, {
             httpClient: defaultPoliteClient,
             companySlug: params.companySlug,
             abortSignal: ctrl.signal,
+            logger: log,
           })) {
             results.push(stub);
             if (results.length >= totalCap) break;
           }
-          sources.push({ id: params.adapterId, status: 'ok' });
+          sources.push(ctrl.signal.aborted ? timedOutStatus(params.adapterId, adapter.name, results.length, timeoutMs) : finishedStatus(params.adapterId, adapter.name, results.length, log));
         } catch (err) {
-          sources.push({
-            id: params.adapterId,
-            status: 'failed',
-            error: err instanceof Error ? err.message : String(err),
-          });
+          sources.push(
+            ctrl.signal.aborted
+              ? timedOutStatus(params.adapterId, adapter.name, results.length, timeoutMs)
+              : { id: params.adapterId, status: 'failed', name: adapter.name, error: err instanceof Error ? err.message : String(err) }
+          );
         } finally {
           clearTimeout(timer);
         }
@@ -417,6 +550,7 @@ export class JobSourcesManager {
 
     interface SourceTask {
       id: string;
+      plan: SearchPlanEvent['sources'][number];
       run: () => Promise<HydratedJobStub[]>;
     }
     const sourceTasks: SourceTask[] = [];
@@ -426,29 +560,35 @@ export class JobSourcesManager {
       queryFamilies.has(classifyRoleFamily(title)) || sharesTargetTitleWord(titleTerms, title);
     const boardObservations: BoardObservation[] = [];
 
-    const addAdapterTask = (sourceLabel: string, adapterId: string, q: SearchQuery, board?: CompanyBoard) => {
+    const addAdapterTask = (sourceLabel: string, adapterId: string, q: SearchQuery, board?: CompanyBoard, siteName?: string) => {
       if (academicOnly && !ACADEMIC_SOURCE_IDS.has(adapterId)) return;
+      if (RETIRED_SOURCES[adapterId]) return;
       const adapter = defaultAdapterRegistry.get(adapterId);
       if (!adapter) return;
+      const kind: SearchPlanEvent['sources'][number]['kind'] = board ? 'company' : adapterId === 'academicworkday' || adapterId === 'academicoracle' ? 'university' : ACADEMIC_SOURCE_IDS.has(adapterId) ? 'academic' : 'board';
       sourceTasks.push({
         id: sourceLabel,
+        plan: { id: sourceLabel, name: board?.name ?? siteName ?? adapter.name, kind, institutions: kind === 'university' ? 1 : adapter.institutions },
         run: async () => {
           const ctrl = new AbortController();
-          const timer = setTimeout(
-            () => ctrl.abort(new Error(`Source ${sourceLabel} timed out after ${PER_SOURCE_TIMEOUT_MS / 1000}s`)),
-            PER_SOURCE_TIMEOUT_MS
-          );
+          // A source that reads several pages one after another gets its own, longer limit.
+          const timeoutMs = adapter.searchTimeoutMs ?? PER_SOURCE_TIMEOUT_MS;
+          const name = board?.name ?? siteName ?? adapter.name;
+          const timer = setTimeout(() => ctrl.abort(new Error(`Source ${sourceLabel} timed out after ${timeoutMs / 1000}s`)), timeoutMs);
           const collected: HydratedJobStub[] = [];
           // A company board lists its matches in its own order, often oldest first: read up to
           // three times its share and keep the newest (owner, 2026-12-02: "are these live?").
           const keep = q.limit ?? PER_BOARD_CAP;
           const gather = board ? keep * 3 : keep;
+          const kept = () => (board ? [...collected].sort((a, b) => postedTime(b) - postedTime(a)).slice(0, keep) : collected);
+          const log = sourceLogger(sourceLabel);
           try {
             for await (const stub of adapter.search(board ? { ...q, limit: gather } : q, {
               httpClient: defaultPoliteClient,
               companySlug: board?.boardSlug,
               expectedJobs: board?.jobCount,
               abortSignal: ctrl.signal,
+              logger: log,
             })) {
               if (board) {
                 stub.company = board.name;
@@ -456,12 +596,19 @@ export class JobSourcesManager {
               collected.push(stub);
               if (collected.length >= gather) break;
             }
-            sources.push({ id: sourceLabel, status: 'ok' });
-            return board ? [...collected].sort((a, b) => postedTime(b) - postedTime(a)).slice(0, keep) : collected;
+            // An adapter that catches its aborted requests ends quietly: still out of time.
+            sources.push(ctrl.signal.aborted ? timedOutStatus(sourceLabel, name, collected.length, timeoutMs) : finishedStatus(sourceLabel, name, collected.length, log));
+            return kept();
           } catch (err) {
+            if (ctrl.signal.aborted) {
+              // Out of time: the jobs read before the limit still count.
+              sources.push(timedOutStatus(sourceLabel, name, collected.length, timeoutMs));
+              return kept();
+            }
             sources.push({
               id: sourceLabel,
               status: 'failed',
+              name,
               error: err instanceof Error ? err.message : String(err),
             });
             return [];
@@ -480,26 +627,33 @@ export class JobSourcesManager {
     };
 
     if (academicQuery) {
-      for (const id of ACADEMIC_BOARD_IDS) addAdapterTask(id, id, { ...academicQuery, limit: ACADEMIC_SOURCE_CAP });
-      // University Workday sites whose robots.txt allows them, in the states the search names.
-      for (const site of academicWorkdaySitesFor(academicQuery)) {
-        addAdapterTask(`academicworkday:${site.tenant}/${site.site}`, 'academicworkday', { ...academicQuery, company: `${site.tenant}/${site.site}`, limit: 15 });
+      // A board for one subject is asked only for that subject (MathJobs is not asked for biology).
+      const subjects = new Set([...(academicQuery.titles ?? []), ...(academicQuery.keywords ?? [])].flatMap((t) => disciplinesInText(t).map((d) => d.discipline.id)));
+      for (const id of ACADEMIC_BOARD_IDS) {
+        const only = SUBJECT_BOARDS[id];
+        if (only && subjects.size > 0 && !only.some((d) => subjects.has(d))) continue;
+        addAdapterTask(id, id, { ...academicQuery, limit: ACADEMIC_SOURCE_CAP });
+      }
+      // Universities' own career sites on the systems that allow reading (2026-12-05): the listed
+      // Workday sites and those the one-time college pass found, plus Oracle Recruiting sites.
+      // Workday shares its servers and answered 429 once, so each search asks a share of them in
+      // turn (every site is asked over a few searches); Oracle sites are many hosts.
+      const { workday, oracle } = await universityCareerSites();
+      for (const site of takeTurn(workday, 'workday', WORKDAY_SITES_PER_SEARCH)) {
+        addAdapterTask(`academicworkday:${site.tenant}/${site.site}`, 'academicworkday', { ...academicQuery, company: `${site.tenant}/${site.site}`, limit: 15 }, undefined, site.name);
+      }
+      for (const site of takeTurn(oracle, 'oracle', ORACLE_SITES_PER_SEARCH)) {
+        addAdapterTask(`academicoracle:${site.host}/${site.site}`, 'academicoracle', { ...academicQuery, company: `${site.host}/${site.site}`, limit: 15 }, undefined, site.name);
       }
     }
 
     if (wantsAfghanistan) {
       addAdapterTask('acbar', 'acbar', { ...query, limit: 25 });
-      addAdapterTask('jobsaf', 'jobsaf', { ...query, limit: 25 });
     }
-
-    // ReliefWeb and UN Jobs list UN, NGO and government roles in health, education, finance,
-    // admin, logistics and more: every non-tech search asks them, not only Afghan ones
-    // (owner, 2026-12-02: "not only tech jobs; government, medicine, any job").
-    const nonTechSearch = families.size > 0 && Array.from(families).every((f) => !TECH_FAMILIES.has(f));
-    if (isNgoOrHumanitarian || wantsAfghanistan || families.has('ngo_programme') || nonTechSearch) {
-      addAdapterTask('reliefweb', 'reliefweb', { ...query, limit: 25 });
-      addAdapterTask('unjobs', 'unjobs', { ...query, limit: 25 });
-    }
+    // Not asked any more (checked live 2026-12-06), so no search waits on them or shows them as
+    // answered: Jobs.af (robots.txt disallows /jobs; its RSS feed is gone), UN Jobs (robots.txt
+    // disallows everything), ReliefWeb (API v1 retired; v2 answers only appnames ReliefWeb has
+    // approved, and the site refuses automated reading). See RETIRED_SOURCES.
     // EURES, the EU's public employment service: every occupation and public-sector jobs, for
     // searches in a European country.
     const euCountries = euCountryCodes(query.locations ?? []);
@@ -517,7 +671,8 @@ export class JobSourcesManager {
     // given role at once, so remote searches also query the large remote job boards. Himalayas and
     // Remotive filter server-side by the query's titles / role category (see remoteQuery.ts).
     if (query.remoteOnly && !isNgoOrHumanitarian) {
-      for (const id of ['himalayas', 'remotive', 'remoteok', 'workingnomads', 'jobicy']) {
+      // Remotive is left out: its robots.txt disallows /api/* (see RETIRED_SOURCES).
+      for (const id of ['himalayas', 'remoteok', 'workingnomads', 'jobicy']) {
         addAdapterTask(id, id, { ...query, limit: REMOTE_AGGREGATOR_CAP });
       }
     }
@@ -537,6 +692,12 @@ export class JobSourcesManager {
       );
     }
 
+    try {
+      params.onPlan?.({ sources: sourceTasks.map((t) => t.plan), companyBoards: this.getCompanyBoards().length });
+    } catch {
+      // A progress listener never breaks the search.
+    }
+
     let finished = 0;
     const batches = await runWithConcurrency(
       sourceTasks.map((t) => async () => {
@@ -545,7 +706,7 @@ export class JobSourcesManager {
         try {
           params.onSourceDone?.({
             source: t.id,
-            status: sources.find((s) => s.id === t.id)?.status === 'failed' ? 'failed' : 'ok',
+            status: sources.find((s) => s.id === t.id)?.status ?? 'ok',
             jobs: found,
             done: finished,
             total: sourceTasks.length,

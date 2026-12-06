@@ -9,8 +9,10 @@ import { AcademicProfileCard } from './AcademicProfileCard.js';
 import { CredentialsCard } from './CredentialsCard.js';
 import { BrowsePortalsCard } from './BrowsePortalsCard.js';
 import { HomeDistanceSetting } from './HomeDistanceSetting.js';
+import { effectiveCareerTrack } from '../../utils/careerTrack.js';
 
-export type CareerTrack = 'industry' | 'academic' | 'both';
+export type { CareerTrack } from '../../utils/careerTrack.js';
+import type { CareerTrack } from '../../utils/careerTrack.js';
 
 const PRIORITY_TONE: Record<SearchPriority, string> = {
   very_high: 'border-success/40 bg-success-weak/40 text-text',
@@ -27,6 +29,8 @@ const PRIORITY_TONE: Record<SearchPriority, string> = {
 export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile }) => {
   const { t } = useTranslation();
   const [track, setTrack] = useState<CareerTrack>('industry');
+  // No choice saved: the track the desired titles point to, as the search uses it (2026-12-05).
+  const [auto, setAuto] = useState(false);
   const [foreign, setForeign] = useState<'yes' | 'no' | ''>('');
   const [evaluated, setEvaluated] = useState<'yes' | 'no' | ''>('');
 
@@ -34,8 +38,9 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
     commands.settingsGetAll().then((res) => {
       if (res.status !== 'ok') return;
       const map = res.data as Partial<Record<string, string>>;
-      const saved = (map['pref.careerTrack'] ?? '').replace(/"/g, '');
-      if (saved === 'academic' || saved === 'both' || saved === 'industry') setTrack(saved);
+      const effective = effectiveCareerTrack(map, profile.targetTitles ?? []);
+      setTrack(effective.track);
+      setAuto(!effective.chosen);
       const f = map['pref.academic.foreignDegree'];
       if (f === 'yes' || f === 'no') setForeign(f);
       const e = map['pref.academic.evaluationDone'];
@@ -54,6 +59,7 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
   const save = (key: string, value: string) => void commands.settingsSet(key, value);
   const changeTrack = (next: CareerTrack) => {
     setTrack(next);
+    setAuto(false);
     save('pref.careerTrack', next);
   };
 
@@ -90,6 +96,7 @@ export const CareerTrackCard: React.FC<{ profile: UserProfileDto }> = ({ profile
             { value: 'both', label: t('academic.track.both') },
           ]}
         />
+        {auto && <p className="text-[11px] text-muted -mt-2">{t('academic.track.auto')}</p>}
 
         {track === 'industry' && hasGraduateDegree && (
           <div className="rounded-xl border border-accent/30 bg-accent/5 p-3 text-xs text-text-2 flex items-start gap-2">

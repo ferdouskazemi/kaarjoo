@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Award, BadgeCheck, FileText, Image as ImageIcon, ScrollText, Trash2 } from 'lucide-react';
+import { AlertTriangle, Award, BadgeCheck, BarChart3, BookOpen, Briefcase, FileText, Image as ImageIcon, Mail, PenLine, ScrollText, Trash2, Trophy } from 'lucide-react';
 import { credentialExpired, holderMatches, parseProfileDocuments, type CredentialItem, type DocumentKind, type ProfileDocuments } from '@kaarjoo/shared';
 import { commands } from '../../bindings.js';
 import { useProfile, useSettings } from '../../queries/index.js';
@@ -20,6 +20,14 @@ const KIND_ICON: Record<DocumentKind, React.ComponentType<{ className?: string }
   license: BadgeCheck,
   transcript: ScrollText,
   evaluation: ScrollText,
+  employment: Briefcase,
+  publication: BookOpen,
+  award: Trophy,
+  recommendation: Mail,
+  teaching_statement: PenLine,
+  research_statement: PenLine,
+  diversity_statement: PenLine,
+  teaching_evaluation: BarChart3,
   photo: ImageIcon,
   other: FileText,
 };
@@ -127,6 +135,12 @@ export const ProfileDocumentsCard: React.FC = () => {
                           — {d.summary}
                         </span>
                       )}
+                      {d.factsSkipped && (
+                        <span className="inline-flex items-center gap-1 text-warning shrink-0" title={t('profile.docs.factsSkipped')}>
+                          <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                          <span className="sr-only">{t('profile.docs.factsSkipped')}</span>
+                        </span>
+                      )}
                     </span>
                     <button type="button" onClick={() => removeDocument(d.id)} aria-label={t('common.removeItem', { name: d.fileName })} className="p-1 rounded-full text-muted hover:text-danger cursor-pointer shrink-0">
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -137,7 +151,9 @@ export const ProfileDocumentsCard: React.FC = () => {
             </ul>
           </section>
         )}
-        <p className="text-[11px] text-muted leading-relaxed">{t('profile.docs.privacy')}</p>
+        <p className="text-[11px] text-muted leading-relaxed">
+          {t('profile.docs.factsAdded')} {t('profile.docs.privacy')}
+        </p>
       </CardContent>
     </Card>
   );

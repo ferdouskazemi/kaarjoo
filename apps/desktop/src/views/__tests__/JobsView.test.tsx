@@ -83,6 +83,11 @@ vi.mock('react-i18next', async () => {
 });
 
 import { JobsView } from '../JobsView.js';
+import { resetSearchScanStore, useSearchScanStore } from '../../stores/searchScanStore.js';
+
+// The page always shows the search bar, which reads the list of 4,000 US colleges once: on a busy
+// computer (the whole suite at once) the first test that renders it takes more than 5 s.
+vi.setConfig({ testTimeout: 20_000 });
 import { useBatchStore } from '../../stores/batchStore.js';
 import { resetLogoStore } from '../../stores/logoStore.js';
 import { commands } from '../../bindings.js';
@@ -112,6 +117,7 @@ describe('JobsView: choose jobs and start a batch', () => {
       data: items.map((i) => ({ company: i.company, dataUrl: null })),
     }));
     resetLogoStore();
+    resetSearchScanStore();
     useBatchStore.getState().dismiss();
   });
 
@@ -340,6 +346,25 @@ describe('JobsView: choose jobs and start a batch', () => {
     expect(rows().join(' ')).not.toContain('Seen Co');
   });
 
+  it('shows the jobs a running search finds at the top of the one list, not in a second panel', async () => {
+    // 2026-12-05: the jobs appeared twice, in a "Found N jobs" panel and in the list.
+    let finish: (v: unknown) => void = () => {};
+    jobsSearchMock.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    await render();
+    const find = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Find new jobs'))!;
+    await act(async () => find.click());
+    await flush();
+    await act(async () => useSearchScanStore.getState().addJobs([{ id: 'arr1', title: 'Chemistry Lecturer', company: 'Example College', location: 'Example City, CA', arrivedAt: Date.now() }]));
+    await flush();
+    const list = container.querySelector('ul[aria-label="Jobs arriving now"]');
+    expect(list?.textContent).toContain('Chemistry Lecturer');
+    expect(list?.textContent).toContain('scoring…');
+    expect(container.textContent).not.toMatch(/Found d+ jobs ·/); // no second panel
+    await act(async () => finish({ status: 'ok', data: { jobs: [], sources: [] } }));
+    await flush();
+    expect(container.querySelector('ul[aria-label="Jobs arriving now"]')).toBeNull();
+  });
+
   it('says how many new jobs a search found', async () => {
     const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
     const before = [{ ...base, id: 'old1', company: 'Old Co', title: 'Frontend Engineer A' }];
@@ -356,9 +381,34 @@ describe('JobsView: choose jobs and start a batch', () => {
     expect(container.textContent).toContain('Found 2 new jobs; 1 of them good matches.');
   });
 
+  it('names a site that was too slow to finish instead of treating it as fine', async () => {
+    // 2026-12-05: a slow board ran out of time with no jobs and the search said nothing.
+    const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
+    jobsGetAllMock.mockResolvedValue({ status: 'ok', data: [{ ...base, id: 'old1', company: 'Old Co', title: 'Frontend Engineer A' }] });
+    jobsSearchMock.mockResolvedValue({
+      status: 'ok',
+      data: {
+        jobs: [],
+        sources: [
+          { id: 'greenhouse:acme', status: 'ok', error: null, name: 'Acme', timedOut: null },
+          { id: 'csucareers', status: 'failed', error: 'CSU Careers did not finish within 45 s', name: 'CSU Careers', timedOut: true },
+        ],
+      },
+    });
+    await render();
+    const find = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Find new jobs'))!;
+    await act(async () => find.click());
+    await flush();
+    await flush();
+    expect(container.textContent).toContain('CSU Careers was slow and did not finish, so some of its jobs may be missing.');
+    expect(container.textContent).not.toMatch(/job source failed/); // a slow site is not counted as an error too
+  });
+
   it("marks a job whose conditions the profile does not meet, using the Application answers", async () => {
     const base = SAVED_JOBS.find((j) => j.id === 'j_top')!;
-    (commands.settingsGetAll as unknown as { mockResolvedValueOnce: (v: unknown) => void }).mockResolvedValueOnce({
+    // Every reader of the settings (the list and the search bar) gets the same answers.
+    const settingsMock = commands.settingsGetAll as unknown as { mockResolvedValue: (v: unknown) => void };
+    settingsMock.mockResolvedValue({
       status: 'ok',
       data: { 'pref.answers': JSON.stringify({ visa_sponsorship: 'Yes' }) },
     });
@@ -377,5 +427,6 @@ We are unable to provide visa sponsorship.` },
     await flush();
     expect(rowTitles().find((r) => r.includes('NoVisa Co'))).toContain('No visa sponsorship');
     expect(rowTitles().find((r) => r.includes('Fine Co'))).not.toContain('visa');
+    settingsMock.mockResolvedValue({ status: 'ok', data: {} });
   });
 });

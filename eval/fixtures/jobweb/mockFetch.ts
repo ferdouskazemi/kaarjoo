@@ -222,22 +222,27 @@ function unjobs(url: URL): Response | null {
 
 function acbar(url: URL): Response | null {
   if (url.hostname !== 'www.acbar.org') return null;
-  const detail = url.pathname.match(/^\/jobs?\/(\d+)/);
+  // ACBAR's layout since late 2026 (live 2026-12-06): /en/jobs lists job cards, 20 a page; each
+  // job page has titled sections. The old /jobs table answers with the home page.
+  const detail = url.pathname.match(/^\/en\/jobs\/details\/(\d+)/);
   if (detail) {
     const p = byNumericId(detail[1]);
     if (!p || p.ats !== 'acbar') return notFound();
     return html(
-      `<html><body><h1>${p.title}</h1><div class="job-details">${p.descriptionHtml.replace(/<\/?div[^>]*>/g, '')}</div></body></html>`
+      `<html><body><h1>${p.title}</h1><article class="acbar-jd__card"><div class="acbar-jd__card-head"><h2 class="acbar-jd__card-title">Job Summary</h2></div><div class="acbar-jd__rich acbar-rich-content">${p.descriptionHtml.replace(/<\/?div[^>]*>/g, '')}</div></article></body></html>`
     );
   }
+  if (url.pathname !== '/en/jobs') return html('<html><body><h1>ACBAR</h1></body></html>');
+  const page = Number(url.searchParams.get('page') ?? '1');
   // The list page carries no description, so the engine must hydrate details.
-  const rows = postingsFor('acbar')
+  const cards = postingsFor('acbar')
+    .slice((page - 1) * 20, page * 20)
     .map(
       (p) =>
-        `<tr><td><a href="/jobs/${p.numericId}-${p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}">${p.title}</a></td><td>${p.company}</td><td>${locLabel(p)}</td><td>2026-12-30</td></tr>`
+        `<div class="job-card"><div class="job-card__main"><a href="https://www.acbar.org/en/jobs/details/${p.numericId}/${slugify(p.title)}" class="job-card__title">${p.title}</a><div class="job-card__company " >${p.company} <span class="job-dot">•</span> <span class="job-pill">Full Time </span></div></div><div class="job-card__meta"><span class="job-pill"><i class="fa fa-map-marker" aria-hidden="true"></i> ${locLabel(p).replace(/,\s*Afghanistan$/i, '')}</span><span class="job-pill"><i class="fa fa-calendar" aria-hidden="true"></i> 2026-12-30 </span></div></div>`
     )
     .join('');
-  return html(`<html><body><table class="jobs"><tr><th>Title</th><th>Organization</th><th>Location</th><th>Closing</th></tr>${rows}</table></body></html>`);
+  return html(`<html><body><div class="jobs-toolbar__count">${postingsFor('acbar').length} jobs found</div>${cards}</body></html>`);
 }
 
 function jobsaf(url: URL): Response | null {
@@ -373,6 +378,9 @@ function workingnomads(url: URL): Response | null {
 const ROBOTS: Record<string, string> = {
   'remotive.com': ['User-agent: *', 'Disallow: /*search=', 'Disallow: /jobs/*', 'Disallow: /api/*', 'Disallow: /*category='].join('\n'),
   'himalayas.app': ['User-Agent: *', 'Allow: /', 'Disallow: /apply', 'Disallow: /jobs?page=', 'Disallow: /jobs*&page=', 'Disallow: /jobs/*?page='].join('\n'),
+  // Live 2026-12-06: both sources are no longer asked (RETIRED_SOURCES in the engine).
+  'unjobs.org': ['User-agent: *', 'Disallow: /'].join('\n'),
+  'www.jobs.af': ['User-Agent: *', 'Allow: /', 'Disallow: /jobs'].join('\n'),
 };
 
 const HANDLERS = [greenhouse, lever, ashby, workable, smartrecruiters, weworkremotely, reliefweb, unjobs, acbar, jobsaf, himalayas, remoteok, workingnomads];

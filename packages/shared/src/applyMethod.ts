@@ -60,6 +60,10 @@ const MANUAL_SOURCES = new Set([
   'ucrecruit',
   'csucareers',
   'academicworkday',
+  // Feeds only: its pages sit behind bot detection, so the person opens the posting (2026-12-05).
+  'higheredjobs',
+  // Universities' own career sites with their own applicant accounts (2026-12-05).
+  'academicoracle',
 ]);
 const MANUAL_HOSTS = [/(^|\.)ycombinator\.com$/, /(^|\.)linkedin\.com$/, /(^|\.)indeed\.[a-z.]+$/, /(^|\.)myworkdayjobs\.com$/, /(^|\.)workday\.com$/];
 

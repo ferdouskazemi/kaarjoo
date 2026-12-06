@@ -111,6 +111,36 @@ describe('extractAcademicProfile', () => {
     expect(years).toBeCloseTo(1.4, 1);
   });
 
+  it('reads a teaching section that puts the role before the institution, and skips footer sentences', () => {
+    // Another common layout (made-up person): role line, then institution and dates, then courses.
+    const cv = `
+Omid Sadeghi, Ph.D.
+
+TEACHING EXPERIENCE
+Adjunct Professor of Physics
+Example Coast College, Example City, CA | Aug 2020 – Present
+General Physics I (PHYS 101)
+Physics for Life Sciences
+(online)
+Lecturer
+Example Technical University, Example City | 2012 – 2019
+Mechanics; Electricity and Magnetism; Modern Physics
+Mentored undergraduate students in laboratory safety and research methods across many semesters
+
+PUBLICATIONS
+1. Sadeghi O, Karimi R. Thin-film optics in teaching labs. Example Journal of Physics Education. 2019;4(2):11-19.
+References and further publications are available upon request.
+`;
+    const r = extractAcademicProfile(cv);
+    const sections = r.teaching.filter((t) => t.source === 'section');
+    expect(sections).toHaveLength(2);
+    expect(sections[0]).toMatchObject({ role: 'Adjunct Professor of Physics', institution: expect.stringMatching(/^Example Coast College/), start: '2020-08', current: true });
+    expect(sections[0].courses).toEqual(expect.arrayContaining(['General Physics I (PHYS 101)', expect.stringMatching(/^Physics for Life Sciences/)]));
+    expect(sections[0].courses.some((c) => /^\(?online\)?$/i.test(c))).toBe(false);
+    expect(sections[1]).toMatchObject({ role: 'Lecturer', institution: expect.stringMatching(/^Example Technical University/), start: '2012', end: '2019' });
+    expect(r.publications).toHaveLength(1);
+  });
+
   it('reads nothing from a résumé without academic sections', () => {
     const empty = extractAcademicProfile('Jane Doe\nEXPERIENCE\nSoftware Engineer, Acme, 2020 - 2023\nSKILLS\nReact');
     expect(empty.publications).toHaveLength(0);

@@ -68,6 +68,27 @@ MSc Data Science
       ['Example Tech Institute', 'MSc', 'Data Science', '2018'],
     ]);
   });
+
+  it('does not read a credential-evaluation note as another degree', () => {
+    // 2026-12-05: "Degree evaluation: U.S. equivalency of a Master of Science" became a fourth degree.
+    const items = extractEducation(`Ph.D. in Chemistry, Example University of Technology, 2014
+M.Sc. in Analytical Chemistry, Example University, 2009
+Foreign credential evaluation: course-by-course, Example Evaluators, 2022
+U.S. equivalency: Master of Science in Chemistry`);
+    expect(items.map((e) => [e.degree, e.fieldOfStudy, e.institution, e.endDate])).toEqual([
+      ['Ph.D', 'Chemistry', 'Example University of Technology', '2014'],
+      ['M.Sc', 'Analytical Chemistry', 'Example University', '2009'],
+    ]);
+    // The school first, and a year on the line under it.
+    const other = extractEducation(`Example State University, Example City, M.A. in History
+2011
+M.S., Chemistry
+Example Valley College | 2016`);
+    expect(other.map((e) => [e.degree, e.fieldOfStudy, e.institution, e.endDate])).toEqual([
+      ['M.A', 'History', 'Example State University, Example City', '2011'],
+      ['M.S', 'Chemistry', 'Example Valley College', '2016'],
+    ]);
+  });
 });
 
 describe('Skills Extractor with Taxonomy', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   academicJobFit,
+  commutePenalty,
   academicReminders,
   matchApplicationForEmail,
   parseAcademicTracker,
@@ -13,7 +14,9 @@ import {
   academicSearchTitles,
   academicTargets,
   classifyAcademicRole,
+  inferCareerTrack,
   disciplinesInText,
+  disciplinesInTitle,
   DISCIPLINE_BY_ID,
   parseUsDate,
   qualifyForDiscipline,
@@ -62,6 +65,24 @@ describe('academic roles', () => {
       partTime: false,
     });
     expect(classifyAcademicRole('Postdoctoral Scholar - Immunology', '', 'Example University').rank).toBe('postdoc');
+  });
+
+  it('chooses the career track from the desired titles when the person has not chosen one', () => {
+    // 2026-12-05: with no choice, an adjunct biology instructor searched only company job boards.
+    expect(inferCareerTrack(['Adjunct Instructor, Biology'])).toBe('academic');
+    expect(inferCareerTrack(['Chemistry Instructor', 'Lecturer in History'])).toBe('academic');
+    expect(inferCareerTrack(['Chemistry Instructor', 'Laboratory Technician'])).toBe('both');
+    expect(inferCareerTrack(['Software Engineer', 'Fitness Instructor', 'Online Math Tutor'])).toBe('industry');
+    expect(inferCareerTrack([])).toBe('industry');
+  });
+
+  it('finds "a pool of part-time lecturers" anywhere in a long ad', () => {
+    // 2026-12-05: the sentence stood after a long campus description and the post was read as a single opening.
+    const ad = `${'About the campus and its students. '.repeat(200)}\nAPPLICATION PROCEDURE: This is a pool of part-time lecturers for the department to draw on as necessary.`;
+    expect(classifyAcademicRole('Lecturer AY - Chemistry', ad, 'Example State University')).toMatchObject({ isPool: true, partTime: true });
+    // A full-time ad that only says unsuccessful applicants stay "in the pool" is not a pool.
+    const fullTime = `${'About the campus. '.repeat(250)}\nApplicants not hired will remain in the pool for future consideration.`;
+    expect(classifyAcademicRole('Assistant Professor of Chemistry', `Full-time, tenure-track. ${fullTime}`, 'Example State University')).toMatchObject({ isPool: false, partTime: false });
   });
 
   it('leaves out instructors and teachers outside higher education', () => {
@@ -177,6 +198,60 @@ describe('academic job fit', () => {
       { degrees: biologist, teachingYears: 3.5, coursesTaught: ['General Microbiology (BIO 210)'] }
     );
     expect(fit.reasons).toEqual(expect.arrayContaining([{ code: 'taught_course', course: 'General Microbiology (BIO 210)' }, { code: 'teaching_experience', years: 3.5 }]));
+  });
+});
+
+describe('degree names and hiring units (2026-12-05)', () => {
+  // Made-up applicants: a chemist with a "Doctor of Philosophy", a nurse with a "Master of Science".
+  const chemistPhd = [{ degree: 'Doctor of Philosophy', fieldOfStudy: 'Analytical Chemistry' }];
+  it('does not read "Doctor of Philosophy" or "Master of Arts" as a subject', () => {
+    expect(academicJobFit({ title: 'Philosophy Instructor (Adjunct)', company: 'Example College' }, { degrees: chemistPhd }).qualification?.status).not.toBe('meets');
+    expect(academicJobFit({ title: 'Humanities Instructor', company: 'Example College' }, { degrees: chemistPhd }).qualification?.status).not.toBe('meets');
+    expect(academicJobFit({ title: 'Chemistry Instructor', company: 'Example College' }, { degrees: chemistPhd }).qualification?.status).toBe('meets');
+    // A degree written as one phrase keeps its subject.
+    const oneLine = [{ degree: 'Doctor of Philosophy in Chemistry' }];
+    expect(academicJobFit({ title: 'Chemistry Instructor', company: 'Example College' }, { degrees: oneLine }).qualification?.status).toBe('meets');
+    const artsHistory = [{ degree: 'Master of Arts', fieldOfStudy: 'History' }];
+    expect(academicJobFit({ title: 'Art Instructor', company: 'Example College' }, { degrees: artsHistory }).qualification?.status).not.toBe('meets');
+  });
+
+  it('names a post by its subject, not by the school that hires for it', () => {
+    expect(disciplinesInTitle('Chemistry Instructor (Part-Time) - School of Mathematics, Science & Engineering')[0].discipline.id).toBe('chemistry');
+    expect(disciplinesInTitle('Department of Mathematics: Adjunct Instructor, Statistics')[0].term).toBe('statistics');
+    // When the title names only the school, the school is the subject.
+    expect(disciplinesInTitle('Adjunct Faculty - School of Nursing')[0].discipline.id).toBe('nursing');
+    const fit = academicJobFit({ title: 'Chemistry Instructor - School of Mathematics & Science', company: 'Example College' }, { degrees: chemistPhd });
+    expect(fit.qualification?.status).toBe('meets');
+  });
+});
+
+describe('the drive from home (2026-12-05)', () => {
+  const pool = readAcademicPosting('Chemistry Instructor (Part-Time Pool)', 'Part-time faculty pool for future assignments.', 'Example Valley College');
+  const tenure = readAcademicPosting('Assistant Professor of Chemistry, Tenure-Track', 'A full-time tenure-track position.', 'Example State University');
+  const online = readAcademicPosting('Adjunct Instructor, Chemistry (Online)', 'Part-time. All classes are taught online.', 'Example Valley College');
+
+  it('lowers a far part-time post a lot and a far full-time post a little', () => {
+    expect(commutePenalty(pool, 40)).toBe(0); // within an hour
+    expect(commutePenalty(pool, 120)).toBe(10);
+    expect(commutePenalty(pool, 600)).toBe(20); // at most 20
+    expect(commutePenalty(tenure, 80)).toBe(0); // within 90 minutes
+    expect(commutePenalty(tenure, 600)).toBe(6); // at most 6
+  });
+
+  it('leaves an online post, a remote one and an unknown drive alone', () => {
+    expect(online.modality).toBe('online');
+    expect(commutePenalty(online, 600)).toBe(0);
+    expect(commutePenalty(pool, 600, true)).toBe(0);
+    expect(commutePenalty(pool, undefined)).toBe(0);
+    expect(commutePenalty({ ...pool, modality: 'hybrid' }, 600)).toBe(10); // half
+  });
+
+  it('does not call a post online when the ad only says it may include online teaching', () => {
+    const maybe = readAcademicPosting('Lecturer Pool - Chemistry', 'Part-time lecturer pool. Candidates may be called upon to teach in a distance education mode.', 'Example State University');
+    expect(maybe.modality).toBe('hybrid');
+    expect(commutePenalty(maybe, 600)).toBe(10);
+    const sure = readAcademicPosting('Adjunct Instructor, Chemistry', 'Part-time. This position is fully online; courses may be asynchronous.', 'Example Valley College');
+    expect(sure.modality).toBe('online');
   });
 });
 

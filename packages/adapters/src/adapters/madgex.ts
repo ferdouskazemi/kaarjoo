@@ -25,6 +25,8 @@ export class InsideHigherEdAdapter implements SourceAdapter {
   };
   // One request every 3 s at most (no Crawl-delay is set; the research advised 3-5 s).
   public readonly rateLimit = { requestsPerMinute: 20, concurrency: 1 };
+  /** Up to nine feed pages, 3 s apart at the polite rate (2026-12-05: 25 s cut a search short). */
+  public readonly searchTimeoutMs = 60_000;
   public readonly needsBrowser = false;
 
   private readonly host = 'https://careers.insidehighered.com';
@@ -44,7 +46,9 @@ export class InsideHigherEdAdapter implements SourceAdapter {
       // "history faculty" in the board's relevance order: 18 of 20 results were history teaching
       // jobs, against 0 of 20 for "history" newest first (the word appears in many staff ads).
       // Kaarjoo's own ranking puts the newest first afterwards.
-      for (let page = 1; page <= (wi === 0 ? 2 : 1) && count < limit; page++) {
+      // The whole country holds many more ads than one state: more pages (20 ads each).
+      const pages = state ? (wi === 0 ? 2 : 1) : wi === 0 ? 6 : 3;
+      for (let page = 1; page <= pages && count < limit; page++) {
         const keywords = [word, 'faculty', state].filter(Boolean).join(' ');
         const url = `${this.host}/jobsrss/?keywords=${encodeURIComponent(keywords)}&countrycode=US${page > 1 ? `&page=${page}` : ''}`;
         let xml: string;

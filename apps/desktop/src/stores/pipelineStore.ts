@@ -50,7 +50,7 @@ export interface LiveProgress {
 
 interface SearchProgressEvent {
   source: string;
-  status: 'ok' | 'failed';
+  status: 'ok' | 'partial' | 'failed';
   done: number;
   total: number;
   jobs: Array<Omit<LiveJob, 'arrivedAt' | 'matchScore'>>;

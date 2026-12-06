@@ -19,7 +19,7 @@ export interface FormFillerContext {
    * Academic documents as PDF paths, by kind (ADR 0002, Phase 7): cv, cover_letter,
    * teaching_philosophy, research_statement, diversity_statement, references_document,
    * equivalency_document, other_document; and the user's own uploaded files: transcripts,
-   * evaluation_document, license_document, certificate_document, photo. A field asking for one
+   * evaluation_document, license_document, certificate_document, photo, teaching_evaluations, recommendation_letters. A field asking for one
    * Kaarjoo does not have is left for the user, never filled with the résumé.
    */
   academicDocuments?: Record<string, string>;

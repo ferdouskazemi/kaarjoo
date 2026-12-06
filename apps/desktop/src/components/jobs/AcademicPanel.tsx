@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Calculator, CalendarClock, CheckCircle2, CircleDot, FileText, GraduationCap, Info, MessageSquare, Users, Wallet } from 'lucide-react';
-import { academicJobFit, disciplinesInText, distanceFromHome, equivalencyPlan, holderMatches, institutionTag, normalizePay, parseProfileDocuments, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
+import { academicJobFit, disciplinesInTitle, distanceFromHome, equivalencyPlan, holderMatches, institutionTag, normalizePay, parseProfileDocuments, parseAcademicProfile, teachingYears, type AcademicGap, type AcademicProfile, type AcademicReason, type QualificationStatus } from '@kaarjoo/shared';
 import type { UserProfileDto } from '../../bindings.js';
 
 /** The parts of a job the academic check reads. */
@@ -70,7 +70,7 @@ const STATUS_TONE: Record<QualificationStatus, string> = {
  */
 /** The subject a posting is for ("Microbiology Instructor" -> "Microbiology"), for letters. */
 const subjectOf = (title: string) => {
-  const d = disciplinesInText(title)[0];
+  const d = disciplinesInTitle(title)[0];
   return d ? d.specialty?.name ?? d.discipline.name : undefined;
 };
 

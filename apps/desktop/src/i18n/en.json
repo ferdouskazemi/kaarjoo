@@ -211,7 +211,9 @@
     "startExplore": "Start Exploring Websites",
     "loadSample": "Load Candidate Golden Profile",
     "dropTitle": "Upload Main Resume for Precision Local Parsing",
-    "dropDesc": "Drag and drop your resume file here or click to browse.",
+    "dropDesc": "Click to choose your résumé. To add several files at once (résumé, certificates, letters, transcript, photo), drag them here from a folder (or drag the folder itself), or use the button below.",
+    "addSeveral": "Add several files at once",
+    "dropToAdd": "Drop to add these files (résumé, certificates, letters, photo…)",
     "supportedFormats": "Supports PDF, Word (DOCX), plain text, and Markdown formats",
     "localNotice": "100% Local & Offline • No data sent to third-party cloud servers",
     "insightsTitle": "Identified Resume Data & Extraction Insights",
@@ -346,6 +348,14 @@
         "license": "License",
         "transcript": "Transcript",
         "evaluation": "Credential evaluation",
+        "employment": "Employment letter",
+        "publication": "Article",
+        "award": "Award / appreciation",
+        "recommendation": "Recommendation letter",
+        "teaching_statement": "Teaching statement",
+        "research_statement": "Research statement",
+        "diversity_statement": "Diversity statement",
+        "teaching_evaluation": "Student evaluations",
         "photo": "Photo",
         "other": "Other document"
       },
@@ -356,10 +366,17 @@
       "itsMine": "It is mine",
       "photoAlt": "Your photo",
       "photoNote": "Kept on this computer. Kaarjoo adds it only to a form field that asks for a photo, and you see it before anything is sent.",
-      "privacy": "Read on this computer. Transcripts and evaluations are offered for the matching upload fields of application forms; you review every form before it is sent."
+      "privacy": "Read on this computer. Transcripts, evaluations, letters and statements are offered for the matching upload fields of application forms; you review every form before it is sent.",
+      "factsAdded": "What employment letters, articles, awards and recommendation letters say is added once to your experience and academic profile.",
+      "factsSkipped": "Written about someone else: nothing was added from it."
     }
   },
   "jobs": {
+    "arriving": {
+      "label": "Jobs arriving now",
+      "new": "New",
+      "scoring": "scoring…"
+    },
     "title": "Live Job Opportunities",
     "subtitle": "Discover verified tech openings across international boards without paid APIs",
     "syncFeed": "Sync Live Feed",
@@ -466,6 +483,8 @@
     "yourPreferredLocation": "your preferred location",
     "sourcesFailed_one": "{{n}} job source failed:",
     "sourcesFailed_other": "Some job sources failed ({{n}}):",
+    "slowSources_one": "{{names}} was slow and did not finish, so some of its jobs may be missing. Search again a little later.",
+    "slowSources_other": "{{n}} sites were slow and did not finish ({{names}}), so some of their jobs may be missing. Search again a little later.",
     "requestFailed": "Request failed",
     "closeDetails": "Close job details",
     "boardUrlPlaceholder": "e.g. https://boards.greenhouse.io/stripe or figma.com/careers",
@@ -582,7 +601,8 @@
         "not_a_job": "No job posting was found on that page.",
         "unreachable": "The page could not be reached. Check the link and your connection."
       }
-    }
+    },
+    "showAllHint": "The jobs found so far are under All jobs. Click to see them while they are scored."
   },
   "matching": {
     "overallScore": "Overall Match Score",
@@ -933,7 +953,11 @@
       "checking": "Checking…",
       "oneAtATime": "One download at a time, so each gets your full connection speed.",
       "progressLabel": "Download progress for {{name}}"
-    }
+    },
+    "sounds": "Sounds",
+    "soundsDesc": "Soft sounds when documents are read, while a search runs, and when a job is marked applied.",
+    "soundsOn": "On",
+    "soundsOff": "Off"
   },
   "errors": {
     "engineDisconnected": "Local engine is disconnected. Please check that the background service is running.",
@@ -947,6 +971,57 @@
     "emailInvalid": "Please provide a valid email address.",
     "fileNotFound": "The specified file was not found on the local filesystem.",
     "browserLaunchFailed": "Could not launch Chrome or Microsoft Edge for form automation. Ensure the browser is installed and not blocked."
+  },
+  "search": {
+    "scan": {
+      "label": "Search progress",
+      "compactTitle_one": "Last search: {{n}} job from {{employers}} employers",
+      "compactTitle_other": "Last search: {{n}} jobs from {{employers}} employers",
+      "compactGood_one": "{{n}} good match",
+      "compactGood_other": "{{n}} good matches",
+      "compactDetail": "Searched {{when}} · {{sources}} sources asked · {{colleges}} employers are colleges in the list",
+      "noneYet": "No search yet",
+      "noneYetDetail": "Find new jobs asks the job sites across the US; {{colleges}} US colleges are in the list.",
+      "details": "Details",
+      "hideDetails": "Hide details",
+      "slowCount_one": "{{n}} slow",
+      "slowCount_other": "{{n}} slow",
+      "failedCount_one": "{{n}} no answer",
+      "failedCount_other": "{{n}} no answer",
+      "planningTitle": "<stage>Getting ready</stage>: what this search will read",
+      "askingTitle_one": "<stage>Asking</stage> {{n}} source for jobs",
+      "askingTitle_other": "<stage>Asking</stage> {{n}} sources for jobs",
+      "scoringTitle": "<stage>Scoring</stage> the jobs against your profile ({{done}} of {{total}})",
+      "doneTitle_one": "<stage>Search finished</stage>: {{n}} job from {{employers}} employers",
+      "doneTitle_other": "<stage>Search finished</stage>: {{n}} jobs from {{employers}} employers",
+      "collegesInList": "US colleges and universities in the app’s list",
+      "sourcesProgress": "{{done}} of {{total}} have answered",
+      "sourcesAsked": "sources asked",
+      "employersFound": "employers found",
+      "jobsFound": "jobs found",
+      "academicLine": "{{boards}} academic job boards and {{sites}} university career sites are asked.",
+      "collegesFound_one": "{{n}} employer found so far is a college in the list.",
+      "collegesFound_other": "{{n}} of the employers found so far are colleges in the list.",
+      "companyLine": "{{total}} company job boards are in the app’s directory; this search asks the {{asked}} that best fit your role.",
+      "more": "+{{n}} more",
+      "campuses_one": "{{n}} campus",
+      "campuses_other": "{{n}} campuses",
+      "coverage": "The app reads these job boards, where colleges post their openings, and the career sites of colleges whose hiring systems allow it (Workday, Oracle); for every other college it links to the job page (College job pages). Each employer found is matched to the list, which gives its type and distance. Every bright dot on the globe is a college in the list; the green ones are employers this search found.",
+      "status": {
+        "waiting": "asking…",
+        "ok_one": "{{n}} job",
+        "ok_other": "{{n}} jobs",
+        "partial_one": "slow, {{n}} job so far",
+        "partial_other": "slow, {{n}} jobs so far",
+        "failed": "no answer"
+      },
+      "kind": {
+        "academic": "Academic job board",
+        "university": "University career site",
+        "company": "Company job board",
+        "board": "Job board"
+      }
+    }
   },
   "pipeline": {
     "title": "Automated Sequential Pipeline",
@@ -1204,6 +1279,7 @@
       "industry": "Industry",
       "academic": "Academic",
       "both": "Both",
+      "auto": "Chosen automatically from your desired job titles. Pick one to keep it.",
       "suggest": "Your profile has a graduate degree. College and university teaching jobs may fit you: choose Academic or Both to search them too."
     },
     "subjects": {
@@ -1730,6 +1806,29 @@
       "distance": "{{miles}} mi · ~{{minutes}} min",
       "distanceLong": "{{miles}} miles from home in a straight line, about {{minutes}} minutes by car",
       "distanceHint": "Straight-line distance from your home ZIP code and an estimated drive"
+    },
+    "jobPages": {
+      "title": "Job pages of every US college",
+      "button": "College job pages",
+      "summary": "{{all}} colleges in the list. The app reads {{read}} of their job pages itself in each search; {{open}} more have a job page you can open yourself.",
+      "filter": "Search by name or city",
+      "state": "State",
+      "allStates": "All states",
+      "kind": "Type",
+      "allKinds": "All types",
+      "statusLabel": "Job page",
+      "anyStatus": "Any job page",
+      "count_one": "{{n}} college",
+      "count_other": "{{n}} colleges",
+      "more": "Show {{n}} more",
+      "openJobs": "Open job page",
+      "openSite": "Open website",
+      "status": {
+        "read": "read by the app",
+        "open": "open it yourself",
+        "none": "no job page found"
+      },
+      "note": "Many colleges use hiring systems that do not allow automated reading (PeopleAdmin, NEOGOV and others), so the app links to them instead of reading them. The pages were found once by a pass over the colleges’ websites; a college may have moved its page since."
     },
     "tag": {
       "community_college": "Community college",

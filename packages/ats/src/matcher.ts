@@ -196,12 +196,16 @@ export function identifyCanonicalField(field: FormField): string | undefined {
     if (/\bequivalen(cy|t)\b/.test(fileHint)) return 'equivalency_document';
     if (/\b(credential|degree|foreign|transcript) evaluation\b|\bnaces\b|\bevaluation report\b/.test(fileHint)) return 'evaluation_document';
     if (/\btranscripts?\b/.test(fileHint)) return 'transcripts';
-    if (/\b(list of references|references|referees|recommendation|reference letters?)\b/.test(fileHint)) return 'references_document';
+    // A letter someone wrote (uploaded by the user) is not the list of referees (written in the app).
+    if (/\b(letters? of (recommendation|reference)|recommendation letters?|reference letters?)\b/.test(fileHint) && !/\blist of\b/.test(fileHint)) return 'recommendation_letters';
+    if (/\b(list of references|references|referees|recommendation)\b/.test(fileHint)) return 'references_document';
     // The user's own uploaded photo, license or certificate (2026-12-03), each its own kind.
     if (/\b(photo(graph)?|picture|headshot|portrait)\b/.test(fileHint)) return 'photo';
     if (/\blicen[cs]e\b/.test(fileHint)) return 'license_document';
     if (/\bcertificat\w*\b/.test(fileHint)) return 'certificate_document';
-    if (/\b(syllabus|syllabi|writing sample|teaching evaluations?|teaching portfolio)\b/.test(fileHint)) return 'other_document';
+    // Student evaluations of teaching: the applicant's own summary, uploaded in the app (2026-12-05).
+    if (/\b((student|course|teaching) evaluations?|evaluations? of (teaching|instruction)|student ratings)\b/.test(fileHint)) return 'teaching_evaluations';
+    if (/\b(syllabus|syllabi|writing sample|teaching portfolio)\b/.test(fileHint)) return 'other_document';
     if (/\b(cover ?letter|letter|motivation)\b/.test(fileHint)) return 'cover_letter';
     // "Additional attachments (cover letter, portfolio…)": the cover letter is the document to add.
     if (/\b(additional|other|supporting|optional) (attachments?|documents?|files?)\b|^attachments?$/.test(text)) return 'cover_letter';

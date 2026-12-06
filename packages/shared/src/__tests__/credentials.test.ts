@@ -34,6 +34,24 @@ describe('credentials', () => {
     expect(credentialExpired({ expires: '2028-03' }, new Date('2026-12-03'))).toBe(false);
     expect(parseProfileDocuments('broken')).toEqual({ credentials: [], documents: [] });
   });
+
+  it('treats a closing note in brackets as the same credential, and keeps the certificate\'s full name', () => {
+    const merged = mergeCredentials(
+      [
+        { id: 'a', kind: 'certificate', name: 'Teaching Online Courses', issuer: 'Example Community College', source: 'resume' },
+        { id: 'b', kind: 'certificate', name: 'Certified Welding Inspector (CWI)', source: 'resume' },
+      ],
+      [
+        { id: 'c', kind: 'certificate', name: 'Teaching Online Courses (30 hours)', issued: '2021-06', credentialId: 'TOC-1182', source: 'document', documentId: 'd7' },
+        { id: 'd', kind: 'certificate', name: 'Certified Welding Inspector (CWE)', source: 'document' },
+      ]
+    );
+    expect(merged.map((c) => [c.name, c.issued, c.credentialId, c.documentId])).toEqual([
+      ['Teaching Online Courses (30 hours)', '2021-06', 'TOC-1182', 'd7'],
+      ['Certified Welding Inspector (CWI)', undefined, undefined, undefined],
+      ['Certified Welding Inspector (CWE)', undefined, undefined, undefined], // a different abbreviation: another credential
+    ]);
+  });
 });
 
 describe('suggestions from credentials and work', () => {

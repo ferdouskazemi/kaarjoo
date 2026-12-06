@@ -1,4 +1,4 @@
-import { AcademicProfileSchema, type AcademicProfile, type Publication, type TeachingEntry, type UserProfile } from '@kaarjoo/shared';
+import { AcademicProfileSchema, joinTeachingPost, sameTeachingPost, type AcademicProfile, type Publication, type TeachingEntry, type UserProfile } from '@kaarjoo/shared';
 import { detectSectionType } from '../ingestion/sections.js';
 import { joinWrappedLines } from '../ingestion/extractors/wrappedLines.js';
 
@@ -89,7 +89,9 @@ function items(lines: string[], startPattern: RegExp = CITATION_START): string[]
     if (continues) out[out.length - 1] = `${prev} ${line}`.replace(/\s+/g, ' ');
     else out.push(line);
   }
-  return out.map(clean).filter((x) => x.length >= 3);
+  // A page footer or note inside a section ("Sample for testing — not a real record.") is not an item.
+  const footer = (x: string) => /[.!?]$/.test(x) && /\b(?:not|is|are|was|were|this|these)\b/i.test(x) && !/\b(?:19|20)\d{2}\b|\b10\.\d{4,9}\//.test(x);
+  return out.map(clean).filter((x) => x.length >= 3 && !footer(x));
 }
 
 function publication(text: string, i: number): Publication {
@@ -151,29 +153,48 @@ function teachingFromSection(lines: string[]): TeachingEntry[] {
   for (const line of joinWrappedLines(lines)) {
     const range = RANGE.exec(line);
     const single = !range ? SINGLE_TERM.exec(line) : null;
-    const isHeader = !/^[-*•·–—]/.test(line) && (INSTITUTION.test(line) || (TEACHING_ROLE.test(line) && (range || single)));
+    const words = line.split(/\s+/).length;
+    const bullet = /^[-*•·–—]/.test(line);
+    // A sentence ("Supervised 22 projects; Outstanding Lecturer of the Faculty, 2020") is not a heading.
+    const sentence = /;/.test(line) || words > 12;
+    const isHeader = !bullet && !sentence && ((INSTITUTION.test(line) && (range || single || words <= 10)) || (TEACHING_ROLE.test(line) && (range || single)));
     if (isHeader) {
       const head = line.replace(RANGE, '').replace(single ? SINGLE_TERM : /$^/, '').replace(/[|•·,–—-]+\s*$/, '').trim();
       const parts = head.split(/\s*[|•·,–—]\s*|\s+-\s+/).filter(Boolean);
-      cur = {
-        id: `teach_${out.length + 1}`,
-        institution: parts.find((p) => INSTITUTION.test(p)),
-        role: parts.find((p) => TEACHING_ROLE.test(p) && !INSTITUTION.test(p)),
-        courses: [],
+      const institution = parts.find((p) => INSTITUTION.test(p));
+      const role = parts.find((p) => TEACHING_ROLE.test(p) && !INSTITUTION.test(p));
+      const dates = {
         start: range ? isoMonth(range[1]) : single ? isoMonth(single[1]) : undefined,
         end: range && !/present|current|now/i.test(range[2]) ? isoMonth(range[2]) : undefined,
         current: Boolean(range && /present|current|now/i.test(range[2])),
-        source: 'section',
       };
+      // "Adjunct Instructor, Chemistry" on one line and "Example College | 2022 – Present" on the
+      // next are one post (2026-12-05: each role was given to the next college).
+      if (cur && cur.role && !cur.institution && !cur.start && cur.courses.length === 0 && !role) {
+        Object.assign(cur, { institution, ...dates });
+        continue;
+      }
+      cur = { id: `teach_${out.length + 1}`, institution, role, courses: [], ...dates, source: 'section' };
       out.push(cur);
+      continue;
+    }
+    const roleLine = !bullet && !sentence && TEACHING_ROLE.test(line) && words <= 8 && !COURSE_CODE.test(line);
+    if (roleLine) {
+      // The role of the post just named, or the first line of the next post.
+      if (cur && !cur.role && cur.courses.length === 0) cur.role = clean(line);
+      else {
+        cur = { id: `teach_${out.length + 1}`, role: clean(line), courses: [], current: false, source: 'section' };
+        out.push(cur);
+      }
       continue;
     }
     if (!cur) {
       cur = { id: `teach_${out.length + 1}`, courses: [], current: false, source: 'section' };
       out.push(cur);
     }
-    if (!cur.role && TEACHING_ROLE.test(line) && line.split(/\s+/).length <= 8) {
-      cur.role = clean(line);
+    // "(online)" wrapped onto its own line belongs to the course before it.
+    if (/^\([^()]{2,30}\)[.,;]?$/.test(line) && cur.courses.length) {
+      cur.courses[cur.courses.length - 1] = `${cur.courses[cur.courses.length - 1]} ${line.replace(/[.,;]$/, '')}`;
       continue;
     }
     for (const c of coursesIn(line)) if (!cur.courses.includes(c)) cur.courses.push(c);
@@ -248,7 +269,13 @@ const listItems = (lines: string[]) =>
 /** The academic profile read from a résumé's text (and its teaching jobs). */
 export function extractAcademicProfile(rawText: string, profile?: Pick<UserProfile, 'experiences'> | null): AcademicProfile {
   const s = academicSections(rawText);
-  const teaching = [...teachingFromSection(s.teaching), ...teachingFromExperience(profile)];
+  // One entry per post: a teaching job listed both in the Teaching section and among the jobs is joined.
+  const teaching: TeachingEntry[] = [];
+  for (const t of [...teachingFromSection(s.teaching), ...teachingFromExperience(profile)]) {
+    const same = teaching.find((x) => sameTeachingPost(x, t));
+    if (same) joinTeachingPost(same, t);
+    else teaching.push(t);
+  }
   const coursesTaught = [...new Set([...teaching.flatMap((t) => t.courses), ...s.courses.flatMap(coursesIn)])];
   const simple = (lines: string[], prefix: string) => items(lines, /^(?:[-*•·–—]|\d+[.)])\s*/).map((text, i) => ({ id: `${prefix}_${i + 1}`, text, year: yearOf(text) }));
   return AcademicProfileSchema.parse({

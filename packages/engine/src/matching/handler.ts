@@ -6,7 +6,7 @@ import {
 } from '@kaarjoo/shared';
 import { rankJob, rankJobAsync, type MatchWeights, type RankContext, DEFAULT_MATCH_WEIGHTS } from './rerank.js';
 import { skillRarity } from './skillCoverage.js';
-import { defaultLlamaRuntime, type LocalLlamaRuntime } from '../ai/llamaRuntime.js';
+import { defaultLlamaRuntime, withTimeout, type LocalLlamaRuntime } from '../ai/llamaRuntime.js';
 
 export interface ScoredJobItem {
   job: JobPosting;
@@ -54,17 +54,20 @@ export class MatchingService {
     profile: UserProfile,
     job: JobPosting,
     preferences?: UserPreferences,
-    options: { allowLlm?: boolean; runtime?: LocalLlamaRuntime } & RankContext = {}
+    options: { allowLlm?: boolean; llmNeedsGpu?: boolean; runtime?: LocalLlamaRuntime } & RankContext = {}
   ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
     const weights = this.getWeights(profile.id);
     const result = await rankJobAsync(profile, job, preferences, weights, options.runtime ?? defaultLlamaRuntime, {
       allowLlm: options.allowLlm,
+      llmNeedsGpu: options.llmNeedsGpu,
       skillRarity: options.skillRarity,
       now: options.now,
       // The refining pass replaces the first scores: without this the installed app ranked
       // faculty jobs by industry titles again (2026-12-03).
       academicTrack: options.academicTrack,
       academicProfile: options.academicProfile,
+      institutionOf: options.institutionOf,
+      commuteMinutesOf: options.commuteMinutesOf,
     });
 
     const key = `${job.id}_${profile.id}`;
@@ -94,6 +97,9 @@ export class MatchingService {
       /** Faculty postings judged by discipline and degree (pref.careerTrack academic or both). */
       academicTrack?: boolean;
       academicProfile?: import('@kaarjoo/shared').AcademicProfile | null;
+      institutionOf?: (job: JobPosting) => string | undefined;
+      /** The drive from home to a job in minutes (a long one lowers part-time academic posts). */
+      commuteMinutesOf?: (job: JobPosting) => number | undefined;
     } = {}
   ): Promise<ScoredJobItem[]> {
     const runtime = options.runtime ?? defaultLlamaRuntime;
@@ -106,7 +112,13 @@ export class MatchingService {
     const deadline = Date.now() + budgetMs;
 
     // A skill most of these jobs ask for (Git, SQL) counts less than a distinctive one.
-    const ctx: RankContext = { skillRarity: skillRarity(jobs), academicTrack: options.academicTrack, academicProfile: options.academicProfile };
+    const ctx: RankContext = {
+      skillRarity: skillRarity(jobs),
+      academicTrack: options.academicTrack,
+      academicProfile: options.academicProfile,
+      institutionOf: options.institutionOf,
+      commuteMinutesOf: options.commuteMinutesOf,
+    };
     const scored: ScoredJobItem[] = jobs.map((job) => ({ job, match: this.scoreJob(profile, job, preferences, ctx) }));
     scored.sort((a, b) => b.match.overallScore - a.match.overallScore);
     const report = (done: number) => {
@@ -122,8 +134,24 @@ export class MatchingService {
       for (let i = 0; i < scored.length && Date.now() < deadline; i++) {
         if (i > 0 && i % 10 === 0) report(i);
         try {
-          scored[i].match = await this.scoreJobAsync(profile, scored[i].job, preferences, { allowLlm: i < llmTop, runtime, ...ctx });
-        } catch {
+          // A model call that never answers (a GPU driver that hangs, 2026-12-05: over ten
+          // minutes) must not hold the ranking: it waits at most until the budget ends.
+          scored[i].match = await withTimeout(
+            this.scoreJobAsync(profile, scored[i].job, preferences, {
+              allowLlm: i < llmTop,
+              // The default top-few re-ranking stops if the GPU fails mid-ranking (see rankJobAsync).
+              llmNeedsGpu: options.llmTop === undefined,
+              runtime,
+              ...ctx,
+            }),
+            Math.max(1_000, deadline - Date.now()),
+            'A local model did not answer within the ranking time'
+          );
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith('A local model did not answer')) {
+            runtime.markHung?.(err.message);
+            break; // the rest keep their rule-based scores
+          }
           // Keep the rule-based score for this job.
         }
       }

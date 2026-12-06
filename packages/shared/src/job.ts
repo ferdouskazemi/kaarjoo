@@ -48,6 +48,10 @@ export const AtsTypeSchema = z.enum([
   'econjobmarket',
   'ucrecruit',
   'csucareers',
+  // Read through its public RSS feeds only (2026-12-05).
+  'higheredjobs',
+  // Universities' own Oracle Recruiting career sites (2026-12-05).
+  'academicoracle',
   'generic',
 ]);
 export type AtsType = z.infer<typeof AtsTypeSchema>;

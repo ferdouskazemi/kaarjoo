@@ -16,7 +16,7 @@ import { AlertTriangle, Check, Pause, X } from 'lucide-react';
 export const ActivityPill: React.FC = () => {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const { setCurrentView, demoMode } = useAppStore();
+  const { setCurrentView, demoMode, currentView } = useAppStore();
   const {
     isVisible,
     isRunning,
@@ -55,6 +55,9 @@ export const ActivityPill: React.FC = () => {
 
   const hasError = status === 'error' || Boolean(errorMessage);
   const showPill = isVisible && (isRunning || hasError || status === 'completed' || discoveredJobs.length > 0);
+  // On the Jobs page the search bar and the list already show a search: no second "View list".
+  const searchOnly = status === 'discovering' || status === 'discovered';
+  if (currentView === 'jobs' && searchOnly && !hasError && !drawerOpen) return null;
 
   if (!showPill && !drawerOpen) return null;
 

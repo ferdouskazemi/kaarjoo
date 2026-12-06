@@ -50,6 +50,12 @@ const NON_ACADEMIC_INSTRUCTOR =
   /\b(fitness|yoga|pilates|swim(?:ming)?|driving|driver|flight|ski|dance|cycling|spin|martial arts|golf|tennis|music lessons?|gym|personal trainer|lifeguard|cdl|forklift|safety|corporate trainer|software trainer)\b/i;
 
 const POOL = /\b(faculty pool|applicant pool|adjunct pool|part[- ]time (?:faculty )?pool|instructor pool|lecturer pool|pool(?:ed)? (?:posting|recruitment|position)|continuous (?:pool|recruitment)|ongoing pool|hiring pool|on-?call pool|future (?:openings|assignments|vacancies)|as needed basis|as-needed|ongoing recruitment)\b/i;
+/**
+ * "This is a pool of part-time lecturers for the department to draw on": specific enough to read
+ * anywhere in the ad (2026-12-05: it stood after 6,000 characters of campus description).
+ */
+const POOL_OF = /\bpool of (?:qualified |temporary |part[- ]time |adjunct )*(?:lecturers|instructors|faculty|adjuncts|teachers)\b/i;
+const PART_TIME_POOL = /\bpool of (?:qualified |temporary )*(?:part[- ]time|adjunct)\b/i;
 const PART_TIME = /\b(part[- ]?time|adjunct|associate faculty|hourly|sessional|per[- ]course|per[- ]unit|per[- ]credit|non-?tenure[- ]track part)\b/i;
 const FULL_TIME = /\b(full[- ]?time|tenure[- ]track|tenured|permanent faculty|10-month|nine-month|9-month|annual contract)\b/i;
 
@@ -97,9 +103,10 @@ export function classifyAcademicRole(title: string, text = '', employer = ''): A
   if (/\bsubstitute\b/.test(lower)) appointments.add('substitute');
   if (/\btenure[- ]track|tenured\b/.test(lower)) appointments.add('tenure_track');
 
-  const isPool = POOL.test(t) || POOL.test(text.slice(0, 4000));
+  const isPool = POOL.test(t) || POOL.test(text.slice(0, 4000)) || POOL_OF.test(text);
   if (isPool) appointments.add('faculty_pool');
-  const partTime = PART_TIME.test(t) || (!FULL_TIME.test(t) && PART_TIME.test(text.slice(0, 3000)) && !FULL_TIME.test(text.slice(0, 1500)));
+  const partTime =
+    PART_TIME.test(t) || (!FULL_TIME.test(t) && ((PART_TIME.test(text.slice(0, 3000)) && !FULL_TIME.test(text.slice(0, 1500))) || PART_TIME_POOL.test(text)));
   if (partTime) appointments.add('part_time');
   else if (FULL_TIME.test(t) || FULL_TIME.test(text.slice(0, 1500))) appointments.add('full_time');
 
@@ -118,3 +125,18 @@ export function classifyAcademicRole(title: string, text = '', employer = ''): A
 
 /** Title words that name an academic appointment, used to build searches ("Biology Adjunct Faculty"). */
 export const ACADEMIC_TITLE_SUFFIXES = ['Instructor', 'Adjunct Faculty', 'Lecturer', 'Part-Time Faculty', 'Adjunct Instructor', 'Faculty'] as const;
+
+/**
+ * The career track when the person has not chosen one (2026-12-05: with no choice, an adjunct
+ * biology instructor's search asked 40 company job boards and none of the academic ones). It
+ * follows the desired job titles: all academic (adjunct, lecturer, professor, faculty, a subject
+ * instructor) gives "academic", some give "both", none give "industry". A choice the person made
+ * always wins over this.
+ */
+export function inferCareerTrack(titles: ReadonlyArray<string | null | undefined>): 'industry' | 'academic' | 'both' {
+  const list = titles.map((t) => (t ?? '').trim()).filter(Boolean);
+  if (list.length === 0) return 'industry';
+  // As a college's title ("Chemistry Instructor" teaches at a college; a fitness instructor does not).
+  const academic = list.filter((t) => classifyAcademicRole(t, '', 'college').isAcademic).length;
+  return academic === 0 ? 'industry' : academic === list.length ? 'academic' : 'both';
+}

@@ -414,6 +414,20 @@ export function disciplinesInText(text: string): Array<{ discipline: Discipline;
   return found.sort((a, b) => b.term.length - a.term.length);
 }
 
+// "School of Science, Engineering and Mathematics", "Department of Chemistry and Biochemistry":
+// the unit that hires, not the subject taught.
+const ORG_UNIT = /\b(?:school|division|college|faculty|department|dept\.?|institute|center|centre)\s+of\s+[^-–—|(#:;]+/gi;
+
+/**
+ * The subjects a job title names, with the hiring unit's name set aside when the rest of the title
+ * names one (2026-12-05: "Instructor of Chemistry - School of Science, Engineering and Mathematics"
+ * was read as a mathematics post, the longest subject word winning).
+ */
+export function disciplinesInTitle(title: string): ReturnType<typeof disciplinesInText> {
+  const rest = disciplinesInText(title.replace(ORG_UNIT, ' '));
+  return rest.length ? rest : disciplinesInText(title);
+}
+
 const listOf = (items: string[], max: number) => {
   const shown = [...new Set(items)].slice(0, max);
   return shown.length <= 1 ? shown.join('') : `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}`;

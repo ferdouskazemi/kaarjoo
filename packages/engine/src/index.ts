@@ -21,7 +21,7 @@ import { academicProfileFrom } from './matching/academic.js';
 import { ACADEMIC_DOC_KINDS, academicMarkdownToHtml, generateAcademicDocument, type AcademicDocKind } from './academic/documents.js';
 import { academicFormAnswers, readyDraftsFor, type AcademicFillContext } from './academic/formAnswers.js';
 import { readDepartmentPage } from './academic/contacts.js';
-import { classifyDocument, readCertificate, readTranscript } from './ingestion/documents.js';
+import { classifyDocument, documentFacts, readCertificate, readTranscript } from './ingestion/documents.js';
 import { parseDocument, type ParsedDocument } from './ingestion/parsers/index.js';
 import { mergeProfiles } from './ingestion/merger.js';
 import { defaultJobSourcesManager } from './sources/handler.js';
@@ -60,6 +60,13 @@ import {
   UserPreferencesSchema,
   ApplicationModeSchema,
   RpcErrorCode,
+  loadCollegeDirectory,
+  distanceFromHome,
+  inferCareerTrack,
+  mergeAcademicReading,
+  mergeDocumentFacts,
+  parseAcademicProfile,
+  type DocumentFacts,
   type HardwareSpecs,
 } from '@kaarjoo/shared';
 
@@ -249,6 +256,8 @@ server.register('profile.parseAndExtract', {
       let holder: string | undefined;
       let transcript: ReturnType<typeof readTranscript> | undefined;
       let photoDataUrl: string | undefined;
+      let facts: ReturnType<typeof documentFacts>['facts'] | undefined;
+      let summary: string | undefined;
       if (documentKind === 'certificate' || documentKind === 'license') {
         const read = readCertificate(res.document.rawText);
         holder = read.holder;
@@ -261,6 +270,11 @@ server.register('profile.parseAndExtract', {
         if (bytes.length <= 600_000) photoDataUrl = `data:${mime};base64,${bytes.toString('base64')}`;
       } else if (documentKind !== 'resume') {
         credentials = [];
+        // An employment letter, article, award, recommendation, evaluation, statement...: what it adds.
+        const read = documentFacts(documentKind, res.document.rawText);
+        facts = read.facts;
+        summary = read.summary;
+        holder = read.holder;
       }
       if (aiLater && documentKind === 'resume') rememberParsed(sourceFileId, res.document);
       return {
@@ -274,6 +288,8 @@ server.register('profile.parseAndExtract', {
         holder,
         transcript,
         photoDataUrl,
+        facts,
+        summary,
         aiPending: aiLater && documentKind === 'resume' ? await aiWouldHelp(res.profile).catch(() => false) : false,
       };
     } catch (err: any) {
@@ -323,6 +339,28 @@ server.register('profile.merge', {
   }),
   handler: ({ profiles, sourceNames }) => {
     return mergeProfiles(profiles as any, sourceNames);
+  },
+});
+
+// What one uploaded document adds to the profile's jobs and the academic profile (owner,
+// 2026-12-05): the app stores the result. Facts already there are completed, never repeated.
+server.register('profile.mergeDocumentFacts', {
+  inputSchema: z.object({
+    profile: UserProfileSchema,
+    academic: z.any().optional(),
+    facts: z.any(),
+    docId: z.string().min(1),
+  }),
+  handler: ({ profile, academic, facts, docId }) => {
+    const out = mergeDocumentFacts({
+      experiences: profile.experiences as any,
+      academic: parseAcademicProfile(academic ? JSON.stringify(academic) : null),
+      // A recommendation letter is kept with its writer, for forms that ask for letters.
+      facts: { ...((facts ?? {}) as DocumentFacts), references: ((facts as DocumentFacts | undefined)?.references ?? []).map((r) => ({ ...r, letterDocumentId: docId })) },
+      docId,
+      fullName: profile.contact?.fullName,
+    });
+    return { ...out, profile: { ...profile, experiences: out.experiences } };
   },
 });
 
@@ -391,6 +429,8 @@ server.register('jobs.search', {
     // Each source's jobs go to the app as soon as it answers, so the list fills in live.
     const res = await defaultJobSourcesManager.searchJobsWithStatus({
       ...(normalized as any),
+      // The sources about to be asked, for the search animation (only what is really read).
+      onPlan: (plan) => server.sendNotification('jobs.searchPlan', plan),
       onSourceDone: (ev) =>
         server.sendNotification('jobs.searchProgress', {
           source: ev.source,
@@ -425,8 +465,8 @@ server.register('jobs.search', {
 // --- Academic job assistant (ADR 0002) ---
 // Phase 2: the academic sections of the résumé (publications, teaching, courses, references...).
 server.register('academic.extractProfile', {
-  inputSchema: z.object({ filePath: z.string().min(1), profile: z.any().optional() }),
-  handler: async ({ filePath, profile }) => {
+  inputSchema: z.object({ filePath: z.string().min(1), profile: z.any().optional(), existing: z.any().optional() }),
+  handler: async ({ filePath, profile, existing }) => {
     let safePath: string;
     try {
       safePath = resolveAllowedEnginePath(filePath, ['sources']);
@@ -434,7 +474,9 @@ server.register('academic.extractProfile', {
       throw new RpcError(RpcErrorCode.InvalidParams, err.message);
     }
     const document = await parseDocument(safePath);
-    return extractAcademicProfile(document.rawText, profile ?? null);
+    const fresh = extractAcademicProfile(document.rawText, profile ?? null);
+    // A new reading never loses what is stored: items from documents, the user's own, a first CV's.
+    return existing ? mergeAcademicReading(parseAcademicProfile(JSON.stringify(existing)), fresh) : fresh;
   },
 });
 
@@ -662,12 +704,35 @@ server.register('matching.rankAllJobs', {
     careerTrack: z.enum(['industry', 'academic', 'both']).optional(),
     /** The `academic.profile` setting (teaching years, courses taught). */
     academicProfile: z.any().optional(),
+    /** Home for distances (`pref.academic.home`: a US ZIP and the usual driving speed). */
+    home: z.object({ zip: z.string().optional(), speedMph: z.number().positive().optional() }).nullish(),
+    /**
+     * The person's answer to "Are you willing to relocate?" (`pref.answers`). Only a "No" makes the
+     * drive from home count in the ranking (owner, 2026-12-05: "location may not matter to the person").
+     */
+    willingToRelocate: z.boolean().nullish(),
   }),
-  handler: async ({ profile, jobs, preferences, careerTrack, academicProfile }) => {
+  handler: async ({ profile, jobs, preferences, careerTrack, academicProfile, home, willingToRelocate }) => {
+    // No track chosen: from the profile's desired titles (2026-12-05), like the search.
+    const track = careerTrack ?? inferCareerTrack(profile.targetTitles ?? []);
+    const academicTrack = track === 'academic' || track === 'both';
+    const colleges = academicTrack ? await loadCollegeDirectory().catch(() => null) : null;
+    const forJob = (j: { company: string; location?: string | null; applyUrl?: string | null; canonicalUrl?: string | null }) =>
+      colleges?.forJob({ company: j.company, location: j.location, urls: [j.applyUrl, j.canonicalUrl].filter(Boolean) as string[] });
+    // Home from the saved ZIP, else from the city on the profile ("Irvine, CA").
+    const homePlace = colleges ? ((home?.zip ? colleges.homeFromZip(home.zip) : null) ?? colleges.placeOf(profile.contact?.location)) : null;
     const ranked = await defaultMatchingService.rankAllJobsAsync(profile as any, jobs as any, preferences as any, {
       onProgress: (done, total) => server.sendNotification('matching.rankProgress', { done, total }),
-      academicTrack: careerTrack === 'academic' || careerTrack === 'both',
+      academicTrack,
       academicProfile: academicProfileFrom(academicProfile),
+      institutionOf: colleges ? (j) => forJob(j)?.name : undefined,
+      commuteMinutesOf:
+        colleges && homePlace && willingToRelocate === false
+          ? (j) => {
+              const place = forJob(j) ?? colleges.placeOf(j.location);
+              return place ? distanceFromHome(homePlace, place, home?.speedMph).minutes : undefined;
+            }
+          : undefined,
     });
     return ranked.map((item) => toMatchResultDto(item.match));
   },
@@ -911,7 +976,19 @@ server.register('application.closeAll', {
 /** The finished academic drafts for a job, exported as PDFs, by form upload kind. */
 /** The uploaded files the app sends, as form upload kinds (only files inside the app's own sources folder). */
 function uploadedFilesFrom(documents: unknown): Record<string, string> {
-  const map: Record<string, string> = { transcript: 'transcripts', evaluation: 'evaluation_document', license: 'license_document', certificate: 'certificate_document', photo: 'photo' };
+  const map: Record<string, string> = {
+    transcript: 'transcripts',
+    evaluation: 'evaluation_document',
+    license: 'license_document',
+    certificate: 'certificate_document',
+    photo: 'photo',
+    // Owner, 2026-12-05: the applicant's own statements, letters and evaluations, for their own fields.
+    recommendation: 'recommendation_letters',
+    teaching_statement: 'teaching_philosophy',
+    research_statement: 'research_statement',
+    diversity_statement: 'diversity_statement',
+    teaching_evaluation: 'teaching_evaluations',
+  };
   const out: Record<string, string> = {};
   if (!documents || typeof documents !== 'object') return out;
   for (const [kind, field] of Object.entries(map)) {

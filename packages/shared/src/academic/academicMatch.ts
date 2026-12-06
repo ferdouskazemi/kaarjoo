@@ -8,7 +8,7 @@
  */
 
 import { degreeLevel, yearsOfExperience } from '../experience.js';
-import { DISCIPLINES, disciplinesInText, hasTerm, type Discipline, type Specialty } from './disciplines.js';
+import { DISCIPLINES, disciplinesInText, disciplinesInTitle, hasTerm, type Discipline, type Specialty } from './disciplines.js';
 import { readAcademicPosting, type AcademicDocumentKind, type AcademicPosting } from './academicPosting.js';
 import { ACADEMIC_TITLE_SUFFIXES } from './facultyRole.js';
 
@@ -92,8 +92,12 @@ const FA_SUBJECTS: Array<[RegExp, string]> = [
   [/علوم\s*تربیتی/, 'education'],
 ];
 
+// "Doctor of Philosophy", "Master of Arts" and "Bachelor of Science" name the degree, not its
+// subject (2026-12-05: a "Doctor of Philosophy" in chemistry was offered philosophy posts).
+const DEGREE_NAME_SUBJECT = /\b(doctor|master|bachelor|associate)(?:'?s)?\s+of\s+(?:philosophy|arts?|science|sciences|applied science)\b/gi;
+
 const subjectOf = (d: CandidateDegree) => {
-  const text = [d.fieldOfStudy, d.degree].filter(Boolean).join(' ');
+  const text = [d.fieldOfStudy, (d.degree ?? '').replace(DEGREE_NAME_SUBJECT, '$1')].filter(Boolean).join(' ');
   const english = FA_SUBJECTS.filter(([rx]) => rx.test(text)).map(([, en]) => en);
   return english.length ? `${text} ${english.join(' ')}` : text;
 };
@@ -293,7 +297,7 @@ export function academicJobFit(
   const posting = readAcademicPosting(job.title, job.description ?? '', job.company ?? '');
   const reasons: AcademicReason[] = [];
   const gaps: AcademicGap[] = [];
-  const named = disciplinesInText(job.title)[0] ?? disciplinesInText((job.description ?? '').slice(0, 1500))[0];
+  const named = disciplinesInTitle(job.title)[0] ?? disciplinesInText((job.description ?? '').slice(0, 1500))[0];
   const fit: AcademicJobFit = { posting, subjectFit: 0, reasons, gaps };
 
   if (named) {

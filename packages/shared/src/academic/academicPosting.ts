@@ -250,11 +250,17 @@ export function readAcademicPosting(title: string, description: string, employer
   out.documents = readDocuments(text);
   out.pay = readPay(text);
 
-  const online = /\b(fully online|online (?:courses?|classes?|instruction|teaching|only)|distance education|asynchronous|teach(?:ing)? online|100% online|remote teaching)\b/i.test(`${title} ${text}`);
-  const hybrid = /\b(hybrid|hy-?flex|blended (?:courses?|learning))\b/i.test(`${title} ${text}`);
+  const both = `${title} ${text}`;
+  const onlineHit = /\b(fully online|online (?:courses?|classes?|instruction|teaching|only)|distance education|asynchronous|teach(?:ing)? online|taught (?:entirely |fully |completely )?online|100% online|remote teaching)\b/i.exec(both);
+  const online = !!onlineHit;
+  // "Candidates may be called upon to teach in a distance education mode": online sometimes, not an
+  // online job (2026-12-05: such a post 306 miles away was ranked as if no drive were needed).
+  const clearlyOnline = /\b(online|remote)\b/i.test(title) || /\b(fully online|100% online|online only|taught (?:entirely|fully|completely) online)\b/i.test(text);
+  const maybeOnline = !!onlineHit && !clearlyOnline && /\b(may|might|could|possibly|occasionally|as needed|if needed)\b/i.test(around(both, onlineHit.index, onlineHit[0].length));
+  const hybrid = /\b(hybrid|hy-?flex|blended (?:courses?|learning))\b/i.test(both);
   const onSite = /\b(on-?campus|in-?person|on-?site|face[- ]to[- ]face)\b/i.test(text);
   // "in-person and online classes": sections of both kinds.
-  const mixed = /\b(?:in-?person|on-?campus|face[- ]to[- ]face)\W+(?:and|or|&)\W+online\b|\bonline\W+(?:and|or|&)\W+(?:in-?person|on-?campus|face[- ]to[- ]face)\b/i.test(text);
+  const mixed = maybeOnline || /\b(?:in-?person|on-?campus|face[- ]to[- ]face)\W+(?:and|or|&)\W+online\b|\bonline\W+(?:and|or|&)\W+(?:in-?person|on-?campus|face[- ]to[- ]face)\b/i.test(text);
   out.modality = hybrid || mixed ? 'hybrid' : online && !onSite ? 'online' : onSite && !online ? 'on_site' : online ? 'hybrid' : undefined;
 
   // "day, evening and weekend classes", "evening sections", "evenings and weekends".

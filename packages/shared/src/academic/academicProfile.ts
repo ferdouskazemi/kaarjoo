@@ -24,8 +24,8 @@ export const TeachingEntrySchema = z.object({
   start: z.string().optional(),
   end: z.string().optional(),
   current: z.boolean().default(false),
-  /** From an academic "Teaching" section, or a teaching job among the work experience. */
-  source: z.enum(['section', 'experience', 'user']).default('section'),
+  /** From an academic "Teaching" section, a teaching job among the work experience, an uploaded letter, or the user. */
+  source: z.enum(['section', 'experience', 'document', 'user']).default('section'),
 });
 
 export const AcademicReferenceSchema = z.object({
@@ -35,6 +35,8 @@ export const AcademicReferenceSchema = z.object({
   institution: z.string().optional(),
   email: z.string().optional(),
   phone: z.string().optional(),
+  /** The uploaded recommendation letter this person wrote, when there is one. */
+  letterDocumentId: z.string().optional(),
 });
 
 /** A graduate or upper-division course from a transcript (Phase 4: equivalency). */

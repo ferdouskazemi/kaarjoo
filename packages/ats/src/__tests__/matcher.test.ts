@@ -127,4 +127,13 @@ describe('academic upload fields', () => {
     expect(identifyCanonicalField(f('Curriculum Vitae'))).toBe('resume');
     expect(identifyCanonicalField(f('Cover Letter'))).toBe('cover_letter');
   });
+
+  it('keeps letters someone wrote apart from the list of referees, and student evaluations apart from writing samples', () => {
+    const f = (label: string) => ({ label, name: 'f', id: 'f', type: 'file', required: false, selector: '#f' }) as FormField;
+    expect(identifyCanonicalField(f('Letters of Recommendation (up to 3)'))).toBe('recommendation_letters');
+    expect(identifyCanonicalField(f('Reference Letter'))).toBe('recommendation_letters');
+    expect(identifyCanonicalField(f('List of References'))).toBe('references_document');
+    expect(identifyCanonicalField(f('Student Evaluations of Teaching'))).toBe('teaching_evaluations');
+    expect(identifyCanonicalField(f('Writing Sample'))).toBe('other_document');
+  });
 });

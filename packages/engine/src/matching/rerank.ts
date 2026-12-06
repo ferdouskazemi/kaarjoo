@@ -1,4 +1,4 @@
-import { z, type JobPosting, type MatchResult, type UserPreferences, type UserProfile } from '@kaarjoo/shared';
+import { commutePenalty, z, type JobPosting, type MatchResult, type UserPreferences, type UserProfile } from '@kaarjoo/shared';
 import { rerankJobWithLlm } from '../ai/prompts.js';
 import { defaultLlamaRuntime, type LocalLlamaRuntime } from '../ai/llamaRuntime.js';
 import { evaluateHardFilters, type HardFilterResult } from './hardFilters.js';
@@ -44,8 +44,8 @@ export function evaluateRerank(
   const redFlags: string[] = [...hardFilter.redFlags];
 
   // 1. Synthesize primary match reason based on title and core domain
-  if (semantic.titleSimilarity >= 60) {
-    topReasons.push(`Strong title and domain alignment with your background as "${profile.targetTitles[0] || 'Senior Engineer'}"`);
+  if (semantic.titleSimilarity >= 60 && profile.targetTitles[0]) {
+    topReasons.push(`Strong title and domain alignment with your background as "${profile.targetTitles[0]}"`);
   } else if (profile.experiences && profile.experiences.length > 0) {
     topReasons.push(`Relevant professional experience as "${profile.experiences[0].title}" at ${profile.experiences[0].company}`);
   }
@@ -66,10 +66,8 @@ export function evaluateRerank(
     topReasons.push('100% remote opportunity compatible with your distributed work setup');
   }
 
-  // Fallback reason if less than 2
-  while (topReasons.length < 2) {
-    topReasons.push('Proven record of shipping software in production environments');
-  }
+  // No filler: every reason comes from the profile and the job (2026-12-05: a chemistry
+  // instructor was told of her "record of shipping software" when fewer than two reasons were found).
 
   // Gaps from missing skills
   for (const missing of skillCoverage.missingSkills.slice(0, 4)) {
@@ -116,6 +114,23 @@ export interface RankContext {
   academicTrack?: boolean;
   /** The academic profile (teaching years, courses taught), when the user has one. */
   academicProfile?: import('@kaarjoo/shared').AcademicProfile | null;
+  /** The institution a job's employer is in the US college list ("UCLA" is a university), when known. */
+  institutionOf?: (job: JobPosting) => string | undefined;
+  /** The one-way drive from the user's home to the job, in minutes, when both places are known. */
+  commuteMinutesOf?: (job: JobPosting) => number | undefined;
+}
+
+/** An academic posting's score, less the points for a long drive from home (commutePenalty). */
+function academicScore(
+  academic: NonNullable<ReturnType<typeof academicFitFor>>,
+  job: JobPosting,
+  weightedSemantic: number,
+  hardFilterScore: number,
+  rerankScore: number,
+  ctx: RankContext
+): number {
+  const base = academicOverallScore(academic, weightedSemantic, hardFilterScore, rerankScore);
+  return base - commutePenalty(academic.posting, ctx.commuteMinutesOf?.(job), job.remoteType === 'remote');
 }
 
 const DAY_MS = 86_400_000;
@@ -150,7 +165,7 @@ export function rankJob(
   weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
   ctx: RankContext = {}
 ): MatchResult {
-  const academic = academicFitFor(profile, job, ctx.academicTrack, ctx.academicProfile);
+  const academic = academicFitFor(profile, job, ctx.academicTrack, ctx.academicProfile, ctx.institutionOf);
   const hardFilter = evaluateHardFilters(profile, job, preferences, { skipFamilyCheck: academic !== null });
   const semantic = defaultSemanticEmbedder.computeSemanticMatch(profile, job);
   const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: ctx.skillRarity });
@@ -167,7 +182,7 @@ export function rankJob(
     );
     overallScore =
       (academic
-        ? academicOverallScore(academic, weightedSemantic, hardFilter.score, rerank.score)
+        ? academicScore(academic, job, weightedSemantic, hardFilter.score, rerank.score, ctx)
         : Math.round(
             hardFilter.score * weights.hardFilter +
               weightedSemantic * weights.semantic +
@@ -205,9 +220,17 @@ export async function rankJobAsync(
   preferences?: UserPreferences,
   weights: MatchWeights = DEFAULT_MATCH_WEIGHTS,
   runtime: LocalLlamaRuntime = defaultLlamaRuntime,
-  options: { allowLlm?: boolean } & RankContext = {}
+  options: {
+    allowLlm?: boolean;
+    /**
+     * Skip the language model once the models run on the CPU. The GPU can fail during the ranking
+     * itself (2026-12-06: out of video memory for the first embedding), and one CPU answer then
+     * took longer than the whole ranking's time, so no job got its embedding score.
+     */
+    llmNeedsGpu?: boolean;
+  } & RankContext = {}
 ): Promise<MatchResult & { scoringMode: 'local-ai' | 'rule-fallback'; embeddingMode: 'neural' | 'tfidf-fallback' }> {
-  const academic = academicFitFor(profile, job, options.academicTrack, options.academicProfile);
+  const academic = academicFitFor(profile, job, options.academicTrack, options.academicProfile, options.institutionOf);
   const hardFilter = evaluateHardFilters(profile, job, preferences, { skipFamilyCheck: academic !== null });
   const semantic = await defaultSemanticEmbedder.computeSemanticMatchAsync(profile, job, runtime);
   const skillCoverage = evaluateSkillCoverage(profile, job, { rarity: options.skillRarity });
@@ -215,7 +238,9 @@ export async function rankJobAsync(
   let rerank = evaluateRerank(profile, job, hardFilter, semantic, skillCoverage);
   let scoringMode: 'local-ai' | 'rule-fallback' = 'rule-fallback';
 
-  if (options.allowLlm !== false && runtime.isInstructModelAvailable()) {
+  const llmWanted = options.allowLlm !== false && runtime.isInstructModelAvailable();
+  const llmOnCpu = llmWanted && options.llmNeedsGpu ? ((await runtime.usesCpuOnly?.().catch(() => true)) ?? false) : false;
+  if (llmWanted && !llmOnCpu) {
     try {
       const llmRes = await rerankJobWithLlm(profile, job, hardFilter, semantic, skillCoverage, runtime);
       if (llmRes.usedLlm && llmRes.result) {
@@ -237,7 +262,7 @@ export async function rankJobAsync(
     );
     overallScore =
       (academic
-        ? academicOverallScore(academic, weightedSemantic, hardFilter.score, rerank.score)
+        ? academicScore(academic, job, weightedSemantic, hardFilter.score, rerank.score, options)
         : Math.round(
             hardFilter.score * weights.hardFilter +
               weightedSemantic * weights.semantic +

@@ -52,6 +52,12 @@ pub struct ByteLineFramer {
     buf: Vec<u8>,
 }
 
+impl Default for ByteLineFramer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ByteLineFramer {
     pub fn new() -> Self {
         Self {
@@ -385,6 +391,7 @@ fn kill_child_process_tree(child: CommandChild) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_supervisor_actor(
     app_handle: AppHandle,
     app_data_dir: PathBuf,

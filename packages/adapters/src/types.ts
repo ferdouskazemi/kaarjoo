@@ -31,6 +31,13 @@ export interface SourceAdapter {
   };
   needsBrowser: boolean;
   applyAdapter?: string;
+  /**
+   * How long one search may take, when the default (25 s) is too short: a source that must read
+   * several pages one after another at its polite rate (2026-12-05: CSU took 9 s per page).
+   */
+  searchTimeoutMs?: number;
+  /** Colleges or employers the source lists directly, when it is a fixed set (UC Recruit: its 10 campuses). */
+  institutions?: number;
 
   search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub>;
   fetchDetail(stub: JobStub, ctx: AdapterContext): Promise<JobPosting>;

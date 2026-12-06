@@ -295,16 +295,81 @@ pub async fn profile_import_documents(
         return Ok(vec![]);
     };
     let _ = app.emit("profile:fileSelected", json!({ "selected": true }));
+    let paths = files
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .collect();
+    Ok(import_document_paths(&app, &state, paths).await)
+}
+
+/// The file types "Add documents" reads (the picker's filter).
+const DOCUMENT_EXTENSIONS: &[&str] = &[
+    "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "png", "jpg", "jpeg", "webp",
+];
+/// At most this many files from one drop (a folder dropped by mistake is not read whole).
+const MAX_DROPPED_FILES: usize = 40;
+
+/// The files to read from what was dropped on the window: each supported file, and the
+/// supported files directly inside a dropped folder (by name), at most `MAX_DROPPED_FILES`.
+pub(crate) fn expand_dropped_paths(paths: &[String]) -> Vec<std::path::PathBuf> {
+    let supported = |p: &std::path::Path| {
+        p.is_file()
+            && p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| DOCUMENT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+                .unwrap_or(false)
+    };
+    let mut out = Vec::new();
+    for raw in paths {
+        let path = std::path::PathBuf::from(raw);
+        if path.is_dir() {
+            let mut inside: Vec<_> = std::fs::read_dir(&path)
+                .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect())
+                .unwrap_or_default();
+            inside.sort();
+            out.extend(inside.into_iter().filter(|p| supported(p)));
+        } else if supported(&path) {
+            out.push(path);
+        }
+    }
+    out.dedup();
+    out.truncate(MAX_DROPPED_FILES);
+    out
+}
+
+/// Files dropped on the window from a folder (owner, 2026-12-05: dropping opened the résumé
+/// picker and took one file): read like "Add documents", without a picker.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_import_dropped_files(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<DocumentImportResultDto>, String> {
+    let files = expand_dropped_paths(&paths);
+    if files.is_empty() {
+        return Err(
+            "None of the dropped items is a file the app reads (PDF, Word, text or an image)."
+                .to_string(),
+        );
+    }
+    let _ = app.emit("profile:fileSelected", json!({ "selected": true }));
+    Ok(import_document_paths(&app, &state, files).await)
+}
+
+/// Reads each file for what it is (résumé, certificate, letter, …) and reports what was read.
+async fn import_document_paths(
+    app: &tauri::AppHandle,
+    state: &State<'_, AppState>,
+    paths: Vec<std::path::PathBuf>,
+) -> Vec<DocumentImportResultDto> {
     let mut results = Vec::new();
-    for file in files {
-        let Ok(path) = file.into_path() else {
-            continue;
-        };
+    for path in paths {
         let file_name = path
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_default();
-        match import_document_file(&app, &state, path).await {
+        match import_document_file(app, state, path).await {
             Ok(dto) => results.push(DocumentImportResultDto {
                 file_name,
                 kind: dto
@@ -322,7 +387,7 @@ pub async fn profile_import_documents(
             }),
         }
     }
-    Ok(results)
+    results
 }
 
 /// Reads one picked file: stages it, asks the engine what it is and what it says, keeps
@@ -375,7 +440,9 @@ async fn import_document_file(
         .map_err(|e| format!("Failed to parse profile extraction response: {}", e))?;
     extraction.document_kind = Some(kind.clone());
     if kind != "resume" {
-        // A certificate, transcript or photo never becomes the profile.
+        // A certificate, letter, article or photo never becomes the profile; what it adds (a job,
+        // courses, an article, an award, a reference) is merged into it once.
+        apply_or_keep_document_facts(state, &doc_id).await;
         if let Ok(Some(current)) = db::get_profile(&state.pool).await {
             extraction.profile = current;
         }
@@ -394,6 +461,12 @@ async fn import_document_file(
             )
             .await
         {
+            // The engine answers { mergedProfile, conflicts }: before 2026-12-05 the whole answer was
+            // read as the profile, which failed, so a second résumé replaced the first.
+            let merged_val = merged_val
+                .get("mergedProfile")
+                .cloned()
+                .unwrap_or(merged_val);
             if let Ok(mut merged) = serde_json::from_value::<UserProfileDto>(merged_val) {
                 merged.id = existing.id.clone();
                 merged.version = existing.version + 1;
@@ -421,6 +494,29 @@ async fn import_document_file(
     )
     .await
     .map_err(|e| format!("Database error saving source file: {}", e))?;
+
+    // The academic sections of the résumé, joined to what is stored (documents' items, the user's
+    // own, a first CV's articles); then what documents read before any résumé add to it.
+    let existing_academic = db::get_all_settings(&state.pool)
+        .await
+        .unwrap_or_default()
+        .get("academic.profile")
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .unwrap_or(serde_json::Value::Null);
+    if let Ok(academic) = state
+        .engine
+        .request(
+            "academic.extractProfile",
+            json!({ "filePath": staged_str, "profile": extraction.profile, "existing": existing_academic }),
+        )
+        .await
+    {
+        let _ = db::set_setting(&state.pool, "academic.profile", &academic.to_string()).await;
+    }
+    apply_pending_document_facts(state).await;
+    if let Ok(Some(current)) = db::get_profile(&state.pool).await {
+        extraction.profile = current;
+    }
 
     if extraction.ai_pending == Some(true) {
         spawn_profile_ai_refinement(
@@ -471,26 +567,48 @@ async fn save_document_reading(
                 continue;
             }
             let issuer = lower(c.get("issuer"));
+            let raw_name = c.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let base = credential_base_name(raw_name);
+            let abbr = credential_abbreviation(raw_name);
             let list = docs["credentials"].as_array_mut().expect("array");
-            // "(CWI)" in two spellings of one credential makes them the same.
-            let abbr = |s: &str| -> Option<String> {
-                let start = s.find('(')?;
-                let end = s[start..].find(')')? + start;
-                let inner = &s[start + 1..end];
-                (inner.len() >= 2
-                    && inner.len() <= 10
-                    && inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
-                .then(|| inner.to_ascii_lowercase())
-            };
-            let exists = list.iter().any(|x| {
-                let other = lower(x.get("name"));
-                (other == name
-                    && (lower(x.get("issuer")) == issuer
-                        || issuer.is_empty()
-                        || lower(x.get("issuer")).is_empty()))
-                    || (abbr(&name).is_some() && abbr(&name) == abbr(&other))
+            let same = list.iter().position(|x| {
+                let other = x.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let other_issuer = lower(x.get("issuer"));
+                (credential_base_name(other) == base
+                    && (other_issuer == issuer || issuer.is_empty() || other_issuer.is_empty()))
+                    || (abbr.is_some() && abbr == credential_abbreviation(other))
             });
-            if exists {
+            if let Some(j) = same {
+                // One credential: the later reading fills what the first lacked (a résumé line has
+                // no number or date; the certificate itself does, and its full name).
+                let existing = &mut list[j];
+                let blank = |v: Option<&serde_json::Value>| {
+                    v.and_then(|x| x.as_str())
+                        .map(|s| s.trim().is_empty())
+                        .unwrap_or(true)
+                };
+                for key in [
+                    "issuer",
+                    "issued",
+                    "expires",
+                    "credentialId",
+                    "holder",
+                    "status",
+                ] {
+                    if blank(existing.get(key)) && !blank(c.get(key)) {
+                        existing[key] = c[key].clone();
+                    }
+                }
+                if kind != "resume" {
+                    if existing.get("source").and_then(|v| v.as_str()) != Some("document") {
+                        existing["name"] = json!(raw_name);
+                    }
+                    if blank(existing.get("documentId")) {
+                        existing["documentId"] = json!(doc_id);
+                    }
+                    existing["source"] = json!("document");
+                    names.push(raw_name.to_string());
+                }
                 continue;
             }
             let mut item = c.clone();
@@ -549,8 +667,18 @@ async fn save_document_reading(
             )
         }),
         "resume" if !names.is_empty() => Some(names.join("; ")),
-        _ => None,
+        _ => res
+            .get("summary")
+            .and_then(|v| v.as_str())
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| v.to_string()),
     };
+    // What the document adds to the profile, until it is merged (a letter read before any résumé
+    // waits for the profile).
+    let facts = res
+        .get("facts")
+        .filter(|f| f.as_object().map(|o| !o.is_empty()).unwrap_or(false))
+        .cloned();
     let entry = json!({
         "id": doc_id,
         "fileName": file_name,
@@ -560,6 +688,10 @@ async fn save_document_reading(
         "summary": summary,
         "holder": res.get("holder").cloned().unwrap_or(serde_json::Value::Null),
     });
+    let mut entry = entry;
+    if let Some(f) = facts {
+        entry["pendingFacts"] = f;
+    }
     if let Some(list) = docs["documents"].as_array_mut() {
         list.retain(|d| d.get("id").and_then(|v| v.as_str()) != Some(doc_id));
         list.push(entry);
@@ -603,6 +735,107 @@ async fn save_document_reading(
     }
     let _ = db::set_setting(pool, "profile.documents", &docs.to_string()).await;
     summary
+}
+
+/// Merges the facts a document read (`pendingFacts` on its entry in `profile.documents`) into the
+/// profile's jobs and the academic profile, once there is a profile; otherwise they wait.
+async fn apply_or_keep_document_facts(state: &State<'_, AppState>, doc_id: &str) {
+    let Ok(Some(profile)) = db::get_profile(&state.pool).await else {
+        return;
+    };
+    let settings = db::get_all_settings(&state.pool).await.unwrap_or_default();
+    let mut docs: serde_json::Value = settings
+        .get("profile.documents")
+        .and_then(|t| serde_json::from_str(t).ok())
+        .unwrap_or_else(|| json!({}));
+    let Some(list) = docs.get_mut("documents").and_then(|d| d.as_array_mut()) else {
+        return;
+    };
+    let Some(entry) = list
+        .iter_mut()
+        .find(|d| d.get("id").and_then(|v| v.as_str()) == Some(doc_id))
+    else {
+        return;
+    };
+    let Some(facts) = entry.get("pendingFacts").cloned() else {
+        return;
+    };
+    let academic = settings
+        .get("academic.profile")
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .unwrap_or(serde_json::Value::Null);
+    let Ok(out) = state
+        .engine
+        .request(
+            "profile.mergeDocumentFacts",
+            json!({ "profile": profile, "academic": academic, "facts": facts, "docId": doc_id }),
+        )
+        .await
+    else {
+        return;
+    };
+    if let Some(obj) = entry.as_object_mut() {
+        obj.remove("pendingFacts");
+    }
+    if out.get("holderMismatch").and_then(|v| v.as_bool()) == Some(true) {
+        entry["factsSkipped"] = json!("holder");
+    } else {
+        let experience = out
+            .get("added")
+            .and_then(|a| a.get("experience"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if matches!(experience, "added" | "merged") {
+            if let Some(mut updated) = out
+                .get("profile")
+                .cloned()
+                .and_then(|p| serde_json::from_value::<UserProfileDto>(p).ok())
+            {
+                updated.id = profile.id.clone();
+                updated.version = profile.version + 1;
+                updated.updated_at = chrono_lite_iso();
+                let _ = db::save_profile(&state.pool, &updated).await;
+            }
+        }
+        if let Some(a) = out.get("academic") {
+            let _ = db::set_setting(&state.pool, "academic.profile", &a.to_string()).await;
+        }
+        // An evaluation report answers "Has your foreign degree been evaluated?" unless the user did.
+        if out.get("evaluationReceived").and_then(|v| v.as_bool()) == Some(true) {
+            if settings
+                .get("pref.academic.foreignDegree")
+                .map(|v| v.is_empty())
+                .unwrap_or(true)
+            {
+                let _ = db::set_setting(&state.pool, "pref.academic.foreignDegree", "yes").await;
+            }
+            if settings
+                .get("pref.academic.evaluationDone")
+                .map(|v| v.is_empty() || v == "no")
+                .unwrap_or(true)
+            {
+                let _ = db::set_setting(&state.pool, "pref.academic.evaluationDone", "yes").await;
+            }
+        }
+    }
+    let _ = db::set_setting(&state.pool, "profile.documents", &docs.to_string()).await;
+}
+
+/// Merges every document's waiting facts (read before the first résumé).
+async fn apply_pending_document_facts(state: &State<'_, AppState>) {
+    let settings = db::get_all_settings(&state.pool).await.unwrap_or_default();
+    let ids: Vec<String> = settings
+        .get("profile.documents")
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .and_then(|d| d.get("documents").and_then(|l| l.as_array()).cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter(|d| d.get("pendingFacts").is_some())
+        .filter_map(|d| d.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()))
+        .collect();
+    for id in ids {
+        apply_or_keep_document_facts(state, &id).await;
+    }
 }
 
 /// Runs the local AI over a résumé that was just read by the rules and saves what it improves.
@@ -735,6 +968,39 @@ fn save_screenshot_to_disk(
     }
 }
 
+/// Home for distances (`pref.academic.home`: a US ZIP and the usual driving speed) for the
+/// engine's ranking, or null. A far part-time academic post ranks lower (2026-12-05).
+pub(crate) async fn academic_home_value(pool: &db::DbPool) -> serde_json::Value {
+    db::get_all_settings(pool)
+        .await
+        .ok()
+        .and_then(|s| s.get("pref.academic.home").cloned())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .filter(|v| v.get("zip").and_then(|z| z.as_str()).is_some())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+/// The person's answer to "Are you willing to relocate?" (`pref.answers` → `relocation`): true,
+/// false, or null when not answered. Only a "No" lets the drive from home lower a job's rank
+/// (owner, 2026-12-05: "location may not matter to the person").
+pub(crate) async fn willing_to_relocate_value(pool: &db::DbPool) -> serde_json::Value {
+    let answer = db::get_all_settings(pool)
+        .await
+        .ok()
+        .and_then(|s| s.get("pref.answers").cloned())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| {
+            v.get("relocation")
+                .and_then(|r| r.as_str())
+                .map(|r| r.trim().to_ascii_lowercase())
+        });
+    match answer.as_deref() {
+        Some("yes") => json!(true),
+        Some("no") => json!(false),
+        _ => serde_json::Value::Null,
+    }
+}
+
 /// The saved academic profile (ADR 0002 Phase 2) as JSON for the engine, or null.
 pub(crate) async fn academic_profile_value(pool: &db::DbPool) -> serde_json::Value {
     db::get_all_settings(pool)
@@ -743,6 +1009,43 @@ pub(crate) async fn academic_profile_value(pool: &db::DbPool) -> serde_json::Val
         .and_then(|s| s.get("academic.profile").cloned())
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .unwrap_or(serde_json::Value::Null)
+}
+
+/// "CWI" in "AWS Certified Welding Inspector (CWI)": an abbreviation in brackets, which names the
+/// credential however the rest is spelled.
+pub(crate) fn credential_abbreviation(name: &str) -> Option<String> {
+    let mut rest = name;
+    while let Some(start) = rest.find('(') {
+        let after = &rest[start + 1..];
+        let end = after.find(')')?;
+        let inner = &after[..end];
+        let mut chars = inner.chars();
+        if let Some(first) = chars.next() {
+            if first.is_ascii_uppercase()
+                && (2..=10).contains(&inner.len())
+                && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+            {
+                return Some(inner.to_string());
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    None
+}
+
+/// The credential's name, lower-cased, without a closing note in brackets: "Teaching Online
+/// (30 hours)" is "teaching online". An abbreviation in brackets stays part of the name.
+pub(crate) fn credential_base_name(name: &str) -> String {
+    let t = name.trim();
+    if t.ends_with(')') {
+        if let Some(start) = t.rfind('(') {
+            let head = t[..start].trim();
+            if !head.is_empty() && credential_abbreviation(&t[start..]).is_none() {
+                return head.to_lowercase();
+            }
+        }
+    }
+    t.to_lowercase()
 }
 
 /// Whether the name on a certificate is the profile's person: every word of the shorter name is
@@ -761,8 +1064,17 @@ pub(crate) fn holder_matches(holder: Option<&str>, full_name: Option<&str>) -> O
             .map(|w| w.to_string())
             .collect()
     };
-    let a = words(holder?);
-    let b = words(full_name?);
+    let (holder, full_name) = (holder?, full_name?);
+    // "پریسا جعفری" and "Parisa Jafari" cannot be compared letter by letter: unknown, not a mismatch.
+    let persian = |s: &str| s.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let latin = |s: &str| s.chars().any(|c| c.is_ascii_alphabetic());
+    if (persian(holder) && !latin(holder) && latin(full_name) && !persian(full_name))
+        || (persian(full_name) && !latin(full_name) && latin(holder) && !persian(holder))
+    {
+        return None;
+    }
+    let a = words(holder);
+    let b = words(full_name);
     if a.is_empty() || b.is_empty() {
         return None;
     }
@@ -834,11 +1146,20 @@ pub(crate) async fn documents_fill_context(
             let kind = d.get("kind").and_then(|k| k.as_str()).unwrap_or("");
             if !matches!(
                 kind,
-                "transcript" | "evaluation" | "license" | "certificate" | "photo"
+                "transcript"
+                    | "evaluation"
+                    | "license"
+                    | "certificate"
+                    | "photo"
+                    | "recommendation"
+                    | "teaching_statement"
+                    | "research_statement"
+                    | "diversity_statement"
+                    | "teaching_evaluation"
             ) {
                 continue;
             }
-            if matches!(kind, "license" | "certificate")
+            if matches!(kind, "license" | "certificate" | "recommendation")
                 && holder_matches(d.get("holder").and_then(|h| h.as_str()), name) == Some(false)
             {
                 continue;
@@ -889,11 +1210,18 @@ pub async fn academic_extract_profile(state: State<'_, AppState>) -> Result<Stri
         .map_err(|e| format!("Database error: {}", e))?
         .ok_or_else(|| "No résumé has been read yet.".to_string())?;
     let profile = db::get_profile(&state.pool).await.ok().flatten();
+    // A new reading keeps what documents and the user added (it overwrote them before 2026-12-05).
+    let existing = db::get_all_settings(&state.pool)
+        .await
+        .unwrap_or_default()
+        .get("academic.profile")
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .unwrap_or(serde_json::Value::Null);
     let res = state
         .engine
         .request(
             "academic.extractProfile",
-            json!({ "filePath": file_path, "profile": profile }),
+            json!({ "filePath": file_path, "profile": profile, "existing": existing }),
         )
         .await?;
     let text = res.to_string();
@@ -973,7 +1301,7 @@ pub(crate) async fn enrich_search_query(
                 serde_json::from_str(pref_titles).unwrap_or_default()
             } else {
                 pref_titles
-                    .split(|c| c == ',' || c == ';' || c == '\n')
+                    .split([',', ';', '\n'])
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
                     .collect()
@@ -989,7 +1317,7 @@ pub(crate) async fn enrich_search_query(
         query.titles = Some(titles);
     }
 
-    if query.skills.as_ref().map_or(true, |s| s.is_empty()) {
+    if query.skills.as_ref().is_none_or(|s| s.is_empty()) {
         if let Some(ref prof) = profile_opt {
             let skills: Vec<String> = prof
                 .skills
@@ -1014,7 +1342,7 @@ pub(crate) async fn enrich_search_query(
 
     if locs.is_empty() {
         if let Some(pref_locs) = settings.get("pref.locations") {
-            for part in pref_locs.split(|c| c == ',' || c == ';' || c == '\n') {
+            for part in pref_locs.split([',', ';', '\n']) {
                 let trimmed = part.trim();
                 if !trimmed.is_empty() && !locs.iter().any(|x| x.eq_ignore_ascii_case(trimmed)) {
                     locs.push(trimmed.to_string());
@@ -1045,7 +1373,7 @@ pub(crate) async fn enrich_search_query(
             }
         }
     }
-    if query.degrees.as_ref().map_or(true, |d| d.is_empty()) {
+    if query.degrees.as_ref().is_none_or(|d| d.is_empty()) {
         if let Some(ref prof) = profile_opt {
             let degrees: Vec<String> = prof
                 .education
@@ -1176,7 +1504,7 @@ pub async fn jobs_search(
                 .engine
                 .request(
                     "matching.rankAllJobs",
-                    json!({ "profile": profile_with_credentials(&state.pool, &profile).await, "jobs": jobs, "careerTrack": enriched_query.career_track, "academicProfile": academic_profile_value(&state.pool).await }),
+                    json!({ "profile": profile_with_credentials(&state.pool, &profile).await, "jobs": jobs, "careerTrack": enriched_query.career_track, "academicProfile": academic_profile_value(&state.pool).await, "home": academic_home_value(&state.pool).await, "willingToRelocate": willing_to_relocate_value(&state.pool).await }),
                 )
                 .await
             {
@@ -1419,7 +1747,9 @@ pub async fn matching_rank_all(state: State<'_, AppState>) -> Result<Vec<MatchRe
         "profile": profile_with_credentials(&state.pool, &profile).await,
         "jobs": jobs,
         "careerTrack": career_track,
-        "academicProfile": academic_profile_value(&state.pool).await
+        "academicProfile": academic_profile_value(&state.pool).await,
+        "home": academic_home_value(&state.pool).await,
+        "willingToRelocate": willing_to_relocate_value(&state.pool).await
     });
 
     let res = state.engine.request("matching.rankAllJobs", params).await?;
@@ -3255,6 +3585,36 @@ fn chrono_lite_iso() -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn dropped_files_and_folders_become_the_supported_files() {
+        // 2026-12-05: files dropped from a folder opened the résumé picker and only one was read.
+        let root = std::env::temp_dir().join(format!("kaarjoo-drop-{}", std::process::id()));
+        let folder = root.join("documents");
+        std::fs::create_dir_all(folder.join("inner")).unwrap();
+        for f in ["01-cv.pdf", "02-letter.DOCX", "setup.exe"] {
+            std::fs::write(folder.join(f), b"x").unwrap();
+        }
+        std::fs::write(folder.join("inner").join("deep.pdf"), b"x").unwrap();
+        let photo = root.join("photo.jpg");
+        std::fs::write(&photo, b"x").unwrap();
+        let program = root.join("tool.exe");
+        std::fs::write(&program, b"x").unwrap();
+
+        let got = expand_dropped_paths(&[
+            folder.to_string_lossy().to_string(),
+            photo.to_string_lossy().to_string(),
+            program.to_string_lossy().to_string(),
+            root.join("missing.pdf").to_string_lossy().to_string(),
+        ]);
+        let names: Vec<String> = got
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        // The folder's own files in name order (not its sub-folders), then the photo; no programs.
+        assert_eq!(names, vec!["01-cv.pdf", "02-letter.DOCX", "photo.jpg"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     fn discovery_job(id: &str, score: Option<f64>) -> JobPostingDto {
         JobPostingDto {
             id: id.to_string(),
@@ -3969,9 +4329,7 @@ d
         // once known, even when a later search has none.
         let mut with_logo = make_job("old", None, None);
         with_logo.company_logo_url = Some("https://cdn.example/acme.png".to_string());
-        db::save_jobs_batch(&pool, &mut vec![with_logo])
-            .await
-            .unwrap();
+        db::save_jobs_batch(&pool, &mut [with_logo]).await.unwrap();
         let mut again = vec![make_job("old", None, None)];
         db::save_jobs_batch(&pool, &mut again).await.unwrap();
         let reloaded = db::get_job_by_id(&pool, "old").await.unwrap().unwrap();
@@ -4020,6 +4378,25 @@ d
             Some(false)
         );
         assert_eq!(holder_matches(None, Some("Layla Rahimi")), None);
+        // A Persian name and an English one cannot be compared: unknown, not a mismatch.
+        assert_eq!(
+            holder_matches(Some("لیلا رحیمی"), Some("Layla Rahimi")),
+            None
+        );
+        // A closing note in brackets is not part of a credential's name; an abbreviation is.
+        assert_eq!(
+            credential_base_name("Teaching Online Courses (30 hours)"),
+            credential_base_name("Teaching Online Courses")
+        );
+        assert_eq!(
+            credential_base_name("Certified Welding Inspector (CWI)"),
+            "certified welding inspector (cwi)"
+        );
+        assert_eq!(
+            credential_abbreviation("AWS Certified Welding Inspector (CWI)").as_deref(),
+            Some("CWI")
+        );
+        assert_eq!(credential_abbreviation("First Aid (Online)"), None);
         assert!(is_openable_url(
             "mailto:jrivera@example.edu?subject=Adjunct%20biology&body=Dear%20Dr.%20Rivera%2C"
         ));

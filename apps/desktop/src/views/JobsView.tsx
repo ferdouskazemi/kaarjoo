@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowRight,
   Briefcase,
   Building2,
   CheckCircle2,
@@ -38,7 +39,11 @@ import { useProfileStore } from '../stores/profileStore.js';
 import { useBatchStore } from '../stores/batchStore.js';
 import { logoKey, useLogoStore } from '../stores/logoStore.js';
 import { usePipelineStore } from '../stores/pipelineStore.js';
-import { LiveDiscoveryFeed } from '../components/pipeline/LiveDiscoveryFeed.js';
+import { ArrivingJobs } from '../components/jobs/ArrivingJobs.js';
+import { effectiveCareerTrack } from '../utils/careerTrack.js';
+import { ensureSearchScanListening, useSearchScanStore } from '../stores/searchScanStore.js';
+import { SearchScanPanel } from '../components/pipeline/SearchScanPanel.js';
+import { CollegeJobPagesDialog } from '../components/academic/CollegeJobPagesDialog.js';
 import { useProfile, useSavedJobs, useSettings } from '../queries/index.js';
 import { commands, type JobPostingDto, type SourceSearchStatusDto } from '../bindings.js';
 import { formatNumber, formatRelativeTime } from '../utils/formatters.js';
@@ -132,6 +137,10 @@ export const JobsView: React.FC = () => {
   const { data: dbProfile, isLoading: isProfileLoading } = useProfile();
   const profile = dbProfile ?? (demoMode ? demoProfile : null);
   const { data: settingsMap } = useSettings();
+  // The academic track ("academic" or "both"): the job pages of every US college are a click away.
+  // With no track chosen it follows the desired titles, like the search (2026-12-05).
+  const academicTrack = effectiveCareerTrack(settingsMap, profile?.targetTitles ?? []).track !== 'industry';
+  const [jobPagesOpen, setJobPagesOpen] = useState(false);
   const { data: savedJobs = [], isLoading: isJobsLoading, isError: isJobsError, refetch } = useSavedJobs();
   const batch = useBatchStore();
   const logos = useLogoStore((s) => s.logos);
@@ -139,7 +148,23 @@ export const JobsView: React.FC = () => {
   const pipelineStatus = usePipelineStore((st) => st.status);
   // A search started from the profile ("Find jobs") shows its jobs arriving here.
   const pipelineSearching = pipelineStatus === 'discovering';
-  const showLive = pipelineSearching || pipelineStatus === 'discovered';
+  const [isSearching, setIsSearching] = useState(false);
+  const searchingNow = isSearching || pipelineSearching;
+  // The search store follows every search; this page starts and ends it with its own state.
+  const scanArrivals = useSearchScanStore((s) => s.arrivals);
+  useEffect(() => {
+    ensureSearchScanListening();
+    const st = useSearchScanStore.getState();
+    if (searchingNow && !st.running) st.begin();
+    if (!searchingNow && st.running) st.finish();
+  }, [searchingNow]);
+  // Jobs a source returned that are not in the saved list yet (one list: they arrive at its top).
+  const arriving = useMemo(() => {
+    if (!searchingNow || scanArrivals.length === 0) return [];
+    const ids = new Set(savedJobs.map((j) => j.id));
+    const urls = new Set(savedJobs.map((j) => j.canonicalUrl));
+    return scanArrivals.filter((a) => !ids.has(a.id) && !(a.canonicalUrl && urls.has(a.canonicalUrl)));
+  }, [searchingNow, scanArrivals, savedJobs]);
 
   const [tab, setTab] = useState<ListTab>('good');
   const [query, setQuery] = useState('');
@@ -159,10 +184,11 @@ export const JobsView: React.FC = () => {
   const [academicFilter, setAcademicFilter] = useState<AcademicFilter>('any');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [detailJob, setDetailJob] = useState<ListJob | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchSummary, setSearchSummary] = useState<SearchSummary | null>(null);
   const [failedSources, setFailedSources] = useState<SourceSearchStatusDto[]>([]);
+  // Sites that were too slow to finish (2026-12-05: one returned no jobs and was shown as fine).
+  const [slowSources, setSlowSources] = useState<SourceSearchStatusDto[]>([]);
   const [isBoardsModalOpen, setIsBoardsModalOpen] = useState(false);
   const [companyBoards, setCompanyBoards] = useState<CompanyBoard[]>([]);
   const [renderLimit, setRenderLimit] = useState(PAGE_SIZE);
@@ -323,7 +349,8 @@ export const JobsView: React.FC = () => {
         limit: 300,
       });
       if (res.status === 'error') throw new Error(res.error);
-      setFailedSources(res.data.sources.filter((s) => s.status === 'failed'));
+      setFailedSources(res.data.sources.filter((s) => s.status === 'failed' && !s.timedOut));
+      setSlowSources(res.data.sources.filter((s) => s.timedOut));
       if (res.data.sources.length > 0 && res.data.sources.every((s) => s.status === 'failed') && res.data.jobs.length === 0) {
         setSearchError(t('jobs.networkErrorDesc'));
       }
@@ -420,6 +447,18 @@ export const JobsView: React.FC = () => {
   }
 
   const n = (v: number) => formatNumber(v, i18n.language);
+  // "CSU Careers was slow and did not finish …": the slow sites by name, three at most.
+  const slowNote =
+    slowSources.length > 0
+      ? t('jobs.slowSources', {
+          count: slowSources.length,
+          n: n(slowSources.length),
+          // "A, B and C" in the UI language.
+          names:
+            new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(slowSources.slice(0, 3).map((s) => s.name ?? s.id)) +
+            (slowSources.length > 3 ? '…' : ''),
+        })
+      : null;
 
   return (
     <div className="flex-1 overflow-y-auto w-full">
@@ -465,6 +504,12 @@ export const JobsView: React.FC = () => {
               <Building2 className="w-4 h-4" aria-hidden="true" />
               <span>{t('jobs.sources')}</span>
             </Button>
+            {academicTrack && (
+              <Button variant="secondary" size="sm" onClick={() => setJobPagesOpen(true)}>
+                <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                <span>{t('academic.jobPages.button')}</span>
+              </Button>
+            )}
             <Button variant="primary" size="sm" loading={isSearching} onClick={() => void runSearch()}>
               <RefreshCw className={`w-3.5 h-3.5 ${isSearching ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{isSearching ? t('jobs.syncing') : t('jobs.findNewJobs')}</span>
@@ -569,19 +614,13 @@ export const JobsView: React.FC = () => {
           </div>
         </div>
 
-        {/* What the last search did, or that one is running */}
-        {isSearching && jobs.length > 0 && (
-          <div role="status" className="relative overflow-hidden rounded-xl border border-accent/30 bg-accent-weak/40 px-4 py-3 flex items-center gap-3">
-            <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-text">{t('jobs.searchingTitle')}</div>
-              <div className="text-xs text-text-2">{t('jobs.searchingHint')}</div>
-            </div>
-            <div className="absolute bottom-0 inset-x-0 h-0.5 bg-accent/60 animate-pulse" aria-hidden="true" />
-          </div>
-        )}
+        {/* What the last search did, or that one is running: the sources it asks and the
+            employers they return, on a globe of the colleges in the list (owner, 2026-12-05). */}
+        {/* One bar, always on top (owner, 2026-12-05): tall while searching, thin after it,
+            with what the last search added inside it. */}
+        <SearchScanPanel searching={searchingNow} goodMatches={goodCount}>
         {searchSummary && !isSearching && (
-          <div role="status" className="rounded-xl border border-success/30 bg-success-weak/40 px-4 py-3 flex items-center gap-3 text-sm text-text">
+          <div role="status" className="flex items-center gap-3 text-sm text-text">
             <CheckCircle2 className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
             <span className="flex-1 min-w-0">
               {searchSummary.newCount === 0
@@ -590,6 +629,7 @@ export const JobsView: React.FC = () => {
                   ? t('jobs.foundFirst', { count: searchSummary.newCount, n: n(searchSummary.newCount), good: n(searchSummary.goodCount) })
                   : t('jobs.foundNew', { count: searchSummary.newCount, n: n(searchSummary.newCount), good: n(searchSummary.goodCount) })}
               {failedSources.length > 0 && <span className="text-xs text-warning ms-2">{t('jobs.sourcesFailed', { count: failedSources.length, n: n(failedSources.length) })}</span>}
+              {slowNote && <span className="block text-xs text-warning mt-0.5">{slowNote}</span>}
             </span>
             {searchSummary.newCount > 0 && !searchSummary.first && stats.fresh > 0 && (
               <Button
@@ -609,11 +649,10 @@ export const JobsView: React.FC = () => {
             </button>
           </div>
         )}
+        </SearchScanPanel>
 
-        {showLive && <LiveDiscoveryFeed onJobsPage maxItems={40} />}
-
-        {/* List */}
-        {pipelineSearching && jobs.length === 0 ? null : isSearching && jobs.length === 0 ? (
+        {/* List: one list; while a search runs, the jobs it finds arrive at its top. */}
+        {searchingNow && jobs.length === 0 ? (
           <div className="rounded-2xl border border-border bg-surface overflow-hidden" role="status" aria-label={t('jobs.syncingTitle')}>
             <div className="px-5 py-4 border-b border-border flex items-center gap-3">
               <Loader2 className="w-5 h-5 text-accent animate-spin" aria-hidden="true" />
@@ -622,7 +661,8 @@ export const JobsView: React.FC = () => {
                 <p className="text-xs text-text-2">{t('jobs.searchingHint')}</p>
               </div>
             </div>
-            {Array.from({ length: 6 }, (_, i) => (
+            <ArrivingJobs jobs={arriving} />
+            {arriving.length === 0 && Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="flex items-center gap-3 px-4 py-3.5 border-b border-border last:border-b-0 animate-pulse" aria-hidden="true">
                 <div className="w-4 h-4 rounded bg-surface-3" />
                 <div className="w-10 h-10 rounded-xl bg-surface-3" />
@@ -669,15 +709,12 @@ export const JobsView: React.FC = () => {
               {jobs.length === 0 ? t('jobs.noJobsYetDesc') : tab === 'good' ? t('jobs.noGoodMatchesDesc') : t('jobs.noJobsFoundDesc')}
             </p>
             <div className="flex items-center gap-2">
-              {tab === 'good' && jobs.length > 0 && (
-                <Button variant="secondary" size="sm" onClick={() => setTab('all')}>
-                  <span>{t('jobs.showAll')}</span>
-                </Button>
-              )}
+              {tab === 'good' && jobs.length > 0 && <ShowAllJobsButton hint={searchingNow} onClick={() => setTab('all')} />}
               <Button variant="secondary" size="sm" onClick={() => setCurrentView('preferences')}>
                 <span>{t('jobs.editPreferences')}</span>
               </Button>
             </div>
+            {tab === 'good' && jobs.length > 0 && searchingNow && <p className="text-xs text-accent-text max-w-sm">{t('jobs.showAllHint')}</p>}
             {failedSources.length > 0 && (
               <p className="text-xs text-warning">
                 {t('jobs.sourcesFailed', {
@@ -686,6 +723,7 @@ export const JobsView: React.FC = () => {
                 })}
               </p>
             )}
+            {slowNote && <p className="text-xs text-warning">{slowNote}</p>}
           </div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -724,6 +762,7 @@ export const JobsView: React.FC = () => {
                   })}
                 </span>
               </div>
+              {searchingNow && <ArrivingJobs jobs={arriving} />}
               <ul role="list">
                 {renderedGroups.map((group, idx) => {
                   const groupKey = group.lead.id;
@@ -942,6 +981,8 @@ export const JobsView: React.FC = () => {
         }}
       />
 
+      {jobPagesOpen && <CollegeJobPagesDialog onClose={() => setJobPagesOpen(false)} />}
+
       <CompanyBoardsModal
         isOpen={isBoardsModalOpen}
         onClose={() => setIsBoardsModalOpen(false)}
@@ -956,5 +997,41 @@ export const JobsView: React.FC = () => {
         })}
       />
     </div>
+  );
+};
+
+/**
+ * "Show all jobs" on the empty Good matches tab. While a search runs the jobs are still being
+ * scored, so none is a good match yet: the button then moves gently, with a ring that spreads
+ * from it and a pointing arrow, so the person sees the jobs found so far are one click away
+ * (owner, 2026-12-06). Still for reduced motion (MotionConfig).
+ */
+export const ShowAllJobsButton: React.FC<{ hint: boolean; onClick: () => void }> = ({ hint, onClick }) => {
+  const { t } = useTranslation();
+  if (!hint) {
+    return (
+      <Button variant="secondary" size="sm" onClick={onClick}>
+        <span>{t('jobs.showAll')}</span>
+      </Button>
+    );
+  }
+  return (
+    <span className="relative inline-flex">
+      <motion.span
+        aria-hidden="true"
+        className="absolute inset-0 rounded-lg border-2 border-accent"
+        initial={{ opacity: 0.7, scale: 1 }}
+        animate={{ opacity: 0, scale: 1.35 }}
+        transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
+      />
+      <motion.span animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }} className="inline-flex">
+        <Button variant="primary" size="sm" onClick={onClick}>
+          <span>{t('jobs.showAll')}</span>
+          <motion.span aria-hidden="true" className="inline-flex rtl:-scale-x-100" animate={{ x: [0, 4, 0] }} transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </motion.span>
+        </Button>
+      </motion.span>
+    </span>
   );
 };

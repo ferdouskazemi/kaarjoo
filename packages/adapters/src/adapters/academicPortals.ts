@@ -1,9 +1,10 @@
 import { load } from 'cheerio';
-import type { AtsType, JobPosting, JobStub, SearchQuery } from '@kaarjoo/shared';
+import { loadCollegeCareers, loadCollegeDirectory, type AtsType, type JobPosting, type JobStub, type SearchQuery } from '@kaarjoo/shared';
 import { computeJobHashes } from '../dedup/index.js';
 import { htmlToMarkdown } from '../extractors/markdown.js';
 import { extractJobPostingJsonLd } from '../extractors/jsonld.js';
 import type { AdapterContext, SourceAdapter } from '../types.js';
+import { PoliteRateLimitError } from '../network/client.js';
 import { academicSearchWords, FeedCache, matchesAcademicTarget, targetDisciplineIds, usStatesIn } from './academicCommon.js';
 
 /**
@@ -116,6 +117,9 @@ export class UcRecruitAdapter implements SourceAdapter {
   public readonly mode = 'link-only';
   public readonly termsReviewed = { date: '2026-12-03', notes: 'Public /apply listing on every UC campus; robots.txt disallows only /survey/take/.' };
   public readonly rateLimit = { requestsPerMinute: 12, concurrency: 1 };
+  /** Ten campus listings read one after another. */
+  public readonly searchTimeoutMs = 45_000;
+  public readonly institutions = UC_RECRUIT_CAMPUSES.length;
   public readonly needsBrowser = false;
 
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
@@ -214,6 +218,10 @@ export class CsuCareersAdapter implements SourceAdapter {
   public readonly mode = 'link-only';
   public readonly termsReviewed = { date: '2026-12-03', notes: 'PageUp public search; robots.txt blocks only admin/test paths.' };
   public readonly rateLimit = { requestsPerMinute: 12, concurrency: 1 };
+  /** Two keyword searches, 5 s apart at the polite rate; one results page took 9 s on 2026-12-05. */
+  public readonly searchTimeoutMs = 45_000;
+  /** The 23 CSU campuses share this one board. */
+  public readonly institutions = 23;
   public readonly needsBrowser = false;
 
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
@@ -226,7 +234,7 @@ export class CsuCareersAdapter implements SourceAdapter {
       if (count >= limit) break;
       let rows: CsuRow[];
       try {
-        const res = await ctx.httpClient.fetch(`https://careers.pageuppeople.com/873/cw/en-us/search/?search-keyword=${encodeURIComponent(word)}&page-items=20`, {
+        const res = await ctx.httpClient.fetch(`https://careers.pageuppeople.com/873/cw/en-us/search/?search-keyword=${encodeURIComponent(word)}&page-items=50`, {
           rateLimitPerMinute: this.rateLimit.requestsPerMinute,
           signal: ctx.abortSignal,
         });
@@ -333,6 +341,72 @@ interface WorkdayList {
   jobPostings?: Array<{ title?: string; externalPath?: string; locationsText?: string; postedOn?: string; timeType?: string }>;
 }
 
+/**
+ * Workday serves every university's site from the same servers, and it answered "429 Too Many
+ * Requests" once (2026-12-05). So all Workday requests share one slow pace, and after a 429 the
+ * app leaves Workday alone for a while instead of asking again.
+ */
+const WORKDAY_SPACING_MS = 1500;
+const WORKDAY_PAUSE_MS = 15 * 60_000;
+let workdayNextAt = 0;
+let workdayPausedUntil = 0;
+
+/** Waits for this request's turn in the shared Workday pace; throws while Workday asked to slow down. */
+async function workdayTurn(signal?: AbortSignal): Promise<void> {
+  if (Date.now() < workdayPausedUntil) throw new Error('Workday asked the app to slow down (429); its sites are left alone for a few minutes.');
+  const now = Date.now();
+  const at = Math.max(now, workdayNextAt);
+  workdayNextAt = at + WORKDAY_SPACING_MS;
+  if (at > now)
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(resolve, at - now);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(t);
+        reject(signal.reason ?? new Error('aborted'));
+      }, { once: true });
+    });
+}
+
+const WORKDAY_PAUSED = 'Workday asked the app to slow down (429); its sites are left alone for a few minutes.';
+
+function workdayRefused(status: number): void {
+  if (status === 429) {
+    workdayPausedUntil = Date.now() + WORKDAY_PAUSE_MS;
+    throw new Error(WORKDAY_PAUSED);
+  }
+}
+
+/**
+ * A failed Workday request. The web client answers a 429 itself (it throws PoliteRateLimitError
+ * instead of returning the status), so the pause must start here too: before, every following
+ * Workday site was still asked after a 429 (2026-12-06, seen in the installed app's log). Throws
+ * while Workday is paused, so the search stops asking it.
+ */
+function workdayFailed(err: unknown): void {
+  if (err instanceof PoliteRateLimitError || (err instanceof Error && err.name === 'PoliteRateLimitError')) {
+    workdayPausedUntil = Date.now() + WORKDAY_PAUSE_MS;
+  }
+  if (Date.now() < workdayPausedUntil) throw err instanceof Error && err.message === WORKDAY_PAUSED ? err : new Error(WORKDAY_PAUSED);
+}
+
+/** For tests: the shared Workday pace starts afresh. */
+export function resetWorkdayPace(): void {
+  workdayNextAt = 0;
+  workdayPausedUntil = 0;
+}
+
+/** A university Workday site: one of the listed ones, else one the college pass found. */
+async function workdaySite(key: string | undefined): Promise<AcademicWorkdaySite | undefined> {
+  if (!key) return undefined;
+  const listed = ACADEMIC_WORKDAY_SITES.find((s) => `${s.tenant}/${s.site}` === key);
+  if (listed) return listed;
+  const careers = await loadCollegeCareers().catch(() => null);
+  const page = careers?.workdaySites().find((p) => `${p.workday.tenant}/${p.workday.site}` === key);
+  if (!page) return undefined;
+  const college = (await loadCollegeDirectory().catch(() => null))?.colleges.find((c) => c.id === page.collegeId);
+  return { host: page.workday.host, tenant: page.workday.tenant, site: page.workday.site, name: college?.name ?? page.workday.tenant, state: college?.state ?? '' };
+}
+
 export class AcademicWorkdayAdapter implements SourceAdapter {
   public readonly id = 'academicworkday';
   public readonly name = 'University Workday sites';
@@ -341,16 +415,22 @@ export class AcademicWorkdayAdapter implements SourceAdapter {
   public readonly termsReviewed = { date: '2026-12-03', notes: "Public CXS endpoint behind each career site; only sites the tenant's robots.txt allows." };
   public readonly rateLimit = { requestsPerMinute: 10, concurrency: 1 };
   public readonly needsBrowser = false;
+  /** Waiting for its turn in the shared slow Workday pace counts toward the time. */
+  public readonly searchTimeoutMs = 90_000;
 
   public async *search(query: SearchQuery, ctx: AdapterContext): AsyncIterable<JobStub> {
-    const site = ACADEMIC_WORKDAY_SITES.find((s) => `${s.tenant}/${s.site}` === (query.company || ctx.companySlug));
+    const site = await workdaySite(query.company || ctx.companySlug);
     if (!site) return;
     let robots = robotsCache.get(site.host);
     if (robots === undefined) {
+      await workdayTurn(ctx.abortSignal);
       try {
-        const res = await ctx.httpClient.fetch(`https://${site.host}/robots.txt`, { checkRobots: false, rateLimitPerMinute: this.rateLimit.requestsPerMinute, signal: ctx.abortSignal });
+        // No retries after a 429: the first one pauses all of Workday (see workdayFailed).
+        const res = await ctx.httpClient.fetch(`https://${site.host}/robots.txt`, { checkRobots: false, maxRetries: 0, rateLimitPerMinute: this.rateLimit.requestsPerMinute, signal: ctx.abortSignal });
+        workdayRefused(res.status);
         robots = res.status < 400 ? await res.text() : '';
-      } catch {
+      } catch (err) {
+        workdayFailed(err);
         robots = '';
       }
       robotsCache.set(site.host, robots);
@@ -361,17 +441,21 @@ export class AcademicWorkdayAdapter implements SourceAdapter {
     let count = 0;
     for (const word of academicSearchWords(query, 1)) {
       let data: WorkdayList;
+      await workdayTurn(ctx.abortSignal);
       try {
         const res = await ctx.httpClient.fetch(`https://${site.host}/wday/cxs/${site.tenant}/${site.site}/jobs`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: word }),
+          maxRetries: 0,
           rateLimitPerMinute: this.rateLimit.requestsPerMinute,
           signal: ctx.abortSignal,
         });
+        workdayRefused(res.status);
         if (res.status >= 400) continue;
         data = await res.json<WorkdayList>();
       } catch (err) {
+        workdayFailed(err);
         ctx.logger?.error(`Workday ${site.name}:`, err);
         continue;
       }
@@ -398,12 +482,20 @@ export class AcademicWorkdayAdapter implements SourceAdapter {
     let markdown = '';
     const { host, tenant, site, externalPath } = (stub.extra ?? {}) as Record<string, string>;
     try {
-      const res = await ctx.httpClient.fetch(`https://${host}/wday/cxs/${tenant}/${site}${externalPath}`, { rateLimitPerMinute: this.rateLimit.requestsPerMinute, signal: ctx.abortSignal });
+      await workdayTurn(ctx.abortSignal);
+      const res = await ctx.httpClient.fetch(`https://${host}/wday/cxs/${tenant}/${site}${externalPath}`, { maxRetries: 0, rateLimitPerMinute: this.rateLimit.requestsPerMinute, signal: ctx.abortSignal });
+      workdayRefused(res.status);
       const data = await res.json<{ jobPostingInfo?: { jobDescription?: string; startDate?: string } }>();
       markdown = htmlToMarkdown(data.jobPostingInfo?.jobDescription ?? '');
       if (data.jobPostingInfo?.startDate) stub.postedAt = data.jobPostingInfo.startDate;
     } catch (err) {
-      ctx.logger?.error(`Workday job ${stub.url}:`, err);
+      // The posting keeps its title and link without the description; a 429 still pauses Workday.
+      try {
+        workdayFailed(err);
+      } catch {
+        // paused
+      }
+      ctx.logger?.warn(`Workday job ${stub.url}:`, err);
     }
     return postingFromStub(stub, this.name, 'workday', markdown);
   }

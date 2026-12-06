@@ -98,3 +98,48 @@ describe('ranking on a CPU-only computer', () => {
     expect(spy.mock.calls.map((c) => c[3]?.allowLlm)).toEqual([false, false, false, false, false]);
   });
 });
+
+describe('a local model that never answers (a GPU driver that hangs)', () => {
+  it('still returns the ranking within the budget, with rule scores, and sets the models aside', async () => {
+    // 2026-12-05: with a hanging GPU the ranking waited over ten minutes (the app gives up at 3).
+    const markHung = vi.fn();
+    const runtime = {
+      isEmbeddingModelAvailable: () => true,
+      isInstructModelAvailable: () => false,
+      usesCpuOnly: async () => true,
+      embedText: () => new Promise(() => {}), // never answers
+      markHung,
+    } as unknown as LocalLlamaRuntime;
+    // Titles no earlier test embedded (the embedding cache would answer instead of the model).
+    const jobs = Array.from({ length: 12 }, (_, i) => job(`hang${i}`, i % 2 ? `Frontend Engineer, team ${i}` : `Senior Accountant, office ${i}`));
+    const t0 = Date.now();
+    const ranked = await new MatchingService().rankAllJobsAsync(profile, jobs, undefined, { budgetMs: 1500, runtime });
+    expect(Date.now() - t0).toBeLessThan(4000);
+    expect(ranked).toHaveLength(jobs.length);
+    expect(ranked[0].job.title).toMatch(/^Frontend Engineer/); // the rule-based order stands
+    expect(markHung).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a GPU that fails during the ranking itself', () => {
+  it('stops asking the language model once the models run on the CPU', async () => {
+    // 2026-12-06: the GPU ran out of memory for the first embedding, the models moved to the CPU,
+    // and the first language-model answer then took longer than the whole ranking's time.
+    let onCpu = false;
+    const generateStructured = vi.fn(async () => ({ score: 90, topReasons: [], redFlags: [] }));
+    const runtime = {
+      isEmbeddingModelAvailable: () => true,
+      isInstructModelAvailable: () => true,
+      usesCpuOnly: async () => onCpu,
+      embedText: vi.fn(async () => {
+        onCpu = true; // the GPU failed while loading the embedding model
+        return { vector: Float32Array.from([0, 1, 0]), modelId: 'fake' };
+      }),
+      generateStructured,
+    } as unknown as LocalLlamaRuntime;
+    const jobs = Array.from({ length: 4 }, (_, i) => job(`gpufail${i}`, `Frontend Engineer, squad ${i}`));
+    const ranked = await new MatchingService().rankAllJobsAsync(profile, jobs, undefined, { budgetMs: 5_000, runtime });
+    expect(ranked).toHaveLength(4);
+    expect(generateStructured).not.toHaveBeenCalled();
+  });
+});

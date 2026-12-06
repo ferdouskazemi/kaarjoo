@@ -19,7 +19,7 @@ function runMatchingEvaluation(): void {
   console.log('   Target Metric: Precision@10 >= 0.80               ');
   console.log('=====================================================\n');
 
-  const datasetPath = resolve(__dirname, '../matching/labeled_pairs.json');
+  const datasetPath = resolve(import.meta.dirname, '../matching/labeled_pairs.json');
   const rawData = readFileSync(datasetPath, 'utf-8');
   const dataset: BenchmarkDataset = JSON.parse(rawData);
 

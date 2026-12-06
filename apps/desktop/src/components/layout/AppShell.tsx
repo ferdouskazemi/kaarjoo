@@ -8,11 +8,13 @@ import { ActivityPill } from '../pipeline/ActivityPill.js';
 import { LinkOpenNotice } from './LinkOpenNotice.js';
 import { ResumeAiChip } from '../profile/ResumeAiScan.js';
 import { installResumeAiListeners } from '../../stores/resumeAiStore.js';
+import { ensureSearchScanListening } from '../../stores/searchScanStore.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { BatchPanel } from '../jobs/BatchPanel.js';
 import { useAppStore, type AppView } from '../../stores/appStore.js';
 import { commands } from '../../bindings.js';
-import { useProfile } from '../../queries/index.js';
+import { useApplications, useProfile } from '../../queries/index.js';
+import { becameApplied, playApplied, unlockSoundOnFirstGesture } from '../../utils/sound.js';
 
 const HomeView = lazy(() => import('../../views/HomeView.js').then((m) => ({ default: m.HomeView })));
 const ProfileView = lazy(() => import('../../views/ProfileView.js').then((m) => ({ default: m.ProfileView })));
@@ -41,7 +43,20 @@ export const AppShell: React.FC = () => {
   // The résumé's background AI step reports here wherever the user is in the app.
   useEffect(() => {
     void installResumeAiListeners(queryClient);
+    // Every search (from the Jobs page or the profile) feeds the search bar on the Jobs page.
+    ensureSearchScanListening();
+    unlockSoundOnFirstGesture();
   }, [queryClient]);
+  // A job that becomes applied (marked sent, submitted, moved to Applied) plays a soft chime,
+  // whichever page or path did it (owner, 2026-12-06). The first list read only sets the baseline.
+  const { data: applications } = useApplications();
+  const lastStatuses = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!applications) return;
+    const before = lastStatuses.current;
+    lastStatuses.current = new Map(applications.map((a) => [a.id, a.status] as const));
+    if (becameApplied(before, applications)) playApplied();
+  }, [applications]);
   const { currentView, setCurrentView, setEngineConnected } = useAppStore();
   const { data: dbProfile, refetch: refetchProfile } = useProfile();
   const gPressedAtRef = useRef<number>(0);

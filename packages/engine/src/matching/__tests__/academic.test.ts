@@ -55,6 +55,40 @@ describe('academic jobs on the academic track', () => {
     const on = rankJob(profile, history, undefined, undefined, { academicTrack: true });
     expect(on.overallScore).toBeLessThan(45);
   });
+
+  it('counts an employer written short as a college when the college list knows it', () => {
+    // 2026-12-05: "UCLA" alone was not seen as a university, so its teaching post was ranked as an industry job.
+    const short = job('Microbiology Instructor', 'EVCU', 'Teach microbiology lecture and lab sections.');
+    const institutionOf = (j: JobPosting) => (j.company === 'EVCU' ? 'Example Valley College University' : undefined);
+    const unknown = rankJob(profile, short, undefined, undefined, { academicTrack: true });
+    const known = rankJob(profile, short, undefined, undefined, { academicTrack: true, institutionOf });
+    expect(known.overallScore).toBeGreaterThanOrEqual(70);
+    expect(known.overallScore).toBeGreaterThan(unknown.overallScore);
+  });
+
+  it('ranks a part-time post near home above the same post hours away', () => {
+    // 2026-12-05: a part-time pool 342 miles away ranked first and one 4 miles away fourteenth.
+    const near = { ...faculty, id: 'near', company: 'Example Near College' };
+    const far = { ...faculty, id: 'far', company: 'Example Far College' };
+    const tenure = job('Assistant Professor of Microbiology, Tenure-Track', 'Example Far University', "Full-time tenure-track position. Minimum qualifications: Master's in any biological science.");
+    const commuteMinutesOf = (j: JobPosting) => (j.company.includes('Far') ? 480 : 15);
+    const ctx = { academicTrack: true, commuteMinutesOf };
+    const nearScore = rankJob(profile, near, undefined, undefined, ctx).overallScore;
+    const farScore = rankJob(profile, far, undefined, undefined, ctx).overallScore;
+    expect(nearScore - farScore).toBe(20); // a drive for every class: the most off
+    const tenureAway = rankJob(profile, tenure, undefined, undefined, ctx).overallScore;
+    const tenureHome = rankJob(profile, tenure, undefined, undefined, { academicTrack: true }).overallScore;
+    expect(tenureHome - tenureAway).toBe(6); // a post worth moving for: a little off
+    // Without a known home, nothing changes.
+    expect(rankJob(profile, far, undefined, undefined, { academicTrack: true }).overallScore).toBe(nearScore);
+  });
+
+  it('gives no reason the profile does not support', () => {
+    // 2026-12-05: a stock "Proven record of shipping software" line was shown when nothing else applied.
+    const bare = { ...profile, targetTitles: [], skills: [], experiences: [] } as unknown as UserProfile;
+    const r = rankJob(bare, job('Warehouse Associate', 'Example Logistics', 'Lift boxes and load trucks.'));
+    expect(r.topReasons.join(' ')).not.toMatch(/shipping software|Senior Engineer/i);
+  });
 });
 
 describe('academic jobs through the whole ranking (both passes)', () => {
@@ -78,6 +112,12 @@ describe('academic search plan in the engine', () => {
     expect(q.titles).toEqual(expect.arrayContaining(['Biology Instructor', 'Microbiology Instructor']));
     expect(q.keywords).toEqual(expect.arrayContaining(['microbiology']));
     expect(ACADEMIC_SOURCE_IDS.has('insidehighered')).toBe(true);
+  });
+
+  it('asks for jobs in the whole United States, not only the home state', () => {
+    // 2026-12-05: a person in Irvine saw only California jobs, because the boards were asked for CA.
+    const q = academicSearchQuery({ titles: ['Research Scientist'], degrees: ['Ph.D. | Microbiology'], locations: ['Irvine, CA'], limit: 40 });
+    expect(q.locations).toEqual(['United States']);
   });
 
   it('falls back to the query when no degree is known', () => {

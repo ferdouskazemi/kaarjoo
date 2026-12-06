@@ -308,7 +308,9 @@ export function mapFields(fields: FormField[], context: FormFillerContext): Fiel
       case 'diversity_statement':
       case 'equivalency_document':
       case 'references_document':
+      case 'recommendation_letters':
       case 'other_document':
+      case 'teaching_evaluations':
       case 'evaluation_document':
       case 'transcripts':
       case 'photo':

@@ -5,8 +5,13 @@ use specta::Type;
 #[serde(rename_all = "camelCase")]
 pub struct SourceSearchStatusDto {
     pub id: String,
+    /// "ok", "partial" (out of time after finding some jobs) or "failed".
     pub status: String,
     pub error: Option<String>,
+    /// The source's own name ("CSU Careers (California State University)"), for messages.
+    pub name: Option<String>,
+    /// It ran out of its time because the site was slow, so some jobs may be missing.
+    pub timed_out: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

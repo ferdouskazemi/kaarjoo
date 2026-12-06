@@ -51,6 +51,21 @@ function gpuFailureFlagPath(): string | null {
 /** The GPU is tried again after this long, in case a driver update fixed it. */
 const GPU_FAILURE_MEMORY_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** Starting the GPU backend (Vulkan, CUDA, Metal) longer than this counts as a GPU failure. */
+const GPU_START_TIMEOUT_MS = 30_000;
+/** Loading a model and its context on the GPU longer than this counts as a GPU failure. */
+const GPU_LOAD_TIMEOUT_MS = 120_000;
+
+/** The promise's value, or a rejection with `message` after `ms` (the promise itself is left to finish). */
+export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 function gpuFailureRemembered(): boolean {
   const file = gpuFailureFlagPath();
   if (!file || !fs.existsSync(file)) return false;
@@ -115,6 +130,8 @@ export class LocalLlamaRuntime {
   private cpuLlama: Llama | null = null;
   /** Set once the GPU failed to load a model; remembered across launches (gpuFailureFlagPath). */
   private gpuFailed = gpuFailureRemembered();
+  /** A model call did not answer in time this session: the models are not used again until restart. */
+  private hung = false;
   /** The instance that loaded the current instruct model (grammars must be created with it). */
   private instructLlama: Llama | null = null;
   private instructModel: LlamaModel | null = null;
@@ -179,14 +196,45 @@ export class LocalLlamaRuntime {
   }
 
   private async ensureLlama(): Promise<Llama> {
+    // A GPU remembered as failed is not touched at all (starting it again could hang the driver).
+    if (this.gpuFailed) return this.ensureCpuLlama();
     if (!this.llama) {
-      this.llama = await getLlama();
+      try {
+        this.llama = await withTimeout(getLlama(), GPU_START_TIMEOUT_MS, `Starting the GPU took longer than ${GPU_START_TIMEOUT_MS / 1000} s`);
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.startsWith('Starting the GPU')) throw err;
+        this.gpuFailed = true;
+        rememberGpuFailure(err);
+        console.warn(`[ai] ${err.message}; running models on the CPU instead.`);
+        return this.ensureCpuLlama();
+      }
     }
     return this.llama;
   }
 
+  private async ensureCpuLlama(): Promise<Llama> {
+    if (!this.cpuLlama) this.cpuLlama = await getLlama({ gpu: false });
+    return this.cpuLlama;
+  }
+
   public isInstructModelAvailable(preferredTier?: ModelTier): boolean {
+    if (this.hung) return false;
     return Boolean(findInstalledModel('instruct', preferredTier));
+  }
+
+  /**
+   * A model call that did not answer in time (a GPU driver that hangs): the models are left alone
+   * for the rest of this session, so rankings use the rules at once, and the GPU is remembered as
+   * failed, so the next start runs the models on the CPU.
+   */
+  public markHung(reason: string): void {
+    if (this.hung) return;
+    this.hung = true;
+    if (!this.gpuFailed) {
+      this.gpuFailed = true;
+      rememberGpuFailure(new Error(reason));
+    }
+    console.warn(`[ai] ${reason}; the local models are not used again until the app restarts.`);
   }
 
   /**
@@ -208,6 +256,7 @@ export class LocalLlamaRuntime {
   }
 
   public isEmbeddingModelAvailable(): boolean {
+    if (this.hung) return false;
     return Boolean(findInstalledModel('embedding'));
   }
 
@@ -225,10 +274,19 @@ export class LocalLlamaRuntime {
     if (!this.gpuFailed) {
       let model: LlamaModel | null = null;
       try {
-        model = await llama.loadModel({ modelPath });
-        return { model, context: await createContext(model), llama };
+        // A GPU that hangs instead of failing (seen 2026-12-05: the ranking waited over ten
+        // minutes) counts as failed after GPU_LOAD_TIMEOUT_MS; the late load, if any, is dropped.
+        return await withTimeout(
+          (async () => {
+            model = await llama.loadModel({ modelPath });
+            return { model, context: await createContext(model), llama };
+          })(),
+          GPU_LOAD_TIMEOUT_MS,
+          `Loading on the GPU took longer than ${GPU_LOAD_TIMEOUT_MS / 1000} s`
+        );
       } catch (err) {
-        await model?.dispose().catch(() => {});
+        // The model, if it loaded before the failure (TypeScript cannot see the assignment above).
+        await (model as LlamaModel | null)?.dispose().catch(() => {});
         this.gpuFailed = true;
         rememberGpuFailure(err);
         console.warn(

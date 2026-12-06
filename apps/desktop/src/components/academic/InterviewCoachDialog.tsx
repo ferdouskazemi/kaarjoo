@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleDot, FileDown, Loader2, MessageSquare, Presentation, Sparkles, Timer, X } from 'lucide-react';
 import {
   answerFeedback,
-  disciplinesInText,
+  disciplinesInTitle,
   institutionTypeOf,
   interviewQuestions,
   readAcademicPosting,
@@ -98,9 +98,9 @@ export const InterviewCoachDialog: React.FC<{
     return {
       institution: institutionTypeOf(job.company, appointments, job.descriptionMarkdown ?? ''),
       appointment: appointments.some((a) => PART_TIME.includes(a)) || !appointments.some((a) => a === 'full_time' || a === 'tenure_track') ? ('part_time' as const) : ('full_time' as const),
-      field: disciplinesInText(job.title)[0]?.discipline.field ?? null,
+      field: disciplinesInTitle(job.title)[0]?.discipline.field ?? null,
       online: posting.modality === 'online' || appointments.includes('online'),
-      topicHint: disciplinesInText(job.title)[0]?.discipline.name ?? '',
+      topicHint: disciplinesInTitle(job.title)[0]?.discipline.name ?? '',
     };
   }, [job]);
   const [institution, setInstitution] = useState<InstitutionType>(institutionType ?? fromJob?.institution ?? 'community_college');

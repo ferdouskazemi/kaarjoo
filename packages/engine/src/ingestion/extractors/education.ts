@@ -66,6 +66,20 @@ export function splitDegreeAndField(part: string): { degree?: string; fieldOfStu
   return { degree, fieldOfStudy: fieldOfStudy || undefined };
 }
 
+/**
+ * "Ph.D. in Chemistry, Example University, Tehran, 2014" or "Example University, M.S. in Biology":
+ * degree and school in one comma-separated part (2026-12-05: the whole line was read as the school,
+ * with no degree). Returns null when the part is not both.
+ */
+function splitCombined(part: string): { degreeText: string; institutionText: string } | null {
+  const segs = part.split(/\s*,\s*/).filter(Boolean);
+  const d = segs.findIndex((s) => findDegree(s));
+  const i = segs.findIndex((s, k) => k !== d && INSTITUTION.test(s) && !findDegree(s));
+  if (d < 0 || i < 0) return null;
+  if (d < i) return { degreeText: segs.slice(d, i).join(', '), institutionText: segs.slice(i).join(', ') };
+  return { degreeText: segs.slice(d).join(', '), institutionText: segs.slice(i, d).join(', ') };
+}
+
 export function extractEducation(sectionText: string): EducationItem[] {
   if (!sectionText.trim()) return [];
 
@@ -88,16 +102,28 @@ export function extractEducation(sectionText: string): EducationItem[] {
   };
 
   for (const line of lines) {
+    // A note about a degree already listed ("Credential evaluation: ... (U.S. equivalency: Doctor of
+    // Philosophy in Chemistry)") is not another degree (2026-12-05: it was read as a fourth one).
+    if (/^(?:foreign\s+)?(?:credential|degree)\s+evaluation\b|\bu\.?\s?s\.?\s+equivalen(?:cy|t)\b/i.test(line)) continue;
     const normalizedLine = normalizeDigits(line);
     const jalali = normalizedLine.match(JALALI_RANGE_REGEX);
     const greg = normalizedLine.match(GREGORIAN_RANGE_REGEX);
     const monthRange = jalali || greg ? null : normalizedLine.match(MONTH_RANGE_REGEX);
     const startDate = jalali?.[1] ?? greg?.[1] ?? monthRange?.[1];
     const endDate = jalali?.[2] ?? greg?.[2] ?? monthRange?.[2];
+    // A single year closing the line ("University of Example | 2014") is when the degree was earned.
+    const year = startDate ? undefined : /(?:^|[\s,(|])((?:19|20)\d{2})\)?\.?$/.exec(normalizedLine)?.[1];
 
     const parts = line.split(/\s+[-–—|]\s+|\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
-    const institutionPart = parts.find((p) => INSTITUTION.test(p) && !findDegree(p)) ?? parts.find((p) => INSTITUTION.test(p));
-    const degreePart = parts.find((p) => p !== institutionPart && findDegree(p)) ?? (institutionPart ? undefined : parts.find((p) => findDegree(p)));
+    let institutionPart = parts.find((p) => INSTITUTION.test(p) && !findDegree(p)) ?? parts.find((p) => INSTITUTION.test(p));
+    let degreePart = parts.find((p) => p !== institutionPart && findDegree(p)) ?? (institutionPart ? undefined : parts.find((p) => findDegree(p)));
+    if (institutionPart && !degreePart && findDegree(institutionPart)) {
+      const combined = splitCombined(institutionPart);
+      if (combined) {
+        degreePart = combined.degreeText;
+        institutionPart = combined.institutionText;
+      }
+    }
     const { degree, fieldOfStudy } = degreePart ? splitDegreeAndField(degreePart) : {};
     const institution = institutionPart ? stripDates(institutionPart) : undefined;
 
@@ -118,10 +144,12 @@ export function extractEducation(sectionText: string): EducationItem[] {
       if (startDate) {
         item.startDate = startDate;
         item.endDate = endDate;
-      }
+      } else if (year) item.endDate ??= year;
     } else if (startDate && current) {
       (current as Partial<EducationItem>).startDate = startDate;
       (current as Partial<EducationItem>).endDate = endDate;
+    } else if (year && current && !(current as Partial<EducationItem>).endDate && /^[\s(]*(?:19|20)\d{2}[\s).]*$/.test(normalizedLine)) {
+      (current as Partial<EducationItem>).endDate = year;
     }
   }
   push();

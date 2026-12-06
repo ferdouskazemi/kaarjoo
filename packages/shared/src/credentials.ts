@@ -3,13 +3,32 @@ import { z } from 'zod';
 /**
  * Documents the user uploads besides the résumé (owner, 2026-12-03: "if someone uploads a photo,
  * a certificate and a résumé, the app must read all of them"): certificates and licenses (read
- * into credentials), transcripts (read into coursework), credential evaluations, a photo and
- * other files. Stored on the device (setting `profile.documents`), because the profile table
+ * into credentials), transcripts (read into coursework), credential evaluations, employment
+ * letters (a job and its courses), articles (publications), letters of appreciation (awards),
+ * recommendation letters (a reference), statements and student evaluations (kept for forms), a
+ * photo and other files. Stored on the device (setting `profile.documents`), because the profile table
  * keeps no certifications. A credential whose holder name differs from the profile's name is
  * flagged and left out of matching until the user confirms it.
  */
 
-export const DOCUMENT_KINDS = ['resume', 'certificate', 'license', 'transcript', 'evaluation', 'photo', 'other'] as const;
+export const DOCUMENT_KINDS = [
+  'resume',
+  'certificate',
+  'license',
+  'transcript',
+  'evaluation',
+  // Owner, 2026-12-05: the rest of an academic applicant's file, each read for what it adds.
+  'employment',
+  'publication',
+  'award',
+  'recommendation',
+  'teaching_statement',
+  'research_statement',
+  'diversity_statement',
+  'teaching_evaluation',
+  'photo',
+  'other',
+] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const CredentialItemSchema = z.object({
@@ -41,6 +60,10 @@ export const UploadedDocumentSchema = z.object({
   summary: z.string().optional(),
   holder: z.string().optional(),
   ocr: z.boolean().optional(),
+  /** What the document adds to the profile, until it is merged (read before any résumé). */
+  pendingFacts: z.unknown().optional(),
+  /** Why nothing was added from it ("holder": it is about someone else). */
+  factsSkipped: z.string().optional(),
 });
 export type UploadedDocument = z.infer<typeof UploadedDocumentSchema>;
 
@@ -73,8 +96,12 @@ const norm = (s?: string | null) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-/** Whether the name on a certificate is the profile's person (all of the shorter name's words appear in the longer). */
+/** Whether the name on a certificate is the profile's person (all of the shorter name's words appear in the longer); null when it cannot be told. */
 export function holderMatches(holder?: string | null, fullName?: string | null): boolean | null {
+  // "پریسا جعفری" and "Parisa Jafari" cannot be compared letter by letter: unknown, not a mismatch.
+  const persian = (s?: string | null) => /[؀-ۿ]/.test(s ?? '');
+  const latin = (s?: string | null) => /[A-Za-z]/.test(s ?? '');
+  if ((persian(holder) && !latin(holder) && latin(fullName) && !persian(fullName)) || (persian(fullName) && !latin(fullName) && latin(holder) && !persian(holder))) return null;
   const a = norm(holder).split(' ').filter((w) => w.length > 1);
   const b = norm(fullName).split(' ').filter((w) => w.length > 1);
   if (!a.length || !b.length) return null;
@@ -82,11 +109,19 @@ export function holderMatches(holder?: string | null, fullName?: string | null):
   return short.every((w) => long.includes(w));
 }
 
-const credentialKey = (c: Pick<CredentialItem, 'name' | 'issuer'>) => `${norm(c.name)}|${norm(c.issuer)}`;
+/**
+ * The name without a closing note in brackets: "Teaching Online (30 hours)" is "Teaching Online"
+ * (2026-12-05: a résumé line and the certificate itself were kept as two credentials). An
+ * abbreviation in brackets ("(CWI)") is part of the name.
+ */
+export const credentialBaseName = (name: string) => name.replace(/\s*\((?![A-Z][A-Z0-9-]{1,9}\))[^()]*\)\s*$/, '').trim() || name;
+const credentialKey = (c: Pick<CredentialItem, 'name' | 'issuer'>) => `${norm(credentialBaseName(c.name))}|${norm(c.issuer)}`;
 /** "(CWI)" in "AWS Certified Welding Inspector (CWI)" and "Certified Welding Inspector (CWI)": the same credential. */
 const abbreviation = (name: string) => /\(([A-Z][A-Z0-9-]{1,9})\)/.exec(name)?.[1];
 const sameCredential = (a: CredentialItem, b: CredentialItem) =>
-  credentialKey(a) === credentialKey(b) || (norm(a.name) === norm(b.name) && (!a.issuer || !b.issuer)) || (!!abbreviation(a.name) && abbreviation(a.name) === abbreviation(b.name));
+  credentialKey(a) === credentialKey(b) ||
+  (norm(credentialBaseName(a.name)) === norm(credentialBaseName(b.name)) && (!a.issuer || !b.issuer)) ||
+  (!!abbreviation(a.name) && abbreviation(a.name) === abbreviation(b.name));
 
 /** Adds credentials, keeping one of each (same name and issuer); later readings fill blanks. */
 export function mergeCredentials(existing: CredentialItem[], incoming: CredentialItem[]): CredentialItem[] {
@@ -104,6 +139,8 @@ export function mergeCredentials(existing: CredentialItem[], incoming: Credentia
     same.holder ??= c.holder;
     same.status ??= c.status;
     if (c.source === 'document') {
+      // The certificate itself names it in full ("… (30 hours)"); a résumé line may shorten it.
+      if (same.source !== 'document') same.name = c.name;
       same.documentId ??= c.documentId;
       same.source = 'document';
     }

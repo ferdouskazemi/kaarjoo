@@ -20,6 +20,8 @@ import {
   ReliefWebAdapter,
   UNjobsAdapter,
   AcbarAdapter,
+  acbarEmploymentType,
+  parseAcbarJobDetail,
   JobsAfAdapter,
   defaultAdapterRegistry,
   clearRemotiveCache,
@@ -564,16 +566,49 @@ describe('Expanded ATS & Regional Job Adapters', () => {
       expect(stubs[0].company).toBe('UNDP');
     });
 
-    it('parses ACBAR.org HTML table', async () => {
+    it('parses the ACBAR job cards (the /en/jobs layout since late 2026)', async () => {
       const html = readFileSync(resolve(__dirname, 'fixtures/acbar.html'), 'utf-8');
       const adapter = new AcbarAdapter();
-      const ctx: AdapterContext = { httpClient: createMockClient(html) };
+      const requested: string[] = [];
+      const client = createMockClient(html);
+      const ctx: AdapterContext = { httpClient: { ...client, fetch: (url: string, o?: never) => (requested.push(url), client.fetch(url, o)) } as PoliteHttpClient };
 
       const stubs = [];
       for await (const s of adapter.search({ limit: 5 }, ctx)) stubs.push(s);
-      expect(stubs).toHaveLength(1);
+      expect(stubs).toHaveLength(2);
+      expect(stubs[0].title).toBe('Senior Nutrition Specialist');
       expect(stubs[0].company).toBe('Action Against Hunger');
       expect(stubs[0].location).toBe('Herat, Afghanistan');
+      expect(stubs[0].url).toBe('https://www.acbar.org/en/jobs/details/8822/senior-nutrition-specialist');
+      expect(stubs[0].extra).toMatchObject({ closingDate: '2026-04-10', employment: 'Part Time' });
+      expect(stubs[1].company).toBe('Kabul Health & Education Trust');
+      expect(requested[0]).toBe('https://www.acbar.org/en/jobs');
+      // A second page with the same jobs (a site that ignores ?page=) ends the list.
+      expect(requested).toHaveLength(2);
+    });
+
+    it('reports an ACBAR page without job cards as an error, not as an empty answer', async () => {
+      const errors: string[] = [];
+      const ctx: AdapterContext = {
+        httpClient: createMockClient('<html><body><h1>ACBAR</h1></body></html>'),
+        logger: { info: () => {}, warn: () => {}, error: (m: string, ...a: unknown[]) => errors.push(`${m} ${a.map(String).join(' ')}`) },
+      };
+      const stubs = [];
+      for await (const s of new AcbarAdapter().search({ limit: 5 }, ctx)) stubs.push(s);
+      expect(stubs).toHaveLength(0);
+      expect(errors.join(' ')).toMatch(/no job cards/);
+    });
+
+    it('reads an ACBAR job page by its sections', () => {
+      const md = parseAcbarJobDetail(
+        '<article class="acbar-jd__card"><div class="acbar-jd__card-head"><h2 class="acbar-jd__card-title">Job Summary</h2></div><div class="acbar-jd__rich acbar-rich-content"><p>Lead the nutrition team in Herat.</p></div></article>' +
+          '<article class="acbar-jd__card"><div class="acbar-jd__card-head"><h2 class="acbar-jd__card-title">Job Requirements</h2></div><div class="acbar-jd__rich acbar-rich-content"><p>A degree in public health.</p></div></article>'
+      );
+      expect(md).toContain('## Job Summary');
+      expect(md).toContain('Lead the nutrition team in Herat.');
+      expect(md).toContain('## Job Requirements');
+      expect(acbarEmploymentType('Part Time')).toBe('part-time');
+      expect(acbarEmploymentType('Consultancy')).toBe('contract');
     });
 
     it('parses Jobs.af RSS vacancies', async () => {

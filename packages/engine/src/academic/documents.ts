@@ -2,7 +2,7 @@ import {
   academicJobFit,
   courseworkIn,
   graduateUnitsIn,
-  disciplinesInText,
+  disciplinesInTitle,
   minimumQualificationSummary,
   salutationFor,
   teachingYears,
@@ -188,7 +188,7 @@ function coverLetter(i: AcademicDocInput, interestOnly: boolean): string {
   const name = p.contact?.fullName ?? '[Your name]';
   const today = (i.today ?? new Date()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const institution = job?.company ?? i.institution ?? '[Institution]';
-  const discipline = disciplinesInText(job?.title ?? i.subject ?? '')[0];
+  const discipline = disciplinesInTitle(job?.title ?? i.subject ?? '')[0];
   const subject = discipline?.specialty?.name ?? discipline?.discipline.name ?? i.subject ?? '[subject]';
   const fit = job ? academicJobFit(job, { degrees: p.education ?? [] }) : null;
   const years = teachingYears(a.teaching, i.today ?? new Date());
@@ -226,7 +226,7 @@ function coverLetter(i: AcademicDocInput, interestOnly: boolean): string {
 
 function teachingPhilosophy(i: AcademicDocInput): string {
   const { profile: p, academic: a } = i;
-  const subject = disciplinesInText(i.job?.title ?? i.subject ?? '')[0]?.discipline.name ?? '[your subject]';
+  const subject = disciplinesInTitle(i.job?.title ?? i.subject ?? '')[0]?.discipline.name ?? '[your subject]';
   const courses = a.coursesTaught.slice(0, 4);
   const places = [...new Set(a.teaching.map((t) => t.institution).filter(Boolean) as string[])].slice(0, 3);
   return [
@@ -291,7 +291,7 @@ function diversityStatement(i: AcademicDocInput): string {
 
 function equivalencyStatement(i: AcademicDocInput): string {
   const { profile: p, academic: a, job } = i;
-  const named = disciplinesInText(job?.title ?? i.subject ?? '')[0];
+  const named = disciplinesInTitle(job?.title ?? i.subject ?? '')[0];
   const discipline = named?.discipline;
   const out = [
     `# Request for Equivalency${discipline ? ` — ${discipline.name}` : ''}`,
@@ -346,7 +346,7 @@ function referencesList(i: AcademicDocInput): string {
 
 function teachingPortfolio(i: AcademicDocInput): string {
   const { academic: a } = i;
-  const course = disciplinesInText(i.job?.title ?? i.subject ?? '')[0]?.specialty?.name ?? a.coursesTaught[0] ?? '[Course name]';
+  const course = disciplinesInTitle(i.job?.title ?? i.subject ?? '')[0]?.specialty?.name ?? a.coursesTaught[0] ?? '[Course name]';
   return [
     '# Teaching Portfolio',
     i.profile.contact?.fullName ?? '[Your name]',

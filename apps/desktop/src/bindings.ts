@@ -70,6 +70,18 @@ async profileImportDocuments() : Promise<Result<DocumentImportResultDto[], strin
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Files dropped on the window from a folder (owner, 2026-12-05: dropping opened the résumé
+ * picker and took one file): read like "Add documents", without a picker.
+ */
+async profileImportDroppedFiles(paths: string[]) : Promise<Result<DocumentImportResultDto[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("profile_import_dropped_files", { paths }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async profileClear() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("profile_clear") };
@@ -571,7 +583,19 @@ fieldType?: string | null; options?: ChecklistOptionDto[] | null; canonicalField
 suggestion?: string | null }
 export type SalaryRangeDto = { min: number | null; max: number | null; currency: string; period: string }
 export type SkillItemDto = { id: string; name: string; escoId: string | null; category: string | null; yearsOfExperience: number | null; level: string | null; confidence: number | null; provenance: FactProvenanceDto | null }
-export type SourceSearchStatusDto = { id: string; status: string; error: string | null }
+export type SourceSearchStatusDto = { id: string; 
+/**
+ * "ok", "partial" (out of time after finding some jobs) or "failed".
+ */
+status: string; error: string | null; 
+/**
+ * The source's own name ("CSU Careers (California State University)"), for messages.
+ */
+name: string | null; 
+/**
+ * It ran out of its time because the site was slow, so some jobs may be missing.
+ */
+timedOut: boolean | null }
 export type SystemStatus = { app_version: string; os: string; is_ready: boolean }
 export type TailoredDocumentResultDto = { jobId: string; templateId: string; language: string; resumeHtml: string; coverLetterText: string; truthfulnessScore: number; truthfulnessPassed: boolean; warnings: string[] }
 export type TimelineEventDto = { id: string; status: string; timestamp: string; title: string; note: string | null }
