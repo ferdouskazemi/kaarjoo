@@ -86,7 +86,7 @@ jobs:
           cargo fmt --check
           cargo clippy --locked -- -D warnings
           cargo test --locked
-          cargo run --locked --bin export_bindings
+          cargo run --locked --features export-bindings --bin export_bindings
           git diff --exit-code ../src/bindings.ts
 
       - name: Install Chromium for Playwright smoke test (CI)
