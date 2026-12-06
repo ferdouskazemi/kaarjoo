@@ -36,9 +36,9 @@ Opening `index.html` straight from disk mostly works, but browsers may block the
 
 ## Release checklist
 
-The page names the current version in a few places. On a new release, search `index.html` and `assets/en.js` for `1.0.0`, `۱٫۰٫۰`, `1.0`, `۱٫۰` and `115` (the installer size) and update them. The download buttons point at `https://github.com/ferdouskazemi/kaarjoo/releases/latest`, the same place the app's updater reads, so they need no change.
+The page names the current version in a few places. On a new release, search `index.html` and `assets/fa.js` for `1.0.0`, `۱٫۰٫۰`, `1.0`, `۱٫۰`, `104` / `۱۰۴` (the installer size in MB, as GitHub shows it under Assets) and the installer name `Kaarjoo_1.0.0_x64-setup.exe`, and update them. The download buttons point at `https://github.com/ferdouskazemi/kaarjoo/releases/latest`, the same place the app's updater reads, so they need no change.
 
-When a macOS build exists, replace the "Coming soon" card in the download section with a real download.
+When a macOS build exists, replace the "Not available yet" card in the download section with a real download.
 
 ## Rules
 
