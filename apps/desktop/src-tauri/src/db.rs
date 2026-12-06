@@ -392,7 +392,7 @@ pub async fn get_latest_source_file_path(pool: &DbPool) -> Result<Option<String>
 // Source Files
 // -----------------------------------------------------------------------------
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // one argument per column of the source_files row
 pub async fn save_source_file(
     pool: &DbPool,
     id: &str,

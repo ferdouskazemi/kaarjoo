@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-latest instead of a pinned image: GitHub retired macos-14.
+          - os: macos-latest
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             sidecar_flag: --all-mac
             tauri_args: --target universal-apple-darwin
@@ -67,7 +68,7 @@ jobs:
         run: node scripts/prepare-sidecar.mjs ${{ matrix.sidecar_flag }}
 
       - name: Import Apple Signing Certificate (if configured)
-        if: matrix.os == 'macos-14' && env.APPLE_CERTIFICATE != ''
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}

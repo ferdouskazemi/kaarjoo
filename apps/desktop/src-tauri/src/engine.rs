@@ -391,7 +391,7 @@ fn kill_child_process_tree(child: CommandChild) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // the actor owns these handles for its whole life
 async fn run_supervisor_actor(
     app_handle: AppHandle,
     app_data_dir: PathBuf,
