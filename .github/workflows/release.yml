@@ -102,4 +102,6 @@ jobs:
             - **Auto-Updates:** Signed `latest.json` updater manifest included.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.tauri_args }}
+          # Without the updater signing key the build stops ("public key found, but no private key"),
+          # so it then builds the installers without the updater files.
+          args: ${{ matrix.tauri_args }} ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--config src-tauri/tauri.no-updater.conf.json' || '' }}

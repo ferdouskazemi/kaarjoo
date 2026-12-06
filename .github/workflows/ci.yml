@@ -95,8 +95,10 @@ jobs:
       - name: Run end-to-end smoke test (including Unicode & space paths)
         run: pnpm smoke:test
 
+      # The updater artifacts need TAURI_SIGNING_PRIVATE_KEY, which CI does not have. The setting is
+      # in a file: inline JSON lost its quotes on the Windows runner ("key must be a string").
       - name: Build installable desktop bundle
-        run: pnpm --filter desktop tauri build ${{ matrix.tauri_args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: pnpm --filter desktop tauri build ${{ matrix.tauri_args }} --config src-tauri/tauri.no-updater.conf.json
 
       - name: Upload CI bundles and smoke screenshots
         uses: actions/upload-artifact@v4

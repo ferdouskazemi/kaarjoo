@@ -167,16 +167,38 @@ async function main() {
 
   if (missing.length === 0) {
     console.log('[prepare-sidecar] All sidecar binaries already present.');
+  } else {
+    const shasumsUrl = `https://nodejs.org/dist/${NODE_VERSION}/SHASUMS256.txt`;
+    console.log(`[prepare-sidecar] Fetching ${shasumsUrl}...`);
+    const shasumsText = await fetchText(shasumsUrl);
+
+    for (const triple of missing) {
+      await prepareTriple(triple, shasumsText);
+    }
+  }
+
+  makeUniversalMac(triples);
+}
+
+/**
+ * `tauri build --target universal-apple-darwin` looks for one sidecar for both chips,
+ * `node-universal-apple-darwin`. CI stopped at "Failed to copy external binaries: resource path
+ * binaries/node-universal-apple-darwin doesn't exist" (2026-12-06). With both Mac binaries
+ * prepared, they are joined with Apple's lipo, which exists only on macOS, where a universal
+ * build runs.
+ */
+function makeUniversalMac(triples) {
+  if (!triples.includes('aarch64-apple-darwin') || !triples.includes('x86_64-apple-darwin')) return;
+  const arm = path.join(BINARIES_DIR, TRIPLE_CONFIG['aarch64-apple-darwin'].outFile);
+  const intel = path.join(BINARIES_DIR, TRIPLE_CONFIG['x86_64-apple-darwin'].outFile);
+  const universal = path.join(BINARIES_DIR, 'node-universal-apple-darwin');
+  if (process.platform !== 'darwin') {
+    console.log('[prepare-sidecar] Not on macOS: the universal Mac sidecar is made on a Mac (lipo).');
     return;
   }
-
-  const shasumsUrl = `https://nodejs.org/dist/${NODE_VERSION}/SHASUMS256.txt`;
-  console.log(`[prepare-sidecar] Fetching ${shasumsUrl}...`);
-  const shasumsText = await fetchText(shasumsUrl);
-
-  for (const triple of missing) {
-    await prepareTriple(triple, shasumsText);
-  }
+  execFileSync('lipo', ['-create', '-output', universal, arm, intel], { stdio: 'inherit' });
+  fs.chmodSync(universal, 0o755);
+  console.log(`[prepare-sidecar] Staged ${universal} (arm64 + x86_64)`);
 }
 
 main().catch((err) => {
