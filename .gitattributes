@@ -1,0 +1,5 @@
+# SQL migrations are embedded in the app and fingerprinted (sqlx checksums the text). A Windows
+# checkout with core.autocrlf turned their line endings into CRLF on the CI runner, so a setup
+# built there stopped on every database created by a local build: "VersionMismatch(20260101)"
+# (2026-12-06). They are always LF.
+*.sql text eol=lf

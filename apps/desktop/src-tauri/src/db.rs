@@ -27,7 +27,11 @@ pub async fn init_db(
         .await?;
 
     info!("Running embedded SQLite migrations...");
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let repaired = repair_line_ending_checksums(&pool, &MIGRATOR).await?;
+    if repaired > 0 {
+        info!("Updated {repaired} migration checksum(s) recorded with other line endings");
+    }
+    MIGRATOR.run(&pool).await?;
 
     // Reset any interrupted running tasks to failed on restart
     sqlx::query(
@@ -41,6 +45,66 @@ pub async fn init_db(
         db_path
     );
     Ok(pool)
+}
+
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// sqlx records a SHA-384 of each migration's text and refuses to start when the embedded text no
+/// longer matches (VersionMismatch). Line endings are part of that text, so the same SQL built from
+/// a CRLF checkout and from an LF checkout gives different checksums: the GitHub-built setup
+/// stopped at startup on a database made by a local build (2026-12-06). A recorded checksum that
+/// equals the embedded SQL with only its line endings changed is set to the embedded checksum;
+/// any other difference is left alone, so sqlx still stops on a migration that really changed.
+async fn repair_line_ending_checksums(
+    pool: &DbPool,
+    migrator: &sqlx::migrate::Migrator,
+) -> Result<u64, sqlx::Error> {
+    let has_table: Option<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    if has_table.is_none() {
+        return Ok(0);
+    }
+
+    let recorded: HashMap<i64, Vec<u8>> =
+        sqlx::query("SELECT version, checksum FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .map(|row| (row.get("version"), row.get("checksum")))
+            .collect();
+
+    let mut repaired = 0;
+    for migration in migrator.iter() {
+        let Some(old) = recorded.get(&migration.version) else {
+            continue;
+        };
+        if old.as_slice() == migration.checksum.as_ref() {
+            continue;
+        }
+        if !differs_only_in_line_endings(migration.sql.as_str(), old) {
+            continue;
+        }
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+            .bind(migration.checksum.as_ref())
+            .bind(migration.version)
+            .execute(pool)
+            .await?;
+        repaired += 1;
+    }
+    Ok(repaired)
+}
+
+/// True when `checksum` is the SHA-384 of `sql` written with LF or with CRLF line endings.
+fn differs_only_in_line_endings(sql: &str, checksum: &[u8]) -> bool {
+    use sha2::{Digest, Sha384};
+    let lf = sql.replace("\r\n", "\n");
+    let crlf = lf.replace('\n', "\r\n");
+    [lf, crlf]
+        .iter()
+        .any(|text| Sha384::digest(text.as_bytes()).as_slice() == checksum)
 }
 
 // -----------------------------------------------------------------------------
@@ -1655,5 +1719,101 @@ mod tests {
             "answers the person typed stay"
         );
         assert!(get_profile(&pool).await.unwrap().is_none());
+    }
+
+    #[test]
+    fn migrations_are_embedded_with_lf_line_endings() {
+        // sqlx fingerprints each migration's text. A CRLF checkout (Windows CI with autocrlf)
+        // gave the setup built there other checksums than every database created by a local
+        // build, and the app stopped at start with VersionMismatch(20260101) (2026-12-06).
+        let migrator = sqlx::migrate!("./migrations");
+        for migration in migrator.iter() {
+            assert!(
+                !migration.sql.as_str().contains('\r'),
+                "migration {} has CRLF line endings; .gitattributes keeps *.sql LF",
+                migration.version
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn checksums_recorded_with_other_line_endings_are_repaired() {
+        use sha2::{Digest, Sha384};
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+
+        // A database made by a build whose migrations had CRLF line endings.
+        let first = MIGRATOR.iter().next().unwrap();
+        let crlf = first
+            .sql
+            .as_str()
+            .replace("\r\n", "\n")
+            .replace('\n', "\r\n");
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+            .bind(Sha384::digest(crlf.as_bytes()).to_vec())
+            .bind(first.version)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(MIGRATOR.run(&pool).await.is_err());
+
+        assert_eq!(
+            repair_line_ending_checksums(&pool, &MIGRATOR)
+                .await
+                .unwrap(),
+            1
+        );
+        MIGRATOR.run(&pool).await.unwrap();
+        assert_eq!(
+            repair_line_ending_checksums(&pool, &MIGRATOR)
+                .await
+                .unwrap(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_migration_that_really_changed_still_stops_the_start() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+
+        let first = MIGRATOR.iter().next().unwrap();
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+            .bind(vec![0u8; 48])
+            .bind(first.version)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            repair_line_ending_checksums(&pool, &MIGRATOR)
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(MIGRATOR.run(&pool).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_new_database_needs_no_repair() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        assert_eq!(
+            repair_line_ending_checksums(&pool, &MIGRATOR)
+                .await
+                .unwrap(),
+            0
+        );
     }
 }
