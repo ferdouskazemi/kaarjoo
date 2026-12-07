@@ -221,12 +221,20 @@ export class LocalLlamaRuntime {
     if (this.gpuFailed) return this.ensureCpuLlama();
     if (!this.llama) {
       try {
-        this.llama = await withTimeout(getLlama(), GPU_START_TIMEOUT_MS, `Starting the GPU took longer than ${GPU_START_TIMEOUT_MS / 1000} s`);
+        // build: 'never': node-llama-cpp's default rebuilds llama.cpp from source when the shipped
+        // library does not load (it downloads the source and needs developer tools; on a Mac it opens
+        // Apple's tools installer). It only turns that off inside Electron, not in this Tauri app;
+        // a Mac CI run spent over 30 s in it (2026-12-07).
+        this.llama = await withTimeout(getLlama({ build: 'never' }), GPU_START_TIMEOUT_MS, `Starting the GPU took longer than ${GPU_START_TIMEOUT_MS / 1000} s`);
       } catch (err) {
-        if (!(err instanceof Error) || !err.message.startsWith('Starting the GPU')) throw err;
-        this.gpuFailed = true;
-        rememberGpuFailure(err);
-        console.warn(`[ai] ${err.message}; running models on the CPU instead.`);
+        const message = err instanceof Error ? err.message : String(err);
+        // A GPU that hangs is remembered, so the next start does not touch it; a library that did
+        // not load is not a hang: the CPU library is tried at once, this time and the next.
+        if (message.startsWith('Starting the GPU')) {
+          this.gpuFailed = true;
+          rememberGpuFailure(err);
+        }
+        console.warn(`[ai] ${message}; running models on the CPU instead.`);
         return this.ensureCpuLlama();
       }
     }

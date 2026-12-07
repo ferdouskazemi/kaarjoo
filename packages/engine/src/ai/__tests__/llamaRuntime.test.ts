@@ -116,6 +116,25 @@ describe('LocalLlamaRuntime GPU fallback', () => {
     expect(gpu.loadModel).toHaveBeenCalledTimes(1);
   });
 
+  it('moves to the CPU at once when the GPU library does not load, never building llama.cpp or remembering a GPU hang', async () => {
+    // 2026-12-07: node-llama-cpp's default rebuilt llama.cpp from source when its library did not
+    // load (a download plus developer tools; Apple's tools installer on a Mac). The app never does.
+    const nodeLlama = await import('node-llama-cpp');
+    const getLlamaMock = vi.mocked(nodeLlama.getLlama);
+    getLlamaMock.mockClear();
+    getLlamaMock.mockImplementationOnce(async () => {
+      throw new Error('The GPU library did not load');
+    });
+    gpu = fakeLlama('gpu', false);
+    const { LocalLlamaRuntime } = await import('../llamaRuntime.js');
+    await new LocalLlamaRuntime().embedText('hello');
+    expect(cpu.loadModel).toHaveBeenCalled();
+    expect(gpu.loadModel).not.toHaveBeenCalled();
+    expect(getLlamaMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const [options] of getLlamaMock.mock.calls) expect((options as { build?: string } | undefined)?.build).toBe('never');
+    expect(fs.existsSync(path.join(dataDir, 'ai-gpu-failed.json'))).toBe(false);
+  });
+
   it('lets model calls wait their turn instead of failing with "No sequences left"', async () => {
     // Regression for 2026-12-01: reading a résumé while jobs were being ranked failed.
     const { LocalLlamaRuntime } = await import('../llamaRuntime.js');
