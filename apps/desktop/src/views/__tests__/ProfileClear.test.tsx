@@ -91,7 +91,9 @@ describe('Clear Profile', () => {
     container.remove();
   });
 
-  const button = (label: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
+  // The question opens in a dialog rendered into <body>, so buttons are looked up there.
+  const button = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
+  const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
 
   it('asks before clearing, and Cancel keeps everything', async () => {
     await act(async () => {
@@ -111,12 +113,27 @@ describe('Clear Profile', () => {
     );
     const clear = button('Clear Profile');
     await act(async () => clear!.click());
-    expect(container.textContent).toContain('the jobs found for it and the chosen career track are removed');
+    // 2026-12-07: the question was an inline box in the 48px top bar; its wrapped text went under
+    // the window edge and the steps bar, out of reach. It is a modal dialog outside the view now.
+    const open = dialog();
+    expect(open).not.toBeNull();
+    expect(container.contains(open)).toBe(false);
+    expect(open!.getAttribute('aria-label')).toBe('Clear the profile for a fresh start?');
+    expect(open!.textContent).toContain('the jobs found for it and the chosen career track are removed');
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
     expect(profileClear).not.toHaveBeenCalled();
 
     await act(async () => button('Cancel')!.click());
     expect(profileClear).not.toHaveBeenCalled();
-    expect(container.textContent).not.toContain('the jobs found for it');
+    expect(dialog()).toBeNull();
+    expect(document.body.textContent).not.toContain('the jobs found for it');
+
+    // Esc closes it too, without clearing.
+    await act(async () => button('Clear Profile')!.click());
+    expect(dialog()).not.toBeNull();
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(dialog()).toBeNull();
+    expect(profileClear).not.toHaveBeenCalled();
 
     await act(async () => button('Clear Profile')!.click());
     await act(async () => button('Clear')!.click());
