@@ -75,6 +75,7 @@ function startEngine(appDataDir) {
   let buffer = '';
   let nextId = 1;
   const pending = new Map();
+  const downloads = new Map();
   proc.stdout.on('data', (chunk) => {
     buffer += chunk.toString('utf8');
     let nl;
@@ -83,6 +84,8 @@ function startEngine(appDataDir) {
       buffer = buffer.slice(nl + 1);
       try {
         const msg = JSON.parse(line);
+        // Download progress arrives as notifications; the last one per model is kept.
+        if (msg.method === 'models.downloadProgress' && msg.params?.modelId) downloads.set(msg.params.modelId, msg.params);
         const waiter = msg.id != null ? pending.get(msg.id) : undefined;
         if (!waiter) continue;
         pending.delete(msg.id);
@@ -116,7 +119,23 @@ function startEngine(appDataDir) {
       });
       proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
-  return { call, pid: () => proc.pid, stop: () => proc.kill('SIGTERM') };
+  /**
+   * models.download only starts a background download (so a large file is never cut off by an RPC
+   * time limit) and answers at once; this waits until the model is installed and checked.
+   */
+  const download = async (modelId, timeoutMs = 1_800_000) => {
+    await call('models.download', { modelId }, 60_000);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const status = (await call('models.getStatus', {}, 60_000)).find((m) => m.id === modelId);
+      if (status?.installed) return { mb: Math.round(status.sizeBytes / 2 ** 20) };
+      const last = downloads.get(modelId);
+      if (last && (last.status === 'error' || last.status === 'paused')) throw new Error(`download ${last.status}: ${last.error ?? ''}`);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    throw new Error(`not installed within ${timeoutMs / 60_000} min`);
+  };
+  return { call, download, pid: () => proc.pid, stop: () => proc.kill('SIGTERM') };
 }
 
 /** Runs one step, timing it and sampling the engine's memory every half second. */
@@ -207,7 +226,7 @@ try {
     report.hardware = hw.detail;
   }
 
-  await step(engine, 'download bge-m3-q8 (job ranking)', () => engine.call('models.download', { modelId: 'bge-m3-q8' }, 1_800_000));
+  await step(engine, 'download bge-m3-q8 (job ranking)', () => engine.download('bge-m3-q8'));
 
   // Every résumé read by the rules first, as an upload is.
   const read = [];
@@ -234,7 +253,7 @@ try {
     );
 
     for (const modelId of MODELS) {
-      const dl = await step(engine, `download ${modelId}`, () => engine.call('models.download', { modelId }, 1_800_000));
+      const dl = await step(engine, `download ${modelId}`, () => engine.download(modelId));
       if (!dl.ok) continue;
       // The runtime uses the largest model installed; models are tried smallest first.
       await engine.call('models.unloadAll').catch(() => {});

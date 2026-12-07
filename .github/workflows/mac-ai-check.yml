@@ -32,15 +32,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # With the workflow's token: GitHub's runners share addresses, and the unauthenticated API
+      # answered one of them 403 (rate limit, 2026-12-07).
       - name: Download the published disk image
         env:
           TAG: ${{ github.event.inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p published
-          url=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/$TAG" \
-            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s).assets.find(x=>x.name.endsWith('.dmg'));console.log(a?a.browser_download_url:'')})")
-          test -n "$url" || { echo "::error::no .dmg on release $TAG"; exit 1; }
-          curl -fsSL -o "published/$(basename "$url")" "$url"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir published
           ls -la published
 
       - name: Install it like a downloaded copy and run the app check
