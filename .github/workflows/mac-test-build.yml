@@ -1,0 +1,114 @@
+name: macOS test build (pre-release for testers)
+
+# Builds the universal macOS app (Apple Silicon and Intel), runs the Mac check on it, and publishes
+# the disk image as a pre-release for people testing Kaarjoo on a Mac (2026-12-07). Nobody has used
+# the Mac app on a real Mac yet. A pre-release is never marked "latest", so the Windows release
+# stays the one the landing page and /releases/latest point to.
+#
+# Run by hand: Actions > this workflow > Run workflow, with a new tag (mac-test-1, mac-test-2, ...).
+# The tag does not start with "v", so windows-setup.yml does not attach the Windows setup to it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Pre-release tag (mac-test-1, mac-test-2, ...)"
+        required: true
+        default: "mac-test-1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-test-build-${{ github.event.inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  mac-test-build:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.inputs.tag }}
+      # One app for both chips: the engine carries the local-AI library for each.
+      KAARJOO_TARGET_ARCH: universal
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      # pnpm installs native packages for the machine's own chip only; the Intel ones are needed too.
+      - name: Install both Mac chips' native packages
+        run: |
+          printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [arm64, x64]\n' >> pnpm-workspace.yaml
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages and stage standalone engine resources
+        run: pnpm build
+
+      - name: Prepare the Node.js sidecar for both chips
+        run: node scripts/prepare-sidecar.mjs --all-mac
+
+      - name: Build the universal macOS app
+        run: pnpm --filter desktop tauri build --target universal-apple-darwin --config src-tauri/tauri.no-updater.conf.json
+
+      # Nothing is published unless the app opens and works on both chips.
+      - name: Check the macOS app on both chips
+        run: bash scripts/mac-app-check.sh
+
+      - name: Find the disk image
+        run: |
+          dmg=$(ls apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+          echo "VERSION=$(node -p "require('./apps/desktop/package.json').version")" >> "$GITHUB_ENV"
+          echo "SHA256=$(shasum -a 256 "$dmg" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "SIZE=$(stat -f %z "$dmg")" >> "$GITHUB_ENV"
+
+      - name: Keep the disk image and the check results with this run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaarjoo-mac-test-${{ github.event.inputs.tag }}
+          path: |
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            eval/smoke-artifacts/mac-app-check/**/*
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes=$(mktemp)
+          cat .github/release-notes/mac-test.md > "$notes"
+          {
+            echo
+            echo "---"
+            echo
+            echo "**SHA-256** \`$SHA256\`  \`$(basename "$DMG")\` ($SIZE bytes)"
+            echo
+            echo "Built by GitHub from commit ${GITHUB_SHA::7} with \`mac-test-build.yml\`, after the Mac check passed on Apple Silicon and on Intel code (Rosetta)."
+          } >> "$notes"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --prerelease --notes-file "$notes"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Kaarjoo $VERSION for Mac (test version)" --notes-file "$notes"
+          fi
+          gh release upload "$TAG" "$DMG" --clobber
