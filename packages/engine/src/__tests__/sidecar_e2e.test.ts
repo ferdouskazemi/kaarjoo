@@ -16,8 +16,8 @@ class RpcHarness {
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   private buffer = '';
 
-  constructor(appDataDir: string) {
-    this.proc = spawn(process.execPath, [bundlePath], {
+  constructor(appDataDir: string, nodeArgs: string[] = []) {
+    this.proc = spawn(process.execPath, [...nodeArgs, bundlePath], {
       env: { ...process.env, KAARJOO_APP_DATA_DIR: appDataDir },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -54,6 +54,15 @@ class RpcHarness {
 
   close() {
     this.proc.kill();
+  }
+
+  /** Closes the engine's stdin, as the app's side does when the app quits or crashes. */
+  closeInput(): Promise<number | null> {
+    return new Promise((resolve) => {
+      if (this.proc.exitCode !== null) return resolve(this.proc.exitCode);
+      this.proc.once('exit', (code) => resolve(code));
+      this.proc.stdin.end();
+    });
   }
 }
 
@@ -173,6 +182,28 @@ describe('real sidecar framing (2026-12-06)', () => {
     try {
       const ping = await rpc.request('system.ping', { note: 'Biology\u2028Laboratory' });
       expect(ping.status).toBe('ok');
+    } finally {
+      rpc.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+describe('real sidecar lifetime (2026-12-07)', () => {
+  it('stops when the app side closes its connection, instead of running on alone', async () => {
+    // With an AI model loaded, an engine left behind by a crashed or force-quit app held 2-4 GB,
+    // which an 8 GB Mac cannot spare.
+    if (!fs.existsSync(bundlePath)) return;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kaarjoo_end_'));
+    // A timer that never ends stands in for what keeps a real engine running (a loaded model, an
+    // open browser); without it, an idle engine ends by itself and the test would prove nothing.
+    const rpc = new RpcHarness(dir, ['--import', 'data:text/javascript,setInterval(() => {}, 1000)']);
+    try {
+      expect((await rpc.request('system.ping')).status).toBe('ok');
+      const started = Date.now();
+      const code = await Promise.race([rpc.closeInput(), new Promise<'still running'>((r) => setTimeout(() => r('still running'), 8000))]);
+      expect(code).toBe(0);
+      expect(Date.now() - started).toBeLessThan(8000);
     } finally {
       rpc.close();
       fs.rmSync(dir, { recursive: true, force: true });

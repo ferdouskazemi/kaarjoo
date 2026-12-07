@@ -94,19 +94,46 @@ export function getModelManifestWithStatus(): ModelRuntimeStatus[] {
   });
 }
 
-export function findInstalledModel(role: ModelRole, preferredTier?: ModelTier): ModelRuntimeStatus | undefined {
-  const statuses = getModelManifestWithStatus().filter((m) => m.role === role && m.installed);
+/** The computer's memory in whole GB (an "8 GB" Mac reports 8). */
+export function systemRamGb(): number {
+  return Math.round(os.totalmem() / 2 ** 30);
+}
+
+const TIER_ORDER: Record<ModelTier, number> = { pro: 3, standard: 2, lite: 1 };
+
+/** Most capable first: higher tier, then the larger file (Qwen3 4B over Qwen2.5 1.5B, both "lite"). */
+function byCapability(a: { tier: ModelTier; sizeBytes: number }, b: { tier: ModelTier; sizeBytes: number }): number {
+  return TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || b.sizeBytes - a.sizeBytes;
+}
+
+/**
+ * The model of a role the app should run on this computer. Only models whose `minRamGb` fits the
+ * computer's memory are considered while one is installed: on an 8 GB machine Qwen3 4B made the
+ * engine hold 5.5 GB beside the system and the app's window (measured 2026-12-07, the first Mac
+ * tester has 8 GB), while Qwen2.5 1.5B held 2.1 GB and answered four times faster. Among those, the
+ * most capable; with none that fits, the smallest installed.
+ */
+export function findInstalledModel(role: ModelRole, preferredTier?: ModelTier, ramGb: number = systemRamGb()): ModelRuntimeStatus | undefined {
+  return pickInstalledModel(getModelManifestWithStatus(), role, preferredTier, ramGb);
+}
+
+/** findInstalledModel's choice over a given list (tests pass their own). */
+export function pickInstalledModel<T extends Pick<ModelRuntimeStatus, 'role' | 'installed' | 'tier' | 'sizeBytes' | 'minRamGb'>>(
+  all: T[],
+  role: ModelRole,
+  preferredTier: ModelTier | undefined,
+  ramGb: number
+): T | undefined {
+  const statuses = all.filter((m) => m.role === role && m.installed);
   if (statuses.length === 0) return undefined;
+  const fitting = statuses.filter((m) => m.minRamGb <= ramGb);
+  if (fitting.length === 0) return [...statuses].sort((a, b) => a.sizeBytes - b.sizeBytes)[0];
 
   if (preferredTier) {
-    const exact = statuses.find((m) => m.tier === preferredTier);
+    const exact = fitting.find((m) => m.tier === preferredTier);
     if (exact) return exact;
   }
-
-  // Prefer the most capable installed model: higher tier first, then the larger file (Qwen3 4B
-  // over Qwen2.5 1.5B, both "lite"), so the result does not depend on the manifest order.
-  const order: Record<ModelTier, number> = { pro: 3, standard: 2, lite: 1 };
-  return statuses.sort((a, b) => order[b.tier] - order[a.tier] || b.sizeBytes - a.sizeBytes)[0];
+  return [...fitting].sort(byCapability)[0];
 }
 
 export async function detectAiHardware(existingLlama?: Llama): Promise<AiHardwareReport> {

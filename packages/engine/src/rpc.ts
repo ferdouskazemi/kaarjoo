@@ -113,7 +113,11 @@ export class StdioRpcServer {
     }
   }
 
-  public start(): void {
+  /**
+   * @param onInputClosed called once the app's end of stdin has closed (the app quit, crashed or
+   *   was force-quit), after any last request is handed to its handler.
+   */
+  public start(onInputClosed?: () => void): void {
     const framer = new NewlineFramer();
     // A character split across two chunks is joined before decoding (setEncoding uses a decoder).
     process.stdin.setEncoding('utf8');
@@ -122,6 +126,7 @@ export class StdioRpcServer {
     };
     this.onEnd = () => {
       for (const line of framer.flush()) void this.handleLine(line);
+      onInputClosed?.();
     };
     process.stdin.on('data', this.onData);
     process.stdin.on('end', this.onEnd);

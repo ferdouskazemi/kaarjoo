@@ -79,7 +79,14 @@ function Test-Start([string]$label, [int]$seconds) {
     Save-Screen "app-$label"
     $engine = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.ExecutablePath -like "$install*" }
     if ($engine) { Pass "engine ($label) running beside the app" } else { Fail "engine ($label) not running beside the app" }
+    # Ended as Task Manager or a crash ends it: the engine must not stay behind holding memory.
     Stop-Process -Id $app.Id -Force
+    for ($i = 0; $i -lt 15; $i++) {
+      $left = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.ExecutablePath -like "$install*" }
+      if (-not $left) { break }
+      Start-Sleep -Seconds 1
+    }
+    if ($left) { Fail "engine ($label) kept running after the app was ended" } else { Pass "engine ($label) stopped when the app was ended" }
   }
   Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.ExecutablePath -like "$install*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 3

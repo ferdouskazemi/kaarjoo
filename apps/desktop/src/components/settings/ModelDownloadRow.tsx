@@ -12,6 +12,8 @@ export interface ModelDownloadRowProps {
   progress?: ModelDownloadProgressDto;
   starting: boolean;
   recommended: boolean;
+  /** This computer's memory in GB, when known: a model needing more is marked (2026-12-07). */
+  computerRamGb?: number;
   /** Another model is downloading; only one runs at a time so each gets the full bandwidth. */
   otherBusy: boolean;
   onStart: () => void;
@@ -32,6 +34,7 @@ export const ModelDownloadRow: React.FC<ModelDownloadRowProps> = ({
   progress,
   starting,
   recommended,
+  computerRamGb,
   otherBusy,
   onStart,
   onPause,
@@ -99,6 +102,17 @@ export const ModelDownloadRow: React.FC<ModelDownloadRowProps> = ({
               <span aria-hidden="true">·</span>
               <span>{model.license}</span>
             </div>
+            {computerRamGb !== undefined && (model.minRamGb ?? 0) > computerRamGb && (
+              <div className="text-xs text-warning mt-1 flex items-start gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
+                <span>
+                  {t('settings.download.needsMoreMemory', {
+                    need: formatNumber(model.minRamGb ?? 0, lang),
+                    have: formatNumber(computerRamGb, lang),
+                  })}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
