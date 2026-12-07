@@ -60,7 +60,9 @@ jobs:
       # the Intel ones too (the local-AI library for Intel Macs was missing, 2026-12-07).
       - name: Install both Mac chips' native packages
         if: runner.os == 'macOS'
-        run: printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [arm64, x64]\n' >> pnpm-workspace.yaml
+        run: |
+          printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [arm64, x64]\n' >> pnpm-workspace.yaml
+          cat pnpm-workspace.yaml
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
