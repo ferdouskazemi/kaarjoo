@@ -86,12 +86,18 @@ function startEngine(appDataDir) {
   return { call, stop: () => proc.kill('SIGTERM') };
 }
 
-/** Loads the shipped local-AI library in a child with the engine folder as its base, CPU only. */
+/**
+ * Loads the shipped local-AI library in a child with the engine folder as its base, the way the
+ * engine's CPU fallback does (getCpuOnlyLlama): the CPU-only library, or on Apple Silicon, which has
+ * only the Metal one, that one. Never builds from source.
+ */
 function loadLlama() {
   const code = [
     "const { getLlama } = await import('node-llama-cpp');",
-    "const llama = await getLlama({ gpu: false, build: 'never' });",
-    'console.log(JSON.stringify({ arch: process.arch, gpu: llama.gpu, cpuMathCores: llama.cpuMathCores ?? null }));',
+    "let llama; let library = 'cpu-only';",
+    "try { llama = await getLlama({ gpu: false, build: 'never' }); }",
+    "catch (err) { if (err?.constructor?.name !== 'NoBinaryFoundError') throw err; library = 'metal (no CPU-only build)'; llama = await getLlama({ gpu: 'auto', build: 'never' }); }",
+    'console.log(JSON.stringify({ arch: process.arch, library, gpu: llama.gpu, cpuMathCores: llama.cpuMathCores ?? null }));',
     'await llama.dispose();',
   ].join('\n');
   return new Promise((resolve, reject) => {
