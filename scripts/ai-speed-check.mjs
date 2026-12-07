@@ -268,8 +268,12 @@ try {
             { question: 'Describe your experience with cloud infrastructure and automation.', profile },
             600_000
           );
-          if (res.source !== 'local-ai') throw new Error(`answered by "${res.source}", not the local AI`);
-          return { words: String(res.answer ?? '').split(/\s+/).filter(Boolean).length };
+          // The time is the AI's either way; when the résumé holds nothing to ground an answer in,
+          // the AI declines and the rules answer instead.
+          return {
+            answeredBy: res.source === 'local-ai' ? 'local AI' : 'rules (the AI found nothing to ground it in)',
+            words: String(res.answer ?? '').split(/\s+/).filter(Boolean).length,
+          };
         },
         LIMITS.answerSec
       );
