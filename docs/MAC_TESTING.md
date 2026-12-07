@@ -23,7 +23,7 @@ none), Chrome or Edge driven by the app, and how the app feels in use.
 ## Before you start
 
 - macOS 11 (Big Sur) or later, Apple Silicon (M1–M4) or Intel. *Apple menu > About This Mac* says which.
-- About 5 GB free: the AI models the app downloads on first use take about 4 GB.
+- About 3 GB free for the AI models (about 2 GB on an 8 GB Mac, which uses the small model).
 - Google Chrome or Microsoft Edge, for the form-filling test.
 - A résumé to try, ideally your own (it never leaves the Mac).
 
@@ -45,7 +45,7 @@ none), Chrome or Edge driven by the app, and how the app feels in use.
 |---|------|--------------------|
 | 1 | Open the app | The Today screen appears within a few seconds; the app stays open. |
 | 2 | Upload a résumé (PDF, Word or a photo) | Name, experience, education and skills are filled in. |
-| 3 | Let it download the AI models when it asks | The download finishes; the app says the local AI is ready. |
+| 3 | In Settings, download the model marked "Recommended for this computer" and BGE-M3 | Both finish; on an 8 GB Mac the recommended one is Qwen2.5 1.5B, and larger models say the Mac has too little memory. |
 | 4 | Continue to preferences, then search | Jobs appear and are scored; the numbers on the search screen count up. |
 | 5 | Open a job | The posting, the match explanation and the company appear. |
 | 6 | Make a tailored résumé and cover letter | Both appear; nothing in them is invented. |
