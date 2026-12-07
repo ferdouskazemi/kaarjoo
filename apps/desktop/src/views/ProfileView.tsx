@@ -39,6 +39,7 @@ import { usePipelineStore } from '../stores/pipelineStore.js';
 import { commands, type DocumentImportResultDto, type UserProfileDto } from '../bindings.js';
 import { Stepper } from '../components/ui/Stepper.js';
 import { Button } from '../components/ui/Button.js';
+import { Dialog } from '../components/ui/Dialog.js';
 import { IssuesFixCard } from '../components/profile/IssuesFixCard.js';
 import { ProfileDocumentsCard } from '../components/profile/ProfileDocumentsCard.js';
 import { PreferencesPanel } from '../components/profile/PreferencesPanel.js';
@@ -457,26 +458,35 @@ export const ProfileView: React.FC = () => {
         <div className="flex items-center gap-2">
           {profile ? (
             <>
-              {confirmClear ? (
-                <div role="alertdialog" aria-label={t('profile.clear')} className="flex flex-wrap items-center gap-2 max-w-md rounded-md border border-rose-700/50 bg-[#221414] px-2.5 py-1.5">
-                  <span className="text-[11px] text-rose-200 leading-snug">{t('profile.clearConfirm')}</span>
-                  <button type="button" onClick={() => void handleClearProfile()} className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[11px] font-semibold text-white cursor-pointer">
-                    {t('profile.clearConfirmYes')}
-                  </button>
-                  <button type="button" onClick={() => setConfirmClear(false)} className="px-2 py-1 rounded border border-border text-[11px] text-text-2 hover:text-text cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                aria-haspopup="dialog"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#382020] hover:border-rose-700/60 bg-[#221414] hover:bg-[#2b1717] text-[11px] font-medium text-rose-300 transition-colors cursor-pointer"
+                title={t('profile.clear')}
+              >
+                <Trash2 className="w-3 h-3 text-rose-400" />
+                <span>{t('profile.clear')}</span>
+              </button>
+              {/* A dialog, not an inline box: the top bar is 48px high, and the wrapped question spilled
+                  under the window edge and the steps bar, out of reach (2026-12-07). */}
+              <Dialog
+                open={confirmClear}
+                onClose={() => setConfirmClear(false)}
+                title={t('profile.clearConfirmTitle')}
+                className="max-w-md"
+              >
+                <p className="text-sm text-text-2 leading-relaxed">{t('profile.clearConfirm')}</p>
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setConfirmClear(false)} autoFocus>
                     {t('common.cancel')}
-                  </button>
+                  </Button>
+                  <Button variant="danger" size="sm" onClick={() => void handleClearProfile()}>
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('profile.clearConfirmYes')}
+                  </Button>
                 </div>
-              ) : (
-                <button
-                  onClick={() => setConfirmClear(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#382020] hover:border-rose-700/60 bg-[#221414] hover:bg-[#2b1717] text-[11px] font-medium text-rose-300 transition-colors cursor-pointer"
-                  title={t('profile.clear')}
-                >
-                  <Trash2 className="w-3 h-3 text-rose-400" />
-                  <span>{t('profile.clear')}</span>
-                </button>
-              )}
+              </Dialog>
 
               <Button
                 variant="secondary"

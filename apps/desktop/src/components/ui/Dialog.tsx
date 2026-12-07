@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from './cn.js';
@@ -32,9 +33,11 @@ export const Dialog: React.FC<DialogProps> = ({
 
   if (!open) return null;
 
-  return (
+  // Rendered into <body>: inside a view, a parent with a fixed height, overflow or a transform
+  // can clip or cover it (Clear Profile's confirmation sat under the top bar, 2026-12-07).
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[80] bg-bg/80 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -64,6 +67,7 @@ export const Dialog: React.FC<DialogProps> = ({
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

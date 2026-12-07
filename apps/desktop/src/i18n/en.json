@@ -370,7 +370,8 @@
       "factsAdded": "What employment letters, articles, awards and recommendation letters say is added once to your experience and academic profile.",
       "factsSkipped": "Written about someone else: nothing was added from it."
     },
-    "clearConfirm": "Clear the profile for a fresh start? The résumé, its documents, the jobs found for it and the chosen career track are removed. The AI models and your application answers stay.",
+    "clearConfirmTitle": "Clear the profile for a fresh start?",
+    "clearConfirm": "The résumé, its documents, the jobs found for it and the chosen career track are removed. The AI models and your application answers stay.",
     "clearConfirmYes": "Clear"
   },
   "jobs": {
