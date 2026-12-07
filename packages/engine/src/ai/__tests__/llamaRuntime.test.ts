@@ -13,6 +13,8 @@ const fakeLlama = (name: string, failLoad: boolean) => {
   const grammar = { parse: (raw: string) => JSON.parse(raw) };
   return {
     name,
+    // node-llama-cpp's `gpu`: false for a CPU build.
+    gpu: name === 'cpu' ? (false as const) : 'vulkan',
     loadModel: vi.fn(async () => {
       if (failLoad) throw new Error('Failed to load model');
       return {
@@ -61,7 +63,11 @@ vi.mock('node-llama-cpp', () => ({
 }));
 
 vi.mock('../modelManifest.js', () => ({
-  findInstalledModel: (role: string) => ({ id: `fake-${role}`, role, tier: 'small', localPath: `/models/${role}.gguf`, contextSize: 4096 }),
+  // Two models installed per role: the runtime asks for the smallest when it runs on the CPU only.
+  findInstalledModel: (role: string, _tier?: string, opts?: { cpuOnly?: boolean }) =>
+    opts?.cpuOnly
+      ? { id: `fake-${role}-small`, role, tier: 'lite', sizeBytes: 1, localPath: `/models/${role}-small.gguf`, contextSize: 4096 }
+      : { id: `fake-${role}`, role, tier: 'small', sizeBytes: 2, localPath: `/models/${role}.gguf`, contextSize: 4096 },
   detectAiHardware: async () => ({}),
 }));
 
@@ -114,6 +120,24 @@ describe('LocalLlamaRuntime GPU fallback', () => {
     gpu = fakeLlama('gpu', false);
     await new LocalLlamaRuntime().embedText('after a driver update');
     expect(gpu.loadModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the small model on the CPU after a remembered GPU failure, and the large one on a working GPU', async () => {
+    // Owner decision 2026-12-07: a computer without a usable GPU always uses the small model.
+    fs.writeFileSync(path.join(dataDir, 'ai-gpu-failed.json'), JSON.stringify({ at: new Date().toISOString() }));
+    const { LocalLlamaRuntime } = await import('../llamaRuntime.js');
+    const onCpu = new LocalLlamaRuntime();
+    await onCpu.generateStructured<{ index: string }>({ systemPrompt: 's', userPrompt: 'u', jsonSchema: { type: 'object' } as never });
+    expect(cpu.loadModel).toHaveBeenCalledWith({ modelPath: '/models/instruct-small.gguf', gpuLayers: 0 });
+    expect(onCpu.instructModelInfo()?.id).toBe('fake-instruct-small');
+    await onCpu.unloadAll();
+
+    fs.rmSync(path.join(dataDir, 'ai-gpu-failed.json'));
+    gpu = fakeLlama('gpu', false);
+    const onGpu = new LocalLlamaRuntime();
+    await onGpu.generateStructured<{ index: string }>({ systemPrompt: 's', userPrompt: 'u', jsonSchema: { type: 'object' } as never });
+    expect(gpu.loadModel).toHaveBeenCalledWith({ modelPath: '/models/instruct.gguf' });
+    await onGpu.unloadAll();
   });
 
   it('moves to the CPU at once when the GPU library does not load, never building llama.cpp or remembering a GPU hang', async () => {
