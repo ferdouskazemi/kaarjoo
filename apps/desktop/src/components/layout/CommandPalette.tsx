@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore, AppView } from '../../stores/appStore.js';
 import { TARGET_LANGUAGE_LABELS } from '../../i18n/constants.js';
 import { KeyboardHint } from '../ui/KeyboardHint.js';
+import { commandPaletteShortcut } from '../../utils/platform.js';
 import {
   LayoutDashboard,
   User,
@@ -49,7 +50,7 @@ export const CommandPalette: React.FC = () => {
       className="fixed inset-0 z-50 bg-bg/80 backdrop-blur-xs flex items-start justify-center pt-24 px-4"
       role="dialog"
       aria-modal="true"
-      aria-label={t('command.placeholder')}
+      aria-label={t('command.placeholder', { shortcut: commandPaletteShortcut() })}
       onClick={(e) => {
         if (e.target === e.currentTarget) setCommandPaletteOpen(false);
       }}
@@ -60,7 +61,7 @@ export const CommandPalette: React.FC = () => {
             <Search className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
             <Command.Input
               autoFocus
-              placeholder={t('command.placeholder')}
+              placeholder={t('command.placeholder', { shortcut: commandPaletteShortcut() })}
               className="w-full py-3 bg-transparent text-sm text-text placeholder:text-muted outline-none"
             />
             <KeyboardHint keys="Esc" />

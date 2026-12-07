@@ -24,7 +24,7 @@
     "trackerShort": "پیگیری"
   },
   "command": {
-    "placeholder": "جستجو در فرصت‌ها، دستورات یا ناوبری... (Ctrl+K)",
+    "placeholder": "جستجو در فرصت‌ها، دستورات یا ناوبری... ({{shortcut}})",
     "noResults": "نتیجه‌ای یافت نشد.",
     "navigate": "ناوبری",
     "actions": "عملیات‌ها",

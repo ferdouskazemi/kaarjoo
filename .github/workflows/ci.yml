@@ -21,12 +21,17 @@ jobs:
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             sidecar_flag: --all-mac
             tauri_args: --target universal-apple-darwin
+            # One app for both chips: the engine carries the local-AI library for each.
+            target_arch: universal
           - os: windows-latest
             rust_targets: x86_64-pc-windows-msvc
             sidecar_flag: --triple x86_64-pc-windows-msvc
             tauri_args: --bundles nsis
+            target_arch: ''
 
     runs-on: ${{ matrix.os }}
+    env:
+      KAARJOO_TARGET_ARCH: ${{ matrix.target_arch }}
 
     steps:
       - name: Checkout repository
@@ -50,6 +55,12 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
+
+      # pnpm installs native packages for the machine's own chip only. The universal Mac app needs
+      # the Intel ones too (the local-AI library for Intel Macs was missing, 2026-12-07).
+      - name: Install both Mac chips' native packages
+        if: runner.os == 'macOS'
+        run: printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [arm64, x64]\n' >> pnpm-workspace.yaml
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -95,10 +106,25 @@ jobs:
       - name: Run end-to-end smoke test (including Unicode & space paths)
         run: pnpm smoke:test
 
+      # The macOS window draws with WebKit (Safari's engine), Windows with Chromium. Pictures of the
+      # main screens in both, English and Persian, show what looks different on a Mac. Never blocks.
+      - name: Pictures of the screens in WebKit and Chromium
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          pnpm --filter engine exec playwright-core install webkit chromium
+          node scripts/webkit-screens.mjs
+
       # The updater artifacts need TAURI_SIGNING_PRIVATE_KEY, which CI does not have. The setting is
       # in a file: inline JSON lost its quotes on the Windows runner ("key must be a string").
       - name: Build installable desktop bundle
         run: pnpm --filter desktop tauri build ${{ matrix.tauri_args }} --config src-tauri/tauri.no-updater.conf.json
+
+      # Nobody has opened Kaarjoo on a real Mac yet: this opens the built app on both chips (Intel
+      # code through Rosetta), checks its signature, engine, résumé reading and local-AI library.
+      - name: Check the macOS app on both chips
+        if: runner.os == 'macOS'
+        run: bash scripts/mac-app-check.sh
 
       # Kaarjoo's own setup (apps/installer), which carries the NSIS installer and Microsoft's WebView2
       # bootstrapper. Built here with the MSVC toolchain it is one self-contained .exe; a build with
@@ -114,7 +140,9 @@ jobs:
           cp apps/installer/src-tauri/target/release/kaarjoo-installer.exe "setup-out/Kaarjoo-Setup-$version.exe"
           sha256sum setup-out/*.exe
 
+      # Also when a check failed: its logs and screenshots are what show why.
       - name: Upload CI bundles and smoke screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: kaarjoo-${{ matrix.os }}-artifacts
