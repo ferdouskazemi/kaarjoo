@@ -142,6 +142,18 @@ jobs:
           cp apps/installer/src-tauri/target/release/kaarjoo-installer.exe "setup-out/Kaarjoo-Setup-$version.exe"
           sha256sum setup-out/*.exe
 
+      # The Mac check's results and the screen pictures on their own (a few MB), apart from the
+      # installers, so they can be looked at without downloading the whole app.
+      - name: Upload the macOS check results and screen pictures
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaarjoo-mac-checks
+          path: |
+            eval/smoke-artifacts/mac-app-check/**/*
+            eval/smoke-artifacts/webkit-screens/**/*
+          if-no-files-found: warn
+
       # Also when a check failed: its logs and screenshots are what show why.
       - name: Upload CI bundles and smoke screenshots
         if: always()
