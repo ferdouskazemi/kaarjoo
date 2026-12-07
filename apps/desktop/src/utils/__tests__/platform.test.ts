@@ -11,6 +11,7 @@ describe('platform labels', () => {
 
   it('shows Ctrl+K on Windows and when the system is unknown', () => {
     expect(commandPaletteShortcut({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })).toBe('Ctrl+K');
-    expect(isMacPlatform(undefined)).toBe(false);
+    // Passed in explicitly: on a Mac, Node's own navigator says "MacIntel" (the Mac CI run, 2026-12-07).
+    expect(isMacPlatform({ platform: '', userAgent: '' })).toBe(false);
   });
 });
