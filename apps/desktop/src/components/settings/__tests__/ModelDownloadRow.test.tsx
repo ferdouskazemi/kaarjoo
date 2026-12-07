@@ -60,6 +60,14 @@ describe('a model row in Settings', () => {
     expect(container.textContent).toContain('Needs 12 GB of memory; this computer has 8 GB');
   });
 
+  it('says when a model that fits would be slow because the computer has no usable GPU', () => {
+    act(() => {
+      root.render(<ModelDownloadRow model={model({})} starting={false} recommended={false} computerRamGb={16} slowHere otherBusy={false} onStart={() => {}} onPause={() => {}} />);
+    });
+    expect(container.textContent).toContain('Slow on this computer: it has no graphics card the app can use');
+    expect(container.textContent).not.toContain('Needs 12 GB');
+  });
+
   it('says nothing where the model fits, or before the computer is known', () => {
     render(model({}), 16);
     expect(container.textContent).not.toContain('Needs');

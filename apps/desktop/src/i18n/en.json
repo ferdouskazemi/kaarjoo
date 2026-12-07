@@ -972,6 +972,7 @@
       "etaHours": "about {{h}} h {{m}} min left",
       "recommended": "Recommended for this computer",
       "needsMoreMemory": "Needs {{need}} GB of memory; this computer has {{have}} GB, so it would be slow. While a smaller model is installed, the app uses that one.",
+      "slowWithoutGpu": "Slow on this computer: it has no graphics card the app can use, so this model takes minutes for each answer. While a smaller model is installed, the app uses that one.",
       "roleEmbedding": "Better job matching",
       "roleInstruct": "Writing and reasoning",
       "pause": "Pause",

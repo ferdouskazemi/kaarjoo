@@ -279,9 +279,15 @@ export class LocalLlamaRuntime {
     }
   }
 
+  /** The instruct model in use, or the one that would be loaded now. */
   public instructModelInfo(): { id: string; sizeBytes: number } | undefined {
-    const meta = findInstalledModel('instruct');
+    const meta = this.activeInstructMeta ?? findInstalledModel('instruct', undefined, { cpuOnly: this.knownCpuOnly() });
     return meta ? { id: meta.id, sizeBytes: meta.sizeBytes } : undefined;
+  }
+
+  /** CPU only as far as known without starting llama.cpp (a remembered failure, or a started CPU build). */
+  private knownCpuOnly(): boolean {
+    return this.gpuFailed || this.llama?.gpu === false;
   }
 
   public isEmbeddingModelAvailable(): boolean {
@@ -328,7 +334,13 @@ export class LocalLlamaRuntime {
     return { model: cpuModel, context: await createContext(cpuModel), llama: this.cpuLlama };
   }
 
+  /**
+   * After a GPU failure the report says "cpu", as the models run: before, it started the GPU again to
+   * look (which can hang the driver) and reported it as usable, so Settings recommended the large
+   * model while the runtime ran the small one on the CPU.
+   */
   public async getHardwareReport(): Promise<AiHardwareReport> {
+    if (this.gpuFailed) return detectAiHardware(await this.ensureCpuLlama());
     return detectAiHardware(this.llama ?? undefined);
   }
 
@@ -365,12 +377,12 @@ export class LocalLlamaRuntime {
     context: LlamaContext;
     meta: ModelRuntimeStatus;
   }> {
-    const meta = findInstalledModel('instruct', preferredTier);
-    if (!meta) {
+    if (!findInstalledModel('instruct', preferredTier)) {
       throw new Error('NO_INSTRUCT_MODEL_INSTALLED');
     }
-
+    // llama.cpp first: whether a GPU is usable decides which model is loaded (the CPU gets the smallest).
     const llama = await this.ensureLlama();
+    const meta = findInstalledModel('instruct', preferredTier, { cpuOnly: this.gpuFailed || llama.gpu === false })!;
 
     if (this.instructModel && this.instructContext && this.activeInstructMeta?.id === meta.id) {
       this.resetIdleTimer();

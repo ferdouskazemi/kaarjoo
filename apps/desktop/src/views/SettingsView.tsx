@@ -4,7 +4,7 @@ import { useAppStore } from '../stores/appStore.js';
 import { useWipeAllData } from '../queries/index.js';
 import { useModelDownloadStore } from '../stores/modelDownloadStore.js';
 import { ModelDownloadRow } from '../components/settings/ModelDownloadRow.js';
-import { recommendedModelId } from '../utils/modelChoice.js';
+import { recommendedModelId, slowWithoutGpu } from '../utils/modelChoice.js';
 import { LANGUAGE_NAMES } from '../i18n/constants.js';
 import { commands, type AiHardwareReportDto, type ModelStatusDto } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
@@ -338,7 +338,8 @@ export const SettingsView: React.FC = () => {
                     model={m}
                     progress={downloads.progress[m.id]}
                     starting={Boolean(downloads.starting[m.id])}
-                    recommended={m.id === recommendedModelId(models, hardware?.totalRamGb)}
+                    recommended={m.id === recommendedModelId(models, hardware?.totalRamGb, hardware?.gpuBackend)}
+                    slowHere={slowWithoutGpu(m, models, hardware?.totalRamGb, hardware?.gpuBackend)}
                     computerRamGb={hardware?.totalRamGb}
                     otherBusy={busyIds.some((id) => id !== m.id)}
                     onStart={() => void handleDownloadModel(m.id)}
