@@ -42,24 +42,45 @@ function resolveDepFrom(baseDir, depName) {
   return null;
 }
 
+const TARGET_PLATFORM = process.env.KAARJOO_TARGET_PLATFORM || process.platform;
+const TARGET_ARCH = process.env.KAARJOO_TARGET_ARCH || process.arch;
+
+/**
+ * The prebuilt local-AI libraries (@node-llama-cpp/*) the app carries. The macOS app is one
+ * universal app for both chips, built on one Apple Silicon machine: with only that machine's
+ * library, local AI had nothing to load on Intel Macs (found 2026-12-07). KAARJOO_TARGET_ARCH=
+ * universal carries both; CI installs both through pnpm's supportedArchitectures.
+ */
+function llamaPackagesFor(platform, arch) {
+  if (platform === 'win32') return ['@node-llama-cpp/win-x64', '@node-llama-cpp/win-x64-vulkan'];
+  if (platform === 'darwin') {
+    if (arch === 'universal') return ['@node-llama-cpp/mac-arm64-metal', '@node-llama-cpp/mac-x64'];
+    return arch === 'arm64' ? ['@node-llama-cpp/mac-arm64-metal'] : ['@node-llama-cpp/mac-x64'];
+  }
+  if (platform === 'linux') return ['@node-llama-cpp/linux-x64', '@node-llama-cpp/linux-arm64'];
+  return [];
+}
+
 function shouldStageOptionalDep(depName) {
   if (!depName.startsWith('@node-llama-cpp/')) return true;
-  if (depName.includes('cuda')) return false;
+  return llamaPackagesFor(TARGET_PLATFORM, TARGET_ARCH).includes(depName);
+}
 
-  const platform = process.env.KAARJOO_TARGET_PLATFORM || process.platform;
-  const arch = process.env.KAARJOO_TARGET_ARCH || process.arch;
-
-  if (platform === 'win32') {
-    return depName === '@node-llama-cpp/win-x64' || depName === '@node-llama-cpp/win-x64-vulkan';
+/**
+ * Stops the build when a library the target needs was not installed, instead of shipping an app
+ * whose local AI cannot start. On Windows the GPU (Vulkan) build is optional.
+ */
+function assertLlamaPackagesStaged(destNodeModulesDir) {
+  const wanted = llamaPackagesFor(TARGET_PLATFORM, TARGET_ARCH);
+  const required = TARGET_PLATFORM === 'darwin' ? wanted : wanted.slice(0, 1);
+  const missing = required.filter((name) => !fs.existsSync(path.join(destNodeModulesDir, ...name.split('/'), 'package.json')));
+  if (missing.length > 0) {
+    throw new Error(
+      `Local AI library missing for ${TARGET_PLATFORM}/${TARGET_ARCH}: ${missing.join(', ')}. ` +
+        'For the universal macOS app, install both chips\' packages (pnpm supportedArchitectures cpu: [arm64, x64]).'
+    );
   }
-  if (platform === 'darwin') {
-    if (arch === 'arm64') return depName === '@node-llama-cpp/mac-arm64-metal';
-    return depName === '@node-llama-cpp/mac-x64';
-  }
-  if (platform === 'linux') {
-    return depName === '@node-llama-cpp/linux-x64' || depName === '@node-llama-cpp/linux-arm64';
-  }
-  return false;
+  console.log(`[stage-engine-resources] Local AI libraries: ${required.join(', ')}`);
 }
 
 function stageTransitivePackages(rootNames, destNodeModulesDir) {
@@ -171,6 +192,7 @@ function main() {
     ['playwright-core', 'tesseract.js', 'node-llama-cpp'],
     path.join(RESOURCES_ENGINE, 'node_modules')
   );
+  assertLlamaPackagesStaged(path.join(RESOURCES_ENGINE, 'node_modules'));
 
   // 4. Stage traineddata resource directory (OCR assets; LLM GGUF weights remain excluded & downloaded on first run)
   const trainedDataDir = path.join(RESOURCES_ENGINE, 'traineddata');

@@ -3,3 +3,6 @@
 # built there stopped on every database created by a local build: "VersionMismatch(20260101)"
 # (2026-12-06). They are always LF.
 *.sql text eol=lf
+
+# Shell scripts run on the macOS runner, where CRLF line endings break bash.
+*.sh text eol=lf

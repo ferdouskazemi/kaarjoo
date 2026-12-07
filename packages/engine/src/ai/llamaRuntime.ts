@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   getLlama,
   LlamaChatSession,
+  NoBinaryFoundError,
   type GbnfJsonSchema,
   type Llama,
   type LlamaContext,
@@ -16,6 +17,26 @@ import {
   type ModelRuntimeStatus,
   type ModelTier,
 } from './modelManifest.js';
+
+type LlamaLoader = (options: { gpu: false | 'auto'; build: 'never' }) => Promise<Llama>;
+
+/**
+ * llama.cpp for running models on the CPU only, from the libraries the app carries, never built
+ * from source (that needs developer tools and minutes, and on a Mac opens Apple's tools installer).
+ * Apple Silicon has one library, built with Metal, and none for the CPU alone: asking for one found
+ * nothing there (NoBinaryFoundError, first macOS CI run, 2026-12-07). Then the Metal library is used;
+ * the callers load models with gpuLayers: 0, so they still run on the CPU.
+ */
+export async function getCpuOnlyLlama(load: LlamaLoader = (options) => getLlama(options)): Promise<Llama> {
+  try {
+    return await load({ gpu: false, build: 'never' });
+  } catch (err) {
+    // Its `name` stays "Error"; the class tells it apart.
+    const noLibrary = (err as object | null)?.constructor?.name === 'NoBinaryFoundError' || err instanceof NoBinaryFoundError;
+    if (!noLibrary) throw err;
+    return await load({ gpu: 'auto', build: 'never' });
+  }
+}
 
 export interface StructuredGenerationOptions<T> {
   systemPrompt: string;
@@ -213,7 +234,7 @@ export class LocalLlamaRuntime {
   }
 
   private async ensureCpuLlama(): Promise<Llama> {
-    if (!this.cpuLlama) this.cpuLlama = await getLlama({ gpu: false });
+    if (!this.cpuLlama) this.cpuLlama = await getCpuOnlyLlama();
     return this.cpuLlama;
   }
 
@@ -294,7 +315,7 @@ export class LocalLlamaRuntime {
         );
       }
     }
-    if (!this.cpuLlama) this.cpuLlama = await getLlama({ gpu: false });
+    if (!this.cpuLlama) this.cpuLlama = await getCpuOnlyLlama();
     const cpuModel = await this.cpuLlama.loadModel({ modelPath, gpuLayers: 0 });
     return { model: cpuModel, context: await createContext(cpuModel), llama: this.cpuLlama };
   }

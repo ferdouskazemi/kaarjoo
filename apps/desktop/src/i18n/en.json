@@ -24,7 +24,7 @@
     "trackerShort": "Tracker"
   },
   "command": {
-    "placeholder": "Search jobs, commands, or navigation... (Ctrl+K)",
+    "placeholder": "Search jobs, commands, or navigation... ({{shortcut}})",
     "noResults": "No results found.",
     "navigate": "Navigate",
     "actions": "Actions",
