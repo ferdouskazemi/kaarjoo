@@ -133,8 +133,10 @@ models, installer for Windows (macOS bundle built in CI).
   macOS Gatekeeper warn). A signing certificate is needed.
 - Updates: `TAURI_SIGNING_PRIVATE_KEY` is not on this computer, so update files are not signed and
   the auto-updater cannot install them.
-- macOS: built and smoke-tested only in CI, not on a Mac here.
-- The work is not committed yet.
+- macOS: built and checked in CI on Apple Silicon and Intel Macs (installed like a downloaded copy,
+  opened, engine and local AI checked; 2026-12-07), and published as a test version (`mac-test-1`).
+  Not used on a real Mac yet: the first tester's results are pending. An Apple Developer ID would
+  remove the one-time "Open Anyway" step.
 - Optional: ReliefWeb can return if the owner requests an appname from ReliefWeb (free, but an
   identifier ReliefWeb must approve).
 
