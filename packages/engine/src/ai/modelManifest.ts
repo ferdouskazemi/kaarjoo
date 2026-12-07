@@ -62,6 +62,9 @@ export interface DownloadProgressEvent {
 
 export const MODEL_MANIFEST: ModelManifestEntry[] = manifestJson.models as ModelManifestEntry[];
 
+/** How long the hardware report waits for the GPU before it says "CPU". */
+const HARDWARE_DETECTION_TIMEOUT_MS = 20_000;
+
 export function resolveModelsDirectory(): string {
   if (process.env.KAARJOO_MODELS_DIR) {
     return process.env.KAARJOO_MODELS_DIR;
@@ -117,7 +120,21 @@ export async function detectAiHardware(existingLlama?: Llama): Promise<AiHardwar
   let createdLocal = false;
   try {
     if (!llama) {
-      llama = await getLlama();
+      // Never rebuilt from source (see llamaRuntime's ensureLlama), and not waited on for long: a
+      // report that says "CPU" beats a settings screen that never loads.
+      let timedOut = false;
+      const starting = getLlama({ build: 'never' });
+      // One that finishes after the time is up is released, not left holding the GPU.
+      starting.then((late) => (timedOut ? late.dispose().catch(() => {}) : undefined), () => {});
+      llama = await Promise.race([
+        starting,
+        new Promise<never>((_, reject) => {
+          setTimeout(() => {
+            timedOut = true;
+            reject(new Error('GPU detection timed out'));
+          }, HARDWARE_DETECTION_TIMEOUT_MS).unref?.();
+        }),
+      ]);
       createdLocal = true;
     }
     const rawGpu = String(llama.gpu || '').toLowerCase();

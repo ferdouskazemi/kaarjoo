@@ -166,3 +166,55 @@ jobs:
             setup-out/*.exe
             eval/smoke-artifacts/**/*
           if-no-files-found: warn
+
+  # Installs the installers built above on clean machines, as people do, and opens the app
+  # (2026-12-07). The build machines already had everything the app needs; a clean machine shows
+  # what a person's computer lacks. One leg is the first Mac tester's setup: an Intel Mac on macOS 15.
+  install-check:
+    needs: build-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows Server 2022 shares Windows 10's base (21H2); 2025 shares Windows 11's (24H2).
+          - os: windows-2022
+            artifact: kaarjoo-windows-latest-artifacts
+          - os: windows-2025
+            artifact: kaarjoo-windows-latest-artifacts
+          - os: macos-15-intel
+            artifact: kaarjoo-macos-latest-artifacts
+          - os: macos-15
+            artifact: kaarjoo-macos-latest-artifacts
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      # Only the check scripts and the synthetic résumés; nothing is built here.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download the installers built above
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: built
+
+      - name: Install, open, reopen and uninstall the Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/windows-app-check.ps1 -BuiltDir built
+
+      - name: Install the macOS app like a downloaded copy and open it
+        if: runner.os == 'macOS'
+        run: bash scripts/mac-install-check.sh built
+
+      - name: Upload the install check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-check-${{ matrix.os }}
+          path: |
+            eval/smoke-artifacts/windows-app-check/**/*
+            eval/smoke-artifacts/mac-install-check/**/*
+            eval/smoke-artifacts/mac-app-check/**/*
+          if-no-files-found: warn
