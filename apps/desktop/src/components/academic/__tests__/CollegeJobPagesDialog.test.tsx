@@ -57,7 +57,10 @@ describe('the job pages of every US college', () => {
         </QueryClientProvider>
       );
     });
-    for (let i = 0; i < 40 && !container.textContent?.includes('colleges in the list'); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
+    // Waits for the count, not just the words: on a slow runner the line first read "0 colleges in
+    // the list" while the college directory was still loading (Windows CI, 2026-12-07).
+    const listed = /\d,\d{3} colleges in the list/;
+    for (let i = 0; i < 400 && !listed.test(container.textContent ?? ''); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
     await flush();
     expect(container.textContent).toMatch(/\d,\d{3} colleges in the list\. The app reads 1 of their job pages itself in each search; 1 more have a job page/);
 
