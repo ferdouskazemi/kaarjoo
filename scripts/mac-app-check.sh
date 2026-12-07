@@ -9,6 +9,9 @@
 #      library, natively (Apple Silicon) and through Rosetta (Intel code);
 #   5. the app itself opens and stays open, natively and through Rosetta, with its engine running.
 # Results, logs and screenshots go to eval/smoke-artifacts/mac-app-check/. Exits 1 if any check fails.
+#
+# Usage: scripts/mac-app-check.sh [Kaarjoo.app] [Kaarjoo.dmg]   (default: the freshly built ones)
+# On an Intel Mac only the Intel code can run, so the Apple Silicon runs are skipped there.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,10 +23,12 @@ pass() { echo "PASS: $*" | tee -a "$OUT/summary.txt"; }
 fail() { echo "::error::FAIL: $*"; echo "FAIL: $*" >> "$OUT/summary.txt"; FAILED=1; }
 section() { echo; echo "== $* =="; }
 
-APP="$(ls -d "$BUNDLE_DIR"/macos/*.app 2>/dev/null | head -1)"
-DMG="$(ls "$BUNDLE_DIR"/dmg/*.dmg 2>/dev/null | head -1)"
+APP="${1:-$(ls -d "$BUNDLE_DIR"/macos/*.app 2>/dev/null | head -1)}"
+DMG="${2:-$(ls "$BUNDLE_DIR"/dmg/*.dmg 2>/dev/null | head -1)}"
+if [ "$(uname -m)" = "arm64" ]; then ARCHES=(arm64 x86_64); else ARCHES=(x86_64); fi
+echo "This Mac: $(uname -m), macOS $(sw_vers -productVersion); runs: ${ARCHES[*]}"
 if [ -z "$APP" ]; then
-  fail "no .app under $BUNDLE_DIR/macos"
+  fail "no .app given or under $BUNDLE_DIR/macos"
   exit 1
 fi
 MACOS_DIR="$APP/Contents/MacOS"
@@ -72,13 +77,13 @@ spctl --assess --type execute -vv "$APP" > "$OUT/gatekeeper.txt" 2>&1 || true
 echo "Gatekeeper: $(tr '\n' ' ' < "$OUT/gatekeeper.txt")"
 
 section "4. Engine with the app's own Node"
-# Intel code runs through Rosetta; install it if this Mac lacks it.
-if ! arch -x86_64 /usr/bin/true 2> /dev/null; then
+# On Apple Silicon, Intel code runs through Rosetta; install it if this Mac lacks it.
+if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2> /dev/null; then
   softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || echo "(Rosetta could not be installed)"
 fi
 RESUMES=("$ROOT/eval/fixtures/discovery-resumes/devops_en.pdf" "$ROOT/eval/fixtures/discovery-resumes/backend_go_en.docx")
 WORK="$(mktemp -d)"
-for arch in arm64 x86_64; do
+for arch in "${ARCHES[@]}"; do
   if arch "-$arch" "$NODE" "$ROOT/scripts/mac-engine-check.mjs" "$ENGINE" "$WORK" "${RESUMES[@]}" > "$OUT/engine-$arch.json" 2> "$OUT/engine-$arch.stderr.txt"; then
     pass "engine on $arch: $(tail -1 "$OUT/engine-$arch.json")"
   else
@@ -88,7 +93,7 @@ done
 
 section "5. The app opens and stays open"
 DATA_DIR="$HOME/Library/Application Support/com.kaarjoo.desktop"
-for arch in arm64 x86_64; do
+for arch in "${ARCHES[@]}"; do
   arch "-$arch" "$MAIN" > "$OUT/app-$arch.stdout.txt" 2>&1 &
   pid=$!
   sleep 45
