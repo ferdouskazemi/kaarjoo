@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/appStore.js';
 import { useWipeAllData } from '../queries/index.js';
 import { useModelDownloadStore } from '../stores/modelDownloadStore.js';
 import { ModelDownloadRow } from '../components/settings/ModelDownloadRow.js';
+import { recommendedModelId } from '../utils/modelChoice.js';
 import { LANGUAGE_NAMES } from '../i18n/constants.js';
 import { commands, type AiHardwareReportDto, type ModelStatusDto } from '../bindings.js';
 import { formatNumber } from '../utils/formatters.js';
@@ -337,7 +338,8 @@ export const SettingsView: React.FC = () => {
                     model={m}
                     progress={downloads.progress[m.id]}
                     starting={Boolean(downloads.starting[m.id])}
-                    recommended={m.role !== 'embedding' && !!hardware && m.tier === hardware.recommendedTier}
+                    recommended={m.id === recommendedModelId(models, hardware?.totalRamGb)}
+                    computerRamGb={hardware?.totalRamGb}
                     otherBusy={busyIds.some((id) => id !== m.id)}
                     onStart={() => void handleDownloadModel(m.id)}
                     onPause={() => void downloads.pause(m.id)}

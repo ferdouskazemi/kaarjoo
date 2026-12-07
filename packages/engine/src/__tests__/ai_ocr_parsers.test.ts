@@ -199,5 +199,8 @@ describe('Local AI, OCR, Format Parsers & Embedding Cache', () => {
     expect(['lite', 'standard', 'pro']).toContain(hw.recommendedTier);
     expect(['metal', 'cuda', 'vulkan', 'cpu']).toContain(hw.gpuBackend);
     expect(hw.totalRamGb).toBeGreaterThan(0);
-  }, 30000);
+    // GitHub's Apple Silicon machines are virtual and have no GPU: starting llama.cpp's Metal
+    // library there blocked for 30-34 s (2026-12-07), inside native code, so no JavaScript timer
+    // ends it. On a Mac with its GPU it takes well under a second; Intel Macs load the CPU library.
+  }, 90_000);
 });

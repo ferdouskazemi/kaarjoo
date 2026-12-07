@@ -574,6 +574,9 @@ pub struct ModelStatusDto {
     pub size_bytes: f64,
     #[serde(rename = "downloadUrl")]
     pub download_url: String,
+    /// Memory the computer needs for this model, as the app measured it (engine plus system).
+    #[serde(rename = "minRamGb", default)]
+    pub min_ram_gb: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

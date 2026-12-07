@@ -1,0 +1,70 @@
+name: macOS local-AI check (published test version)
+
+# Downloads the macOS test version people get from a release, installs it like a downloaded copy,
+# runs the app check on it, and then measures the local AI as the app uses it: model downloads,
+# the AI reading of a résumé, and ranking 300 jobs, with time and memory (2026-12-07).
+#
+# Made for the first Mac tester's MacBook Pro (2019, Intel Core i5 1.4 GHz, 8 GB, macOS 15.7):
+# macos-15-intel has the same Intel processor family (Coffee Lake) and macOS 15. Its processor is
+# faster than the tester's (about 1.5x on all cores), so the times there are a lower bound.
+# Run by hand (Actions > this workflow > Run workflow); it downloads about 4.3 GB of models.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release holding the macOS disk image"
+        required: true
+        default: "mac-test-1"
+
+permissions:
+  contents: read
+
+jobs:
+  mac-ai-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Only the check scripts and the synthetic résumés.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download the published disk image
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          mkdir -p published
+          url=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/$TAG" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s).assets.find(x=>x.name.endsWith('.dmg'));console.log(a?a.browser_download_url:'')})")
+          test -n "$url" || { echo "::error::no .dmg on release $TAG"; exit 1; }
+          curl -fsSL -o "published/$(basename "$url")" "$url"
+          ls -la published
+
+      - name: Install it like a downloaded copy and run the app check
+        run: bash scripts/mac-install-check.sh published
+
+      # Also when the app check found a problem: the AI numbers are wanted either way.
+      - name: Measure the local AI with the installed app
+        if: success() || failure()
+        run: |
+          mkdir -p ai-work
+          /Applications/Kaarjoo.app/Contents/MacOS/node scripts/ai-speed-check.mjs \
+            /Applications/Kaarjoo.app/Contents/Resources/engine ai-work \
+            eval/fixtures/discovery-resumes/devops_en.pdf \
+            eval/resumes/resume_10_fa_pdf_twocol.pdf \
+            eval/resumes/resume_08_en_pdf_table.pdf \
+            eval/resumes/resume_17_fa_docx_table.docx
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-ai-check-${{ matrix.os }}
+          path: |
+            ai-work/ai-speed.json
+            eval/smoke-artifacts/mac-install-check/**/*
+            eval/smoke-artifacts/mac-app-check/**/*
+          if-no-files-found: warn

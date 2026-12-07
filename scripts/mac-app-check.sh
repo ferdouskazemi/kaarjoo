@@ -105,10 +105,14 @@ for arch in "${ARCHES[@]}"; do
     wait "$pid"
     fail "app ($arch) closed within 45 s (exit $?): $(tail -5 "$OUT/app-$arch.stdout.txt" | tr '\n' ' ')"
   fi
-  kill -TERM "$pid" 2> /dev/null || true
-  sleep 3
-  kill -KILL "$pid" 2> /dev/null || true
-  pkill -f "$MACOS_DIR/node" 2> /dev/null || true
+  # Force-quit, as Force Quit or a crash does: the engine must not stay behind holding memory
+  # (an AI model takes 2-4 GB; the first tester's Mac has 8 GB).
+  if kill -0 "$pid" 2> /dev/null; then
+    kill -KILL "$pid" 2> /dev/null || true
+    for _ in $(seq 1 15); do pgrep -f "$MACOS_DIR/node" > /dev/null || break; sleep 1; done
+    if pgrep -f "$MACOS_DIR/node" > /dev/null; then fail "engine ($arch) kept running after the app was force-quit"; else pass "engine ($arch) stopped when the app was force-quit"; fi
+  fi
+  pkill -KILL -f "$MACOS_DIR/node" 2> /dev/null || true
   wait "$pid" 2> /dev/null || true
 done
 if [ -d "$DATA_DIR/logs" ]; then

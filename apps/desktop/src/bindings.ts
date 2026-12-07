@@ -567,7 +567,11 @@ export type ModelDownloadProgressDto = { modelId: string; downloadedBytes: numbe
  * downloading | verifying | completed | error | paused
  */
 status: string; error: string | null }
-export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string }
+export type ModelStatusDto = { id: string; name: string; role: string; tier: string; license: string; sha256: string; fileName: string; modelsDir: string; localPath: string; installed: boolean; partialBytes: number; bundledInApp: boolean; sizeBytes: number; downloadUrl: string; 
+/**
+ * Memory the computer needs for this model, as the app measured it (engine plus system).
+ */
+minRamGb?: number }
 /**
  * A job the person pasted (2026-12-06): for postings the app may not read itself, such as
  * LinkedIn's. The link, if given, is kept for the person to open and never fetched.

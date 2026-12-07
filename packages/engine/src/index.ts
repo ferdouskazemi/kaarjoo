@@ -1200,8 +1200,19 @@ server.register('system.shutdown', async () => {
   return { status: 'shutting_down' };
 });
 
-// Start listening on stdio
-server.start();
+// Start listening on stdio. When the app's end closes (it quit, crashed or was force-quit), nobody
+// is left to answer, so the engine stops: before, it kept running on its own, with a loaded AI
+// model holding 2-4 GB, which an 8 GB Mac cannot spare (2026-12-07). Browsers it opened close with it.
+server.start(() => {
+  console.error('[engine] the app closed its connection; stopping.');
+  setTimeout(() => {
+    void applicationEngine
+      .closeAllSessions()
+      .catch(() => 0)
+      .finally(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  }, 200).unref();
+});
 
 // Handle graceful termination
 process.on('SIGTERM', () => {
