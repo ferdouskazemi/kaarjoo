@@ -324,8 +324,8 @@ html[lang='fa'] .lead { font-size: 1.1rem; }
 .hero-lead { max-width: 720px; }
 .hero-ctas { margin-block-start: 34px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .hero-meta { margin-block-start: 16px; font-size: 0.86rem; color: var(--muted); }
-.hero-meta a { color: var(--accent-text); text-decoration: underline; text-decoration-color: rgba(141, 180, 255, 0.4); text-underline-offset: 3px; }
-.hero-meta a:hover { text-decoration-color: currentColor; }
+.hero-meta a, .dl-sub a { color: var(--accent-text); text-decoration: underline; text-decoration-color: rgba(141, 180, 255, 0.4); text-underline-offset: 3px; }
+.hero-meta a:hover, .dl-sub a:hover { text-decoration-color: currentColor; }
 .trust-row { margin-block-start: 30px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; color: var(--text-2); font-size: 0.92rem; }
 .trust-row li { display: inline-flex; align-items: center; gap: 8px; }
 .trust-row .icon { color: var(--success); }
@@ -816,6 +816,7 @@ html[lang='fa'] .step-desc { line-height: 1.8; }
 .dl-info { margin-block-start: 18px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
 .req, .install { padding: 28px; border-radius: 22px; background: var(--surface); border: 1px solid var(--border); }
 .req h3, .install h3 { margin-block-end: 16px; }
+.install .install-sub { margin-block-start: 28px; padding-block-start: 24px; border-block-start: 1px solid var(--border); }
 .req-list > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; padding-block: 12px; border-block-start: 1px solid var(--border); }
 .req-list > div:first-child { border-block-start: 0; padding-block-start: 0; }
 .req-list dt { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 0.92rem; align-self: start; }

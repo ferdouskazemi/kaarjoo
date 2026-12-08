@@ -9,6 +9,22 @@
   var TEXT = window.KAARJOO_TEXT || {};
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* ---------- the visitor's computer ----------
+     On a Mac, the main download buttons offer the Mac test version (2026-12-08): before, a Mac
+     visitor's main button downloaded the Windows setup. Each such button carries its Mac link
+     (data-mac-href) and its Mac label: the key (data-mac-i18n) and the English text (data-mac-text),
+     swapped in before the texts are read below, so both languages follow. */
+  var onMac = /Mac/i.test(navigator.platform || '') || /Macintosh/i.test(navigator.userAgent || '');
+  if (onMac) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mac-href]'), function (a) {
+      a.setAttribute('href', a.getAttribute('data-mac-href'));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mac-i18n]'), function (el) {
+      el.setAttribute('data-i18n', el.getAttribute('data-mac-i18n'));
+      el.innerHTML = el.getAttribute('data-mac-text');
+    });
+  }
+
   /* ---------- i18n ---------- */
   var textNodes = Array.prototype.slice.call(document.querySelectorAll('[data-i18n]'));
   var attrNodes = Array.prototype.slice.call(document.querySelectorAll('[data-i18n-attr]'));
