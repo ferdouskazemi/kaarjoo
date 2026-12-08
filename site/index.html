@@ -129,21 +129,21 @@
       <div class="container hero-inner">
         <p class="eyebrow-chip reveal">
           <span class="dot"></span>
-          <span data-i18n="hero.eyebrow">Version 1.0 · Windows 10 and 11 · No account needed</span>
+          <span data-i18n="hero.eyebrow">Version 1.0 · Windows, and Mac as a test version · No account needed</span>
         </p>
         <h1 id="hero-title" class="reveal" data-i18n="hero.title">Your AI job assistant <span class="grad">that never leaves your computer</span></h1>
         <p class="lead hero-lead reveal" data-i18n="hero.lead">Kaarjoo reads your résumé, searches university and college openings across the United States and thousands of company job boards, ranks them against your profile with local AI, and writes tailored résumés and cover letters that are checked against what you really did. Then it helps fill application forms in your own browser, and waits for your OK.</p>
         <div class="hero-ctas reveal">
-          <a class="btn btn-primary btn-lg" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest" rel="noopener">
+          <a class="btn btn-primary btn-lg" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest/download/Kaarjoo-Setup-1.0.0.exe" data-mac-href="https://github.com/ferdouskazemi/kaarjoo/releases/download/mac-test-1/Kaarjoo_1.0.0_universal.dmg" rel="noopener">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
-            <span data-i18n="hero.ctaPrimary">Download for Windows</span>
+            <span data-i18n="hero.ctaPrimary" data-mac-i18n="hero.ctaPrimaryMac" data-mac-text="Download for Mac (test version)">Download for Windows</span>
           </a>
           <a class="btn btn-ghost btn-lg" href="#how">
             <span data-i18n="hero.ctaSecondary">See how it works</span>
             <svg class="icon flip" aria-hidden="true"><use href="#i-arrow"/></svg>
           </a>
         </div>
-        <p class="hero-meta reveal" data-i18n="hero.meta">Windows 10/11 · 64-bit · No Mac version yet · <a href="#smartscreen">About the Windows warning</a></p>
+        <p class="hero-meta reveal" data-i18n="hero.meta">Windows 10/11 (64-bit) · macOS 11 or later, test version · <a href="#download">How to install</a></p>
         <ul class="trust-row reveal" role="list">
           <li><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg><span data-i18n="hero.trust1">AI runs on your computer</span></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-key-off"/></svg><span data-i18n="hero.trust2">No account, no API keys</span></li>
@@ -571,7 +571,7 @@
         <div class="section-head reveal">
           <p class="eyebrow" data-i18n="download.eyebrow">Download</p>
           <h2 id="download-title" data-i18n="download.title">Get Kaarjoo</h2>
-          <p class="lead" data-i18n="download.lead">Download the installer from the official GitHub Releases page. No account and no payment details needed.</p>
+          <p class="lead" data-i18n="download.lead">Both downloads come from Kaarjoo’s official GitHub releases. No account and no payment details needed.</p>
         </div>
 
         <div class="dl-grid">
@@ -585,11 +585,11 @@
               <span class="chip ok" data-i18n="download.win.badge">Available</span>
             </div>
             <p class="dl-file" data-i18n="download.win.file">Version 1.0.0 · one setup file, about 109 MB</p>
-            <a class="btn btn-primary btn-lg btn-block" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest" rel="noopener">
+            <a class="btn btn-primary btn-lg btn-block" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest/download/Kaarjoo-Setup-1.0.0.exe" rel="noopener">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
               <span data-i18n="download.win.cta">Download for Windows</span>
             </a>
-            <p class="dl-sub muted small" data-i18n="download.win.sub">Opens the GitHub Releases page. Under <b>Assets</b>, choose <code>Kaarjoo-Setup-1.0.0.exe</code>.</p>
+            <p class="dl-sub muted small" data-i18n="download.win.sub">Downloads <code>Kaarjoo-Setup-1.0.0.exe</code> from GitHub. Checksum and release notes: <a href="https://github.com/ferdouskazemi/kaarjoo/releases/latest" rel="noopener">release page</a>.</p>
             <div class="note warn" id="smartscreen">
               <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
               <div>
@@ -599,20 +599,29 @@
             </div>
           </article>
 
-          <article class="dl-card soon reveal">
+          <article class="dl-card reveal" id="download-mac">
             <div class="dl-head">
               <span class="dl-icon"><svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg></span>
               <div>
                 <h3>macOS</h3>
-                <p class="muted" data-i18n="download.mac.meta">Apple Silicon and Intel</p>
+                <p class="muted" data-i18n="download.mac.meta">Apple Silicon and Intel · macOS 11 or later</p>
               </div>
-              <span class="chip" data-i18n="download.mac.badge">Not available yet</span>
+              <span class="chip warn" data-i18n="download.mac.badge">Test version</span>
             </div>
-            <p class="dl-text" data-i18n="download.mac.text">Kaarjoo runs on Windows only for now, and there’s no Mac download yet. Watch the GitHub repository to hear when a Mac version is ready.</p>
-            <a class="btn btn-quiet btn-block" href="https://github.com/ferdouskazemi/kaarjoo" rel="noopener">
-              <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
-              <span data-i18n="download.mac.cta">Watch on GitHub</span>
+            <p class="dl-file" data-i18n="download.mac.file">Version 1.0.0, test · one disk image, about 169 MB</p>
+            <a class="btn btn-primary btn-lg btn-block" href="https://github.com/ferdouskazemi/kaarjoo/releases/download/mac-test-1/Kaarjoo_1.0.0_universal.dmg" rel="noopener">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+              <span data-i18n="download.mac.cta">Download for Mac</span>
             </a>
+            <p class="dl-sub muted small" data-i18n="download.mac.sub">Downloads <code>Kaarjoo_1.0.0_universal.dmg</code> from GitHub. Guide in English and Persian: <a href="https://github.com/ferdouskazemi/kaarjoo/releases/tag/mac-test-1" rel="noopener">test version page</a>.</p>
+            <div class="note warn" id="mac-first-open">
+              <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+              <div>
+                <b data-i18n="download.macnote.title">macOS asks before the first open</b>
+                <p data-i18n="download.macnote.text">The app isn’t signed with an Apple Developer ID yet. On macOS 15 (Sequoia) and later, open it once, click <b>Done</b>, then choose <b>Open Anyway</b> in System Settings › Privacy &amp; Security. On macOS 14 and earlier, right-click Kaarjoo in Applications and choose <b>Open</b>.</p>
+              </div>
+            </div>
+            <p class="dl-text small" data-i18n="download.mac.text">Checked on GitHub’s Macs, Apple Silicon and Intel, but not yet used on a real Mac. Please tell us how it goes.</p>
           </article>
         </div>
 
@@ -620,20 +629,26 @@
           <div class="req reveal">
             <h3 data-i18n="req.title">What you need</h3>
             <dl class="req-list">
-              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg><span data-i18n="req.os.k">System</span></dt><dd data-i18n="req.os.v">Windows 10 or 11, 64-bit</dd></div>
-              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-drive"/></svg><span data-i18n="req.disk.k">Disk space</span></dt><dd data-i18n="req.disk.v">About 4 GB free: the app plus the recommended local AI models (about 3 GB, downloaded once from inside the app)</dd></div>
-              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg><span data-i18n="req.ram.k">Memory</span></dt><dd data-i18n="req.ram.v">8 GB of RAM or more recommended</dd></div>
+              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg><span data-i18n="req.os.k">System</span></dt><dd data-i18n="req.os.v">Windows 10 or 11 (64-bit), or macOS 11 or later on Apple Silicon or Intel</dd></div>
+              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-drive"/></svg><span data-i18n="req.disk.k">Disk space</span></dt><dd data-i18n="req.disk.v">About 3–4 GB free: the app, plus the local AI models Settings recommends for your computer (about 2–3 GB, downloaded once from inside the app)</dd></div>
+              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg><span data-i18n="req.ram.k">Memory</span></dt><dd data-i18n="req.ram.v">8 GB of RAM or more. With less than 12 GB, or without a usable graphics card, the app uses its small AI model, which is faster there.</dd></div>
               <div><dt><svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg><span data-i18n="req.gpu.k">Graphics card</span></dt><dd data-i18n="req.gpu.v">Optional. A GPU makes the AI faster; without one everything still works on the processor, just slower.</dd></div>
               <div><dt><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="req.browser.k">Browser</span></dt><dd data-i18n="req.browser.v">Google Chrome or Microsoft Edge, for filling forms</dd></div>
               <div><dt><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><span data-i18n="req.net.k">Internet</span></dt><dd data-i18n="req.net.v">To search for jobs and to download the models once</dd></div>
             </dl>
           </div>
           <div class="install reveal">
-            <h3 data-i18n="install.title">Install in three steps</h3>
+            <h3 data-i18n="install.title">Install on Windows</h3>
             <ol class="install-steps">
-              <li><span class="num">1</span><p data-i18n="install.s1">Download <code>Kaarjoo-Setup-1.0.0.exe</code> from the <b>Assets</b> list on the release page.</p></li>
+              <li><span class="num">1</span><p data-i18n="install.s1">Download <code>Kaarjoo-Setup-1.0.0.exe</code> with the Windows button above.</p></li>
               <li><span class="num">2</span><p data-i18n="install.s2">Run it and follow the installer. Kaarjoo installs for your Windows user, without admin rights. If Windows doesn’t have Microsoft Edge WebView2 yet, the setup installs it first (this step needs an internet connection). Installing a newer version later keeps your profile, documents and applications.</p></li>
-              <li><span class="num">3</span><p data-i18n="install.s3">Open Kaarjoo, pick your language and drop in your résumé. When you’re ready, download the local AI models from Settings.</p></li>
+              <li><span class="num">3</span><p data-i18n="install.s3">Open Kaarjoo, pick your language and drop in your résumé. In Settings, download the AI model marked “Recommended for this computer” and BGE-M3, which ranks jobs.</p></li>
+            </ol>
+            <h3 class="install-sub" data-i18n="install.macTitle">Install on a Mac (test version)</h3>
+            <ol class="install-steps">
+              <li><span class="num">1</span><p data-i18n="install.m1">Download <code>Kaarjoo_1.0.0_universal.dmg</code> with the Mac button above, open it, and drag <b>Kaarjoo</b> into <b>Applications</b>.</p></li>
+              <li><span class="num">2</span><p data-i18n="install.m2">Open Kaarjoo from Applications. The first time, macOS stops it because it isn’t signed with an Apple Developer ID yet: on macOS 15 and later, choose <b>Open Anyway</b> in System Settings › Privacy &amp; Security; on macOS 14 and earlier, right-click it and choose <b>Open</b>. If macOS says the app is damaged, please tell us: that should not happen.</p></li>
+              <li><span class="num">3</span><p data-i18n="install.m3">Pick your language and drop in your résumé. In Settings, download the AI model marked “Recommended for this computer” and BGE-M3. On a Mac with 8 GB, that is the small model.</p></li>
             </ol>
           </div>
         </div>
@@ -686,7 +701,7 @@
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q8">Is there a Mac version?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-            <p data-i18n="faq.a8">Not yet. Kaarjoo runs on Windows 10 and 11 for now, and there’s no Mac download. Watch the GitHub repository to hear when a Mac version is ready.</p>
+            <p data-i18n="faq.a8">Yes, as a test version, for Macs with Apple Silicon or Intel and macOS 11 or later. It is checked automatically on GitHub’s Macs but hasn’t been used on a real Mac yet. The first time you open it, macOS asks you to allow it (System Settings › Privacy &amp; Security › Open Anyway), because it isn’t signed with an Apple Developer ID yet.</p>
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q9">Which languages does it speak?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
@@ -694,7 +709,7 @@
           </details>
           <details name="faq" class="reveal">
             <summary><span data-i18n="faq.q10">How do I delete my data or uninstall?</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-            <p data-i18n="faq.a10">On the Profile page, “Clear Profile” gives you a fresh start for another résumé. In Settings, “Wipe All Local Data” removes everything except the AI models. To uninstall, use Windows Settings → Apps, like any other program.</p>
+            <p data-i18n="faq.a10">On the Profile page, “Clear Profile” gives you a fresh start for another résumé. In Settings, “Wipe All Local Data” removes everything except the AI models. To uninstall, use Windows Settings → Apps on Windows, or move Kaarjoo from Applications to the Trash on a Mac.</p>
           </details>
         </div>
       </div>
@@ -706,11 +721,11 @@
         <div class="cta-card reveal">
           <img src="assets/icon-128.png" width="64" height="64" alt="" class="cta-logo">
           <h2 id="cta-title" data-i18n="cta.title">Your next job search can stay on your own computer</h2>
-          <p class="lead" data-i18n="cta.lead">Download Kaarjoo for Windows and start with the résumé you already have.</p>
+          <p class="lead" data-i18n="cta.lead">Download Kaarjoo and start with the résumé you already have.</p>
           <div class="hero-ctas">
-            <a class="btn btn-primary btn-lg" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest" rel="noopener">
+            <a class="btn btn-primary btn-lg" href="https://github.com/ferdouskazemi/kaarjoo/releases/latest/download/Kaarjoo-Setup-1.0.0.exe" data-mac-href="https://github.com/ferdouskazemi/kaarjoo/releases/download/mac-test-1/Kaarjoo_1.0.0_universal.dmg" rel="noopener">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
-              <span data-i18n="cta.primary">Download for Windows</span>
+              <span data-i18n="cta.primary" data-mac-i18n="cta.primaryMac" data-mac-text="Download for Mac (test version)">Download for Windows</span>
             </a>
             <a class="btn btn-ghost btn-lg" href="https://github.com/ferdouskazemi/kaarjoo" rel="noopener">
               <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
